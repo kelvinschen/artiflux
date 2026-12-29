@@ -589,9 +589,7 @@ pre {
   box-shadow: var(--shadow-lg);
 }
 .inline-editor {
-  margin: 6px 0 14px;
   box-shadow: var(--shadow-sm);
-  border: 1px solid var(--rule);
 }
 .composer blockquote {
   font-size: var(--meta);
@@ -650,7 +648,7 @@ pre {
 .note-group:first-child > summary {
   border: 0;
 }
-.note-group > summary + .thread {
+.note-group > .thread:first-of-type {
   border: 0;
   padding-top: 3px;
 }

@@ -292,6 +292,66 @@ test('the drag highlight hands off to the editor without losing a frame or chang
   await expect.poll(() => page.evaluate(() => CSS.highlights.size)).toBe(0)
 })
 
+test('Escape and outside clicks fold the editor up without shifting its top edge or the next note', async ({
+  page,
+  sample,
+}) => {
+  sample.cli('annotate', sample.ref, 'review.md', '-m', '已有意见')
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  const editor = page.locator('.composer')
+  for (const inline of [false, true]) {
+    if (inline) await page.getByRole('button', { name: '标注', exact: true }).click()
+    await page.locator('.prose h1').click()
+    await page.getByLabel('标注意见').fill('取消这条')
+    await expect.poll(() => editor.evaluate((node) => node.style.height)).toBe('auto')
+    const samples = editor.evaluate(async (node) => {
+      const frames = []
+      while (node.isConnected) {
+        const { top, left, width, height } = node.getBoundingClientRect()
+        const next = document.querySelector('.thread button')?.getBoundingClientRect().top
+        frames.push({ top, left, width, height, next })
+        await new Promise(requestAnimationFrame)
+      }
+      return frames
+    })
+    if (inline) await page.locator('.prose li').first().click()
+    else await page.keyboard.press('Escape')
+    await expect(editor).toHaveCount(0)
+    const frames = await samples
+    const [first] = frames
+    expect(frames.some((f) => f.height > 0 && f.height < first.height - 1)).toBe(true)
+    for (const frame of frames) {
+      expect(frame.top).toBeCloseTo(first.top, 0)
+      expect(frame.left).toBeCloseTo(first.left, 0)
+      expect(frame.width).toBeCloseTo(first.width, 0)
+    }
+    if (inline) {
+      const next = await page.locator('.thread button').first().boundingBox()
+      expect(Math.abs(frames.at(-1)!.next! - next!.y)).toBeLessThan(5)
+    }
+    await expect(page.locator('.margin-ink, .receipt')).toHaveCount(0)
+    await expect(page.locator('.capsule')).toHaveAttribute('aria-pressed', 'true')
+  }
+})
+
+test('a new selection interrupts cancellation with an empty, focused editor', async ({ page, sample }) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  await page.locator('.prose h1').click()
+  const field = page.getByLabel('标注意见')
+  await field.fill('丢弃我')
+  await field.press('Escape')
+  await page.locator('.prose li').first().click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+  await expect(page.locator('.composer code')).toHaveText('L5')
+  await expect.poll(() => page.locator('.composer').evaluate((node) => node.style.height)).toBe('auto')
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(field).toHaveCount(0)
+  expect(sample.cli('annotate', sample.ref).annotations).toEqual([])
+})
+
 test('holding the pointer at the bottom continues whole-line selection to the last row', async ({
   page,
   sample,

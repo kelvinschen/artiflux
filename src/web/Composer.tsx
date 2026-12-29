@@ -6,11 +6,20 @@ import { requestId, useReviewWrite, writeAnnotation, writeResult } from './clien
 import { type Editor, type Pick, spotLabel } from './review.ts'
 import { Button, Dialog, expand } from './ui/index.tsx'
 
+const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
+const collapseTransition = {
+  ...expand,
+  duration: 0.18,
+  opacity: { delay: 0.055, duration: 0.125, ease: expand.ease },
+}
+
 interface Props {
   editor: Editor
   reference: string
   file: string
   inline?: boolean
+  closing?: boolean
+  onCancel: () => void
   onFinish: (receipt?: DOMRect) => void
 }
 
@@ -56,7 +65,7 @@ function placeEditor(node: HTMLElement, h: number, pick: Pick) {
   node.style.top = `${top}px`
 }
 
-export function Composer({ editor, reference, file, inline, onFinish }: Props) {
+export function Composer({ editor, reference, file, inline, closing, onCancel, onFinish }: Props) {
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -73,9 +82,10 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
   )
   function cancel() {
     save.cancel()
-    onFinish()
+    if (result || reduced) onFinish()
+    else onCancel()
   }
-  const disabled = save.isPending || (!result && !text.trim())
+  const disabled = closing || save.isPending || (!result && !text.trim())
   const multi = !result && ['markdown', 'cell', 'source', 'json'].includes(editor.positions[0]?.type)
   const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
     if (e instanceof KeyboardEvent) {
@@ -102,18 +112,24 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
     if (!save.isPending) cancel()
   })
   useEffect(() => {
-    if (result) return
+    if (result || closing) return
     window.addEventListener('keydown', dismiss)
     document.addEventListener('pointerdown', dismiss, true)
     return () => {
       window.removeEventListener('keydown', dismiss)
       document.removeEventListener('pointerdown', dismiss, true)
     }
-  }, [result])
+  }, [result, closing])
+  // A fresh selection can interrupt the previous editor's exit.
+  useLayoutEffect(() => {
+    if (closing) return
+    form.current?.removeAttribute('data-extending')
+    setText('')
+  }, [closing])
   useLayoutEffect(() => {
     const node = form.current
     const content = body.current
-    if (!node || !content || result) return
+    if (!node || !content || result || closing) return
     if (inline) {
       const group = node.closest('details')
       if (group) group.open = true
@@ -147,15 +163,17 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
       observer.disconnect()
       controller.abort()
     }
-  }, [inline, editor, result, multi])
+  }, [inline, editor, result, multi, closing])
   const content = (
     <m.form
       ref={form}
+      inert={closing}
       aria-label={result ? '页面结果' : '添加标注'}
       className={`composer ${result ? '' : inline ? 'inline-editor' : 'floating-editor'}`}
-      initial={result || reduced ? false : { height: 0, opacity: 0.45 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      transition={expand}
+      initial={result || reduced ? false : { ...collapsed, opacity: 0.45 }}
+      animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? 22 : 0, opacity: 1 }}
+      transition={closing ? collapseTransition : expand}
+      onAnimationComplete={closing ? () => onFinish() : undefined}
       onSubmit={(e) => {
         e.preventDefault()
         if (disabled) return

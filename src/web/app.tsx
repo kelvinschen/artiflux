@@ -90,7 +90,8 @@ function Workspace() {
   const [side, setSide] = useState(Boolean(params.get('comment')))
   const [mark, setMark] = useState(false)
   const [showPins, setPins] = useState(false)
-  const [editor, setEditor] = useState<Editor>()
+  const [composer, setComposer] = useState<Editor & { closing?: boolean }>()
+  const editor = composer?.closing ? undefined : composer
   const [receipt, setReceipt] = useState<DOMRect>()
   const comment = selection.params.get('comment')
   const files = useMemo(() => new Set(view?.files.map((f) => f.path)), [view?.files])
@@ -118,7 +119,7 @@ function Workspace() {
     kind === 'binary' ||
     size > webFileLimit ||
     ((source || kind === 'markdown' || kind === 'data') && size > lineFileLimit)
-  const inline = editor?.kind === 'note' && side
+  const inline = composer?.kind === 'note' && side
   const picked = editor?.kind === 'note' ? editor : undefined
   const multi = source || kind === 'markdown' || kind === 'data'
 
@@ -134,14 +135,14 @@ function Workspace() {
 
   function begin(next?: Editor) {
     setReceipt(undefined)
-    setEditor(next)
+    setComposer(next)
   }
   function finish(rect?: DOMRect) {
     if (editor?.kind === 'result') {
       if (!rect) editor.answer(false)
       else notify('已提交页面结果')
     } else if (rect) setReceipt(rect)
-    setEditor(undefined)
+    setComposer(undefined)
   }
   useEffect(() => {
     if (editor || !mark) return
@@ -152,14 +153,16 @@ function Workspace() {
     return () => window.removeEventListener('keydown', onKey)
   }, [editor, mark])
   function toggleSide() {
-    if (!editor) setSide(!side)
+    if (editor) return
+    setComposer(undefined)
+    setSide(!side)
   }
   const selectFile = useCallback(
     (path: string, hash = '', note?: Note, index = 0, code = false) => {
       if (!files.has(path) && !original?.files.some((f) => f.path === path))
         return notify('本次交付里找不到该文件')
       setMark(false)
-      setEditor(undefined)
+      setComposer(undefined)
       const url = new URL(location.href)
       url.searchParams.set('file', path)
       if (note) url.searchParams.set('comment', note.id)
@@ -196,8 +199,16 @@ function Workspace() {
       </main>
     )
   }
-  const editorNode = editor && (
-    <Composer editor={editor} reference={view.ref} file={file} inline={inline} onFinish={finish} />
+  const editorNode = composer && (
+    <Composer
+      editor={composer}
+      reference={view.ref}
+      file={file}
+      inline={inline}
+      closing={composer.closing}
+      onCancel={() => setComposer({ ...composer, closing: true })}
+      onFinish={finish}
+    />
   )
   function stage(revision: Revision, readonly: boolean) {
     const surface: Surface = {
