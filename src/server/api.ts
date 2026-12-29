@@ -1,9 +1,9 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { annotate, change, confirmResult, reviewFeedback } from '../app/annotations.ts'
+import { annotate, change, confirmResult, review, reviewFeedback } from '../app/annotations.ts'
 import type { Library } from '../app/library.ts'
-import { annotationInput, changeInput, resultInput } from '../core/inputs.ts'
+import { annotationInput, changeInput, resultInput, reviewInput } from '../core/inputs.ts'
 import { Problem } from '../core/model.ts'
 import type { Content } from './content.ts'
 
@@ -23,7 +23,7 @@ export function api(lib: Library, content: Content) {
     )
     .get('/head', zValidator('query', reference, validate), (c) => {
       const { id } = lib.catalog.find(c.req.valid('query').ref)
-      return c.json({ commit: lib.history.head(id) })
+      return c.json({ commit: lib.history.head(id), feedback: lib.catalog.stamp(id) })
     })
     .get(
       '/revision',
@@ -31,12 +31,16 @@ export function api(lib: Library, content: Content) {
       (c) => {
         const { ref, base } = c.req.valid('query')
         const view = content.view(ref)
+        // Read the stamp first. Feedback that lands in between then triggers one more read.
+        const feedback = view.versions.length ? lib.catalog.stamp(view.ref.split('@')[0]) : undefined
         const panel = view.versions.length ? reviewFeedback(lib, view, !!base) : undefined
         return c.json({
           ...view,
+          feedback,
           annotations: panel?.annotations,
           pending: panel?.pending,
           results: panel?.results,
+          review: panel?.review,
         })
       },
     )
@@ -59,6 +63,7 @@ export function api(lib: Library, content: Content) {
       c.header('Content-Type', 'image/png')
       return c.body(lib.catalog.screenshot(c.req.param('id')))
     })
+    .post('/reviews', zValidator('json', reviewInput, validate), (c) => c.json(review(lib, c.req.valid('json'))))
     .post('/results', zValidator('json', resultInput, validate), (c) => {
       const { ref, target, key, payload, request_id } = c.req.valid('json')
       return c.json(confirmResult(lib, ref, target, key, payload, request_id))

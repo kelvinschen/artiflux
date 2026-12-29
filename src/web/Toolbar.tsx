@@ -18,8 +18,9 @@ import {
   PanelRight,
 } from 'lucide-react'
 import { memo, useLayoutEffect, useMemo, useState } from 'react'
-import { type Revision, webFileLimit } from '../core/model.ts'
+import { type Review, type Revision, webFileLimit } from '../core/model.ts'
 import { copyRef, original as fetchText, queries, rawUrl, urlFor } from './client.ts'
+import { ReviewMenu } from './Review.tsx'
 import { format, hasSource, type Note } from './review.ts'
 import { Button, notify, Picker, PickerItem, Tool } from './ui/index.tsx'
 import { Exit, VersionMenu } from './Versions.tsx'
@@ -36,11 +37,13 @@ export function Brand() {
 }
 
 interface Props {
-  view: Revision
+  view: Revision & { review?: Review }
   original?: Revision
   file: string
   files: ReadonlySet<string>
   notes?: Note[]
+  /** Open notes across every version. */
+  pending: number
   source: boolean
   onSource: (enabled: boolean) => void
   side: boolean
@@ -139,7 +142,19 @@ const Files = memo(function Files({
   )
 })
 
-export function Toolbar({ view, original, file, files, notes, side, onToggle, onFile, source, onSource }: Props) {
+export function Toolbar({
+  view,
+  original,
+  file,
+  files,
+  notes,
+  pending,
+  side,
+  onToggle,
+  onFile,
+  source,
+  onSource,
+}: Props) {
   const [folded, setFolded] = useState(false)
   const paths = useMemo(
     () => [...new Set([...files, ...(original?.files.map((f) => f.path) ?? [])])],
@@ -169,7 +184,6 @@ export function Toolbar({ view, original, file, files, notes, side, onToggle, on
     if (!folded) document.querySelector('.rail nav [aria-current]')?.scrollIntoView({ block: 'nearest' })
   }, [file, folded])
   const current = view.files.find((f) => f.path === file)
-  const count = notes?.length
   const copy = () => copyRef(view.ref, notify)
   return (
     <>
@@ -216,6 +230,11 @@ export function Toolbar({ view, original, file, files, notes, side, onToggle, on
               最新 #{view.versions.length}
             </a>
           )}
+        {!original && view.message && (
+          <span className="delivery truncate" title={view.message}>
+            {view.message}
+          </span>
+        )}
         <span className="separator" aria-hidden="true">
           /
         </span>
@@ -317,11 +336,12 @@ export function Toolbar({ view, original, file, files, notes, side, onToggle, on
             <>
               <Tool label="标注" aria-pressed={side} onClick={onToggle}>
                 <PanelRight />
-                {count || ''}
+                {pending || ''}
               </Tool>
               <Tool label="复制交付引用" onClick={copy}>
                 <Copy />
               </Tool>
+              <ReviewMenu key={view.ref} view={view} pending={pending} />
             </>
           )}
         </div>

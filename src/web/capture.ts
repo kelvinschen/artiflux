@@ -1,33 +1,19 @@
 /** Produce a bounded PNG of the selected pixels. SVG can use its intrinsic resolution. */
-export function cropImage(image: CanvasImageSource, box: DOMRect, ratio = 2) {
+export function cropImage(image: HTMLImageElement, box: DOMRect, ratio = 2) {
   const canvas = document.createElement('canvas')
   const scale = Math.min(ratio, 1600 / Math.max(box.width, box.height))
   canvas.width = Math.max(1, Math.round(box.width * scale))
   canvas.height = Math.max(1, Math.round(box.height * scale))
-  canvas.getContext('2d')!.drawImage(image, box.x, box.y, box.width, box.height, 0, 0, canvas.width, canvas.height)
+  // Place the whole image. A source rectangle is wrong for an SVG that only has a viewBox.
+  const { naturalWidth: width, naturalHeight: height } = image
+  canvas.getContext('2d')!.drawImage(image, -box.x * scale, -box.y * scale, width * scale, height * scale)
   return canvas.toDataURL()
 }
 
-// The sandbox has an opaque origin. Only the host can read assets of this exact snapshot.
-async function asset(href: string) {
-  const url = new URL(href, document.baseURI)
-  const root = `${location.pathname.split('/').slice(0, 3).join('/')}/`
-  if (url.origin !== location.origin || !url.pathname.startsWith(root)) throw Error('Outside this delivery')
-  const channel = new MessageChannel()
-  const file = decodeURIComponent(url.pathname.slice(root.length))
-  return new Promise<Blob>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      channel.port1.close()
-      reject(Error('Asset timed out'))
-    }, 3500)
-    channel.port1.onmessage = (e) => {
-      clearTimeout(timer)
-      channel.port1.close()
-      if (e.data instanceof Blob) resolve(e.data)
-      else reject(Error('Missing asset'))
-    }
-    parent.postMessage({ type: 'artiflux:asset', file }, '*', [channel.port2])
-  })
+async function asset(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(3500) })
+  if (!response.ok) throw Error('Missing asset')
+  return response.blob()
 }
 
 // Redraw once, with local stylesheets/images and the current form controls.
@@ -54,7 +40,11 @@ export async function capture(box: DOMRect) {
   }
   async function sheet(node: HTMLStyleElement | HTMLLinkElement, clone: Element) {
     const base = node instanceof HTMLLinkElement ? node.href : document.baseURI
-    const css = node instanceof HTMLLinkElement ? await (await asset(node.href)).text() : node.textContent
+    // Scripts can add rules that never appear in the element's text.
+    const css =
+      node instanceof HTMLLinkElement
+        ? await (await asset(node.href)).text()
+        : Array.from(node.sheet?.cssRules ?? [], (rule) => rule.cssText).join('\n')
     const pattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi
     const urls = await Promise.all(
       [...css.matchAll(pattern)].map(async ([raw, a, b, c]) => {
@@ -74,6 +64,7 @@ export async function capture(box: DOMRect) {
   const pending: Promise<void>[] = []
   originals.forEach((el, i) => {
     const clone = clones[i]
+    if (el.shadowRoot) throw Error('Shadow content cannot be redrawn')
     if (el instanceof HTMLStyleElement || (el instanceof HTMLLinkElement && el.relList.contains('stylesheet'))) {
       if (el.sheet?.disabled) clone.remove()
       else pending.push(sheet(el, clone))

@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises'
 import {
   type Annotation,
   type AnnotationInput,
@@ -5,6 +6,7 @@ import {
   type Location,
   lineFileLimit,
   type Position,
+  type ReviewInput,
   type Revision,
   requireValue,
   type Version,
@@ -27,7 +29,7 @@ function notes(lib: Library, ref: Ref, versions: Version[]): Annotation[] {
         ...row,
         ref,
         note_ref: `${ref}#${row.id}`,
-        replies: replies.map(({ action, text }) => (text ? { action, text } : { action })),
+        replies: replies.map(({ request_id, ...reply }) => reply),
       })
   }
   return result
@@ -45,9 +47,14 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
     'A single annotation already identifies its target.',
   )
   requireValue(version || target === undefined, 'VERSION_REQUIRED', 'File filters need a fixed version.')
-  const response: Feedback = { ref: version ? fixed(ref) : id, latest_ref, annotations: notes(lib, ref, versions) }
-  if (!version || note) return response
   const { commit } = select(versions, version)
+  const response: Feedback = {
+    ref: version ? fixed(ref) : id,
+    latest_ref,
+    ...(note ? {} : { review: lib.catalog.review(id, commit), results: lib.catalog.results(id, commit) }),
+    annotations: notes(lib, ref, versions),
+  }
+  if (!version || note) return response
   const scope = target === undefined ? undefined : parseTarget(target, lib.history.files(commit))
   if (scope) {
     const { file, range } = scope
@@ -57,9 +64,10 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
         (!range || a.positions.some((p) => 'line' in p && p.line <= range.end_line && p.end_line >= range.line)),
     )
   }
-  response.results = scope?.range
-    ? []
-    : lib.catalog.results(id, commit).filter((r) => !scope || r.target === scope.file.path)
+  if (scope) {
+    delete response.review
+    response.results = scope.range ? [] : response.results!.filter((r) => r.target === scope.file.path)
+  }
   return response
 }
 
@@ -67,10 +75,12 @@ export function reviewFeedback(lib: Library, view: Revision, base: boolean) {
   const ref = parseRef(view.ref, lib.origin)
   const annotations = notes(lib, ref, view.versions)
   if (base) return { annotations }
+  const { commit } = select(view.versions, ref.version)
   return {
     annotations,
     pending: notes(lib, { id: ref.id }, view.versions),
-    results: lib.catalog.results(ref.id, select(view.versions, ref.version).commit),
+    results: lib.catalog.results(ref.id, commit),
+    review: lib.catalog.review(ref.id, commit),
   }
 }
 
@@ -113,7 +123,7 @@ export function change(lib: Library, input: string, message: string | null) {
   return { note_ref: input }
 }
 
-export function annotate(lib: Library, input: AnnotationInput, image?: Buffer) {
+export function annotate(lib: Library, input: AnnotationInput, image?: Buffer, author = 'web') {
   const ref = parseRef(input.ref, lib.origin)
   const pinned = fixed(ref)
   const { id } = ref
@@ -131,9 +141,10 @@ export function annotate(lib: Library, input: AnnotationInput, image?: Buffer) {
       'INVALID_TARGET',
       'Replies inherit the original target.',
     )
-    lib.catalog.append(id, commit, note, { action: action ?? 'reply', text: message }, input.request_id)
+    lib.catalog.append(id, commit, note, { action: action ?? 'reply', text: message, author }, input.request_id)
   } else {
-    const at = location(lib, commit, input)
+    // A copied link already names the file it shows.
+    const at = location(lib, commit, { ...input, target: input.target ?? ref.file })
     if (image) {
       requireValue(
         at.positions.length === 1 &&
@@ -153,7 +164,7 @@ export function annotate(lib: Library, input: AnnotationInput, image?: Buffer) {
       )
       at.screenshot = { width, height }
     }
-    note = lib.catalog.create(id, commit, at, message!, input.request_id, image)
+    note = lib.catalog.create(id, commit, at, message!, author, input.request_id, image)
   }
   const [saved] = lib.catalog.notes(id, commit, note)
   return {
@@ -163,6 +174,28 @@ export function annotate(lib: Library, input: AnnotationInput, image?: Buffer) {
     status: saved.status,
     url: link(lib.origin, { id, version, note, file: saved.target }),
   }
+}
+
+/** Conclude one delivery. Open notes stay open and the next delivery needs its own review. */
+export function review(lib: Library, input: ReviewInput, author = 'web') {
+  const ref = parseRef(input.ref, lib.origin)
+  const pinned = fixed(ref)
+  requireValue(!ref.note, 'INVALID_REF', 'Review a whole delivery, e.g. ID@3.')
+  const { commit } = select(lib.history.versions(ref.id), ref.version)
+  const message = input.message?.trim() || undefined
+  lib.catalog.conclude(ref.id, commit, { verdict: input.verdict, message, author }, input.request_id)
+  return { ref: pinned, verdict: input.verdict }
+}
+
+/** Wait until someone concludes the delivery. Returns the current feedback once the time is up. */
+export async function reviewed(lib: Library, input: string, seconds: number) {
+  const deadline = Date.now() + seconds * 1000
+  const { id, version, note } = parseRef(input, lib.origin)
+  requireValue(!note, 'INVALID_REF', 'Wait for a whole delivery, e.g. ID@3.')
+  lib.catalog.find(id)
+  const { commit } = select(lib.history.versions(id), version)
+  while (!lib.catalog.review(id, commit) && Date.now() < deadline) await setTimeout(1000)
+  return feedback(lib, input)
 }
 
 /** Only the host can confirm the page's proposed value, after the reviewer sees it. */
@@ -176,11 +209,7 @@ export function confirmResult(
 ) {
   const ref = parseRef(input, lib.origin)
   const pinned = fixed(ref)
-  requireValue(
-    !ref.note && typeof key === 'string' && key.trim() && key.length <= 128 && payload !== undefined,
-    'INVALID_RESULT',
-    'Provide a key and a JSON payload for a fixed delivery.',
-  )
+  requireValue(!ref.note, 'INVALID_RESULT', 'Page results belong to a whole delivery.')
   const { files, current } = lib.revision(ref)
   requireValue(
     files.some((f) => f.path === target),

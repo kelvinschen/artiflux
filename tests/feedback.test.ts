@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { annotate, confirmResult, feedback } from '../src/app/annotations.ts'
+import { annotate, change, confirmResult, feedback, review, reviewed } from '../src/app/annotations.ts'
 import { workspace } from './support.ts'
 
 test('a reopened older thread is visible by ID, while all feedback stays on its original version', (t) => {
@@ -24,8 +24,12 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
   const payload = { sampleId: 'night-028', decision: 'revise', fontSizePx: 15 }
   confirmResult(lib, two.ref, 'index.html', 'visual_review', payload)
   confirmResult(lib, two.ref, 'index.html', 'visual_review', { decision: 'accept' })
-  annotate(lib, { ref: seat.note_ref, action: 'resolve', message: `见 ${two.ref}` })
-  assert.deepEqual(feedback(lib, id), { ref: id, latest_ref: two.ref, annotations: [] })
+  annotate(lib, { ref: seat.note_ref, action: 'resolve', message: `见 ${two.ref}` }, undefined, 'codex')
+  assert.deepEqual(feedback(lib, id).annotations, [])
+  assert.deepEqual(
+    feedback(lib, id).results?.map((r) => r.payload),
+    [{ decision: 'accept' }],
+  )
   annotate(lib, { ref: seat.url, action: 'reopen', message: '低亮度下仍然偏暗' })
 
   const pending = feedback(lib, id)
@@ -34,24 +38,25 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
   assert.equal(pending.annotations[0].ref, one.ref)
   assert.deepEqual(pending.annotations[0].positions, [{ type: 'element', quote: '余 8 张', selector: '#seat' }])
   assert.equal(pending.annotations[0].status, 'open')
-  assert.equal(pending.results, undefined)
   assert.deepEqual(feedback(lib, seat.url).annotations, pending.annotations)
-  assert.deepEqual(feedback(lib, seat.note_ref).annotations[0].replies, [
-    { action: 'resolve', text: `见 ${two.ref}` },
-    { action: 'reopen', text: '低亮度下仍然偏暗' },
-  ])
+  assert.deepEqual(
+    feedback(lib, seat.note_ref).annotations[0].replies.map((r) => [r.action, r.text, r.author]),
+    [
+      ['resolve', `见 ${two.ref}`, 'codex'],
+      ['reopen', '低亮度下仍然偏暗', 'web'],
+    ],
+  )
   assert.deepEqual(
     feedback(lib, `${one.url}?file=index.html`).annotations.map((n) => n.status),
     ['open', 'resolved'],
   )
   assert.deepEqual(feedback(lib, one.ref).results, [])
   assert.deepEqual(feedback(lib, two.ref).annotations, [])
-  assert.equal(feedback(lib, two.ref).results?.length, 2)
-  assert.deepEqual(feedback(lib, two.ref, 'index.html').results?.[0].payload, payload)
+  assert.deepEqual(feedback(lib, two.ref, 'index.html').results?.[0].payload, { decision: 'accept' })
   assert.deepEqual(feedback(lib, two.ref, 'style.css').results, [])
 })
 
-test('file filters include ranges, line filters match intersections, literal paths take priority', (t) => {
+test('file filters include ranges, line filters match intersections, literal paths take priority', async (t) => {
   const { lib, put, dir } = workspace(t)
   put('notes.md', 'one\r\ntwo\r\nthree\r\nfour\r\n')
   put('notes.md:2', 'literal path')
@@ -66,12 +71,18 @@ test('file filters include ranges, line filters match intersections, literal pat
   const literal = feedback(lib, ref, 'notes.md:2').annotations[0]
   assert.equal(literal.target, 'notes.md:2')
   assert.deepEqual(literal.positions, [])
-  assert.equal(lib.show(literal.note_ref, []).files![0].path, 'notes.md:2')
-  assert.equal(lib.show(lines.note_ref, []).files![0].path, 'notes.md')
-  assert.equal(lib.show(lines.url, []).files![0].path, 'notes.md')
+  assert.equal((await lib.show(literal.note_ref, [])).files![0].path, 'notes.md:2')
+  assert.equal((await lib.show(lines.note_ref, [])).files![0].path, 'notes.md')
+  assert.equal((await lib.show(lines.url, [])).files![0].path, 'notes.md')
   const [saved] = feedback(lib, lines.note_ref).annotations
   assert.equal(saved.target, 'notes.md')
   assert.deepEqual(saved.positions, [{ type: 'source', line: 1, end_line: 3, quote: 'one\ntwo\nthree' }])
+  // A copied link names its file, so a note written through it stays on that file.
+  const linked = annotate(lib, {
+    ref: `${lib.origin}/a/${ref.replace('@', '/')}?file=notes.md`,
+    message: 'linked',
+  })
+  assert.equal(feedback(lib, linked.note_ref).annotations[0].target, 'notes.md')
   assert.throws(() => note('notes.md:5'), { code: 'INVALID_RANGE' })
   assert.throws(() => note('notes.md:4-2'), { code: 'INVALID_RANGE' })
   assert.throws(() => note('missing.md'), { code: 'FILE_NOT_FOUND' })
@@ -91,4 +102,63 @@ test('writes require a fixed version, a valid target and the requested thread', 
   assert.throws(() => confirmResult(lib, id, 'index.html', 'review', {}), { code: 'VERSION_REQUIRED' })
   assert.throws(() => confirmResult(lib, ref, 'elsewhere', 'review', {}), { code: 'FILE_NOT_FOUND' })
   assert.deepEqual(feedback(lib, ref).annotations, [])
+})
+
+test('a conclusion covers one delivery, wakes a waiting agent and never closes open notes', async (t) => {
+  const { lib, put, dir } = workspace(t)
+  put('index.html', 'one')
+  const one = lib.deliver(dir)
+  const [id] = one.ref.split('@')
+  annotate(lib, { ref: one.ref, message: '还没处理' })
+  const early = await reviewed(lib, id, 0.01)
+  assert.equal(early.review, undefined)
+  const waiting = reviewed(lib, id, 20)
+  const request_id = 'e'.repeat(24)
+  const input = { ref: one.ref, verdict: 'changes_requested' as const, message: '夜间仍偏暗', request_id }
+  review(lib, input)
+  review(lib, input)
+  assert.throws(() => review(lib, { ...input, verdict: 'approved' }), { code: 'CONFLICT' })
+  const { review: saved, annotations } = await waiting
+  assert.equal(saved?.verdict, 'changes_requested')
+  assert.equal(saved?.message, '夜间仍偏暗')
+  assert.equal(saved?.author, 'web')
+  assert.equal(annotations.length, 1)
+  put('index.html', 'two')
+  const two = lib.deliver(dir)
+  assert.equal(feedback(lib, id).review, undefined)
+  assert.equal(feedback(lib, one.ref).review?.verdict, 'changes_requested')
+  review(lib, { ref: two.ref, verdict: 'approved' }, 'codex')
+  const [listed] = lib.list(id).artifacts
+  assert.equal(listed.review?.author, 'codex')
+  assert.equal(listed.open_annotations, 1)
+  assert.throws(() => review(lib, { ref: id, verdict: 'approved' }), { code: 'VERSION_REQUIRED' })
+})
+
+test('every kind of feedback changes the stamp an open review window watches', (t) => {
+  const { lib, put, dir } = workspace(t)
+  put('index.html', 'one')
+  const { ref } = lib.deliver(dir)
+  const [id] = ref.split('@')
+  const seen = new Set([lib.catalog.stamp(id)])
+  const step = (write: () => unknown) => {
+    const before = seen.size
+    write()
+    assert.equal(seen.add(lib.catalog.stamp(id)).size, before + 1)
+  }
+  let note = ''
+  step(() => {
+    note = annotate(lib, { ref, message: 'note' }).note_ref
+  })
+  step(() => confirmResult(lib, ref, 'index.html', 'choice', 1))
+  step(() => review(lib, { ref, verdict: 'approved' }))
+  step(() => change(lib, note, null))
+})
+
+test('the review window cannot rewrite what an agent said', (t) => {
+  const { lib, put, dir } = workspace(t)
+  put('index.html', 'one')
+  const { ref } = lib.deliver(dir)
+  const note = annotate(lib, { ref, message: 'from an agent' }, undefined, 'codex')
+  assert.throws(() => change(lib, note.note_ref, 'rewritten'), { code: 'DENIED' })
+  assert.throws(() => change(lib, note.note_ref, null), { code: 'DENIED' })
 })

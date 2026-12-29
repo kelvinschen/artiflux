@@ -159,6 +159,7 @@ test('unchanged source downloads once only when focusing a line and old ranges g
   await expect(page.locator('.note-group > summary')).toHaveCount(1)
   await expect(page.locator('.note-group > summary')).toHaveAttribute('title', 'style.css')
   await page.getByText('原版行范围').click()
-  await expect(page.locator('.line-ink')).toBeVisible()
-  await expect(page).toHaveURL(/\/1\?.*comment=/)
+  // The older note opens beside the version under review instead of replacing it.
+  await expect(page.locator('[data-line="3"][data-selected-line]')).toBeInViewport()
+  await expect(page).toHaveURL(/\/2\?.*comment=.*base=1/)
 })

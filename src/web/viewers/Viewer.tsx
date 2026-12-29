@@ -107,7 +107,7 @@ export function Viewer(props: Props) {
     <Suspense fallback={<div className="empty">读取中…</div>}>
       <Tab active={!source}>
         {kind === 'html' ? (
-          <Frame surface={preview} onEditor={props.onEditor} />
+          <Frame surface={preview} onEditor={props.onEditor} onFile={props.onFile} />
         ) : kind === 'image' ? (
           <Picture key={record.oid} surface={preview} src={mediaUrl()} />
         ) : (
@@ -116,7 +116,7 @@ export function Viewer(props: Props) {
       </Tab>
       {!props.comparing && (
         <Tab active={source}>
-          <TextFile {...props} source surface={source ? s : hidden} />
+          <TextFile key={s.file} {...props} source surface={source ? s : hidden} />
         </Tab>
       )}
     </Suspense>

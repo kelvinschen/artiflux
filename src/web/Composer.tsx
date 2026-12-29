@@ -3,7 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { requestId, useReviewWrite, writeAnnotation, writeResult } from './client.ts'
-import { type Editor, type Pick, spotLabel } from './review.ts'
+import { contextOf, type Editor, type Pick, spotLabel } from './review.ts'
 import { Button, Dialog, expand } from './ui/index.tsx'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
@@ -85,7 +85,14 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     if (result || reduced) onFinish()
     else onCancel()
   }
-  const disabled = closing || save.isPending || (!result && !text.trim())
+  // The page chose when this dialog appears. Its button must not catch a click meant for the page.
+  const [armed, arm] = useState(!result)
+  useEffect(() => {
+    const timer = setTimeout(() => arm(true), 600)
+    return () => clearTimeout(timer)
+  }, [])
+  const context = result ? '' : contextOf(editor.positions)
+  const disabled = closing || save.isPending || !armed || (!result && !text.trim())
   const multi = !result && ['markdown', 'cell', 'source', 'json'].includes(editor.positions[0]?.type)
   const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
     if (e instanceof KeyboardEvent) {
@@ -108,6 +115,8 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
         once: true,
       })
       if (extend) return
+      // Reading elsewhere must not cost the reviewer a written opinion.
+      if (text.trim()) return field.current?.focus()
     }
     if (!save.isPending) cancel()
   })
@@ -205,7 +214,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
                     : file}
               </code>
             </div>
-            {editor.png ? (
+            {editor.png && (
               <img
                 className="crop"
                 src={editor.png}
@@ -213,8 +222,12 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
                 width={editor.box?.width}
                 style={{ aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` }}
               />
-            ) : (
-              editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)
+            )}
+            {editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)}
+            {context && (
+              <code className="context truncate" title={context}>
+                {context}
+              </code>
             )}
             {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
             <textarea

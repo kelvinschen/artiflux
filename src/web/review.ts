@@ -37,6 +37,25 @@ export function spotLabel(p: Position) {
   )
 }
 
+export const verdicts = { approved: '已通过', changes_requested: '需修改' }
+
+export const when = (time: string) =>
+  new Date(time).toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+export const signature = ({ author, created_at }: { author: string; created_at: string }) =>
+  `${author === 'web' ? '网页' : author} · ${when(created_at)}`
+
+/** Page context reaches the agent with the note, so the reviewer sees it too. */
+export function contextOf(positions: Position[]) {
+  const found = positions.flatMap((p) => ('context' in p && p.context ? [p.context] : []))
+  return found.length ? JSON.stringify(found.length === 1 ? found[0] : found) : ''
+}
+
 export function format(file: string) {
   if (/\.html?$/i.test(file)) return 'html'
   if (/\.(md|markdown)$/i.test(file)) return 'markdown'

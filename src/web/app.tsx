@@ -4,9 +4,19 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
 import { Composer } from './Composer.tsx'
-import { errorMessage, latest, queries, recent, revision, urlFor } from './client.ts'
+import { besideUrl, errorMessage, latest, queries, recent, revision, urlFor } from './client.ts'
 import { Notes } from './Notes.tsx'
-import { type Editor, extendPick, format, hasSource, type Note, numbered, type Surface } from './review.ts'
+import {
+  type Editor,
+  extendPick,
+  format,
+  hasSource,
+  type Note,
+  numbered,
+  type Surface,
+  verdicts,
+  when,
+} from './review.ts'
 import { Brand, Toolbar } from './Toolbar.tsx'
 import { MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
 import { VersionMenu } from './Versions.tsx'
@@ -34,6 +44,13 @@ function RecentList() {
           </strong>
           <code>{item.latest_ref}</code>
           <ArrowUpRight />
+          <span className="recent-state">
+            <span className="truncate">{item.message}</span>
+            {item.open_annotations > 0 && <b>{item.open_annotations} 条待处理</b>}
+            <span>
+              {item.review ? verdicts[item.review.verdict] : '待评审'} · {when(item.created_at)}
+            </span>
+          </span>
           {item.working_directory && (
             <span className="truncate" dir="rtl" title={item.working_directory}>
               <bdi dir="ltr">{item.working_directory}</bdi>
@@ -79,7 +96,7 @@ function Workspace() {
       head.data?.commit &&
       current.data &&
       head.dataUpdatedAt > current.dataUpdatedAt &&
-      head.data.commit !== current.data.versions.at(-1)?.commit
+      (head.data.commit !== current.data.versions.at(-1)?.commit || head.data.feedback !== current.data.feedback)
     )
       void queries.invalidateQueries({ queryKey: ['review'] })
   }, [head.dataUpdatedAt, current.dataUpdatedAt])
@@ -186,7 +203,7 @@ function Workspace() {
     last.current = linked ? { id: linked.id, file, source } : undefined
   }, [comment, !!view, !!original, linked?.id, file, source, selectFile])
   function focusNote(n: Note, i = 0) {
-    if (n.ref !== view?.ref && n.ref !== original?.ref) return location.assign(urlFor(n.ref, undefined, n.id))
+    if (n.ref !== view?.ref && n.ref !== original?.ref) return location.assign(besideUrl(view!.ref, n))
     setSide(!matchMedia('(max-width:899px)').matches)
     selectFile(n.target ?? file, '', n, i)
   }
@@ -238,7 +255,7 @@ function Workspace() {
           />
         )}
         <Viewer
-          key={file}
+          key={kind === 'html' ? kind : file}
           surface={surface}
           comparing={!!original}
           source={source}
@@ -275,6 +292,7 @@ function Workspace() {
         file={file}
         files={files}
         notes={draft ? undefined : notes}
+        pending={pending.length}
         side={side}
         onToggle={toggleSide}
         onFile={selectFile}

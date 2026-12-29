@@ -149,6 +149,49 @@ button.version:is(:hover, [data-popup-open]) {
   color: var(--ink);
   background: var(--well);
 }
+.delivery {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 32%;
+  color: var(--sub);
+}
+.verdict {
+  flex: none;
+  margin-left: 6px;
+  padding: 5px 12px;
+  border-radius: var(--pill);
+  color: var(--sub);
+  background: var(--desk);
+  box-shadow: var(--control-tone), var(--shadow-sm);
+}
+.verdict:is(:hover, [data-popup-open]) {
+  color: var(--ink);
+  background: var(--well);
+}
+.verdict[data-verdict="approved"] {
+  color: #297754;
+}
+.verdict[data-verdict="changes_requested"] {
+  color: var(--accent);
+}
+.verdict-form {
+  width: min(320px, 100vw - 20px);
+  padding: 13px 14px;
+}
+.verdict-form > :not(:first-child) {
+  margin-top: 9px;
+}
+.verdict-form :is(small, .verdict-now small) {
+  color: var(--quiet);
+}
+.verdict-form > .verdict-now {
+  display: block;
+}
+.verdict-now p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .separator {
   color: var(--quiet);
   opacity: 0.45;
@@ -314,6 +357,13 @@ blockquote {
   color: var(--quiet);
   overflow-wrap: anywhere;
 }
+.context,
+.signature {
+  display: block;
+  margin-top: 7px;
+  color: var(--quiet);
+  font-size: var(--meta);
+}
 .reply,
 .thread textarea {
   margin-top: 10px;
@@ -368,6 +418,21 @@ summary {
   padding: 12px 0;
   border-top: 1px solid var(--rule);
   color: var(--sub);
+}
+.blocked {
+  flex: none;
+  color: var(--sub);
+  background: var(--mark-over);
+  font-size: var(--meta);
+}
+.blocked summary {
+  border: 0;
+  padding: 7px 14px;
+}
+.blocked code {
+  display: block;
+  padding: 0 14px 6px;
+  overflow-wrap: anywhere;
 }
 summary .disclosure {
   width: 14px;
@@ -430,6 +495,18 @@ pre {
 .recent-item > span {
   grid-column: 1 / -1;
   text-align: left;
+}
+.recent-item .recent-state {
+  display: flex;
+  gap: 12px;
+}
+.recent-state > :first-child {
+  flex: 1;
+  color: var(--sub);
+}
+.recent-state b {
+  font-weight: 550;
+  color: var(--accent);
 }
 .recent-item:hover,
 .recent-item:hover strong {
@@ -847,8 +924,19 @@ details[open] > summary .tree-toggle {
 .diff-lines {
   transition: opacity var(--quick) var(--ease);
 }
-@media (max-width: 730px) {
+@media (max-width: 500px) {
+  .toolbar:has(.latest) .version {
+    grid-row: 1;
+    align-self: end;
+  }
   .toolbar .latest {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: start;
+  }
+}
+@media (max-width: 1090px) {
+  .delivery {
     display: none;
   }
 }

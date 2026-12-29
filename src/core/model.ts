@@ -1,6 +1,6 @@
-import type { Position } from './inputs.ts'
+import type { Position, ReviewInput } from './inputs.ts'
 
-export type { AnnotationInput, Position } from './inputs.ts'
+export type { AnnotationInput, Position, ReviewInput } from './inputs.ts'
 
 export const webFileLimit = 32 * 1024 * 1024
 export const lineFileLimit = 4 * 1024 * 1024
@@ -37,7 +37,13 @@ export interface Revision {
 export type Action = 'reply' | 'resolve' | 'reopen'
 type Status = 'open' | 'resolved'
 
-export interface Reply {
+/** The channel writes this: 'web' for the review window, a self-declared name for a CLI caller. */
+interface Signed {
+  author: string
+  created_at: string
+}
+
+export interface Reply extends Signed {
   action: Action
   text?: string
 }
@@ -48,7 +54,7 @@ export interface Location {
   screenshot?: { width: number; height: number }
 }
 
-export interface Annotation extends Location {
+export interface Annotation extends Location, Signed {
   id: string
   ref: string
   note_ref: string
@@ -57,14 +63,22 @@ export interface Annotation extends Location {
   replies: Reply[]
 }
 
+/** One reviewer's conclusion on one delivery. The next delivery needs its own. */
+export interface Review extends Signed {
+  verdict: ReviewInput['verdict']
+  message?: string
+}
+
 export interface Feedback {
   ref: string
   latest_ref: string
+  review?: Review
   annotations: Annotation[]
   results?: PageResult[]
 }
 
 export interface PageResult {
+  created_at: string
   id: string
   target: string
   key: string

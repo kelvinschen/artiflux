@@ -59,9 +59,9 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await page.getByText('已处理 · 1').click()
   await page.getByRole('button', { name: '重新打开' }).click()
   await expect(page.getByRole('tab', { name: '全部待处理 1' })).toBeVisible()
-  expect(sample.cli('annotate', notes[0].note_ref).annotations[0].replies).toEqual([
-    { action: 'resolve', text: '已提亮' },
-    { action: 'reopen' },
+  expect(sample.cli('annotate', notes[0].note_ref).annotations[0].replies).toMatchObject([
+    { action: 'resolve', text: '已提亮', author: 'web' },
+    { action: 'reopen', author: 'web' },
   ])
   await expect(radio).toBeChecked()
 })
@@ -292,6 +292,9 @@ test('a busy or hidden HTML preview declines a proposal and can still submit lat
   expect(await propose()).toBe(false)
   await page.getByRole('button', { name: '预览', exact: true }).click()
   expect(await seat.evaluate(() => Reflect.get(window, 'artiflux').submit('invalid', undefined))).toBe(false)
+  // Without a click inside the page, nobody asked for this.
+  expect(await propose()).toBe(false)
+  await seat.click()
   const accepted = propose()
   await page.getByRole('button', { name: '确认提交', exact: true }).click()
   expect(await accepted).toBe(true)
@@ -360,7 +363,7 @@ test('a lost reply receipt keeps its editor through a refresh and retries only t
   await expect(thread.locator('.actions button')).toHaveText(['取消', '重试回复'])
   await expect(thread.getByRole('button', { name: /修改标注|删除标注|标为已处理/ })).toHaveCount(0)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(thread.locator('.reply')).toHaveText('已调整')
+  await expect(thread.locator('.reply p')).toHaveText('已调整')
   await expect(input).toHaveValue('已调整')
   await thread.getByRole('button', { name: '重试回复' }).click()
   await expect(input).toHaveCount(0)
@@ -368,7 +371,7 @@ test('a lost reply receipt keeps its editor through a refresh and retries only t
   expect(ids).toEqual([ids[0], ids[0]])
   await thread.getByRole('button', { name: '标为已处理', exact: true }).click()
   await expect(page.getByText('已处理 · 1')).toBeVisible()
-  expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toEqual([
+  expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '已调整' },
     { action: 'resolve' },
   ])
@@ -390,7 +393,7 @@ test('an identical CLI reply cannot acknowledge a failed browser submission', as
   await expect(thread.getByRole('alert')).toHaveText('断网')
   sample.cli('annotate', note.note_ref, '-m', '确认')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(thread.locator('.reply')).toHaveText('确认')
+  await expect(thread.locator('.reply p')).toHaveText('确认')
   await expect(input).toHaveValue('确认')
   await input.press('Enter')
   await expect(input).toHaveCount(0)
@@ -437,7 +440,7 @@ test('Enter retries the original reply and resolve, and a status-only retry send
   expect(requests).toEqual([requests[0], requests[0], requests[2], requests[2]])
   const [saved] = sample.cli('annotate', note.note_ref).annotations
   expect(saved.status).toBe('open')
-  expect(saved.replies).toEqual([{ action: 'resolve', text: '已提亮' }, { action: 'reopen' }])
+  expect(saved.replies).toMatchObject([{ action: 'resolve', text: '已提亮' }, { action: 'reopen' }])
 })
 
 test('cancelling an unconfirmed reply ends the attempt without retrying or retracting it', async ({
@@ -469,7 +472,7 @@ test('cancelling an unconfirmed reply ends the attempt without retrying or retra
   await expect(thread.getByRole('alert')).toBeVisible()
   await thread.getByRole('button', { name: '取消' }).click()
   await expect(input).toHaveCount(0)
-  await expect(thread.locator('.reply')).toHaveText('第一条')
+  await expect(thread.locator('.reply p')).toHaveText('第一条')
   expect(ids).toHaveLength(1)
   await reply.click()
   await expect(input).toBeEditable()
@@ -478,7 +481,7 @@ test('cancelling an unconfirmed reply ends the attempt without retrying or retra
   await thread.getByRole('button', { name: '回复并标为已处理' }).click()
   await expect(page.getByText('已处理 · 1')).toBeVisible()
   expect(new Set(ids).size).toBe(2)
-  expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toEqual([
+  expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '第一条' },
     { action: 'resolve', text: '第二条' },
   ])
@@ -501,7 +504,7 @@ test('a rejected reply can be corrected without cancelling the editor', async ({
   await expect(input).toBeEditable()
   await input.fill('好')
   await input.press('Enter')
-  await expect(thread.locator('.reply')).toHaveText('好')
+  await expect(thread.locator('.reply p')).toHaveText('好')
 })
 
 test('live HTML and Markdown retain resource refresh when only the dependency changes', async ({

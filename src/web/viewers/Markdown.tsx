@@ -1,6 +1,6 @@
 import type { Root } from 'hast'
 import { ChevronDown, ListTree } from 'lucide-react'
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, use, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import slug from 'rehype-slug'
 import gfm from 'remark-gfm'
@@ -52,17 +52,26 @@ function Diagram({ code }: { code: string }) {
   )
 }
 
+let katex: Promise<typeof import('katex')> | undefined
+// Text offsets count the rendered formula, so the document waits for it instead of filling it in later.
 function Formula({ code, display }: { code: string; display: boolean }) {
-  const el = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const node = el.current!
-    import('katex').then(({ default: katex }) => {
-      if (node.isConnected)
-        katex.render(code, node, { displayMode: display, output: 'mathml', throwOnError: false })
-    })
-  }, [code, display])
-  return <span className="math" ref={el} />
+  katex ??= import('katex')
+  const html = use(katex).default.renderToString(code, {
+    displayMode: display,
+    output: 'mathml',
+    throwOnError: false,
+  })
+  // The TeX annotation is invisible but would double every quotation.
+  return (
+    <span
+      className="math"
+      dangerouslySetInnerHTML={{ __html: html.replace(/<annotation[\s\S]*?<\/annotation>/, '') }}
+    />
+  )
 }
+
+// Show front matter as the code it is. Both fences stay on their own lines, so line numbers hold.
+const fenced = (text: string) => text.replace(/^---[ \t]*(\r?\n[\s\S]*?\r?\n)---[ \t]*(?=\r?\n|$)/, '```yaml$1```')
 
 type Props = {
   text: string
@@ -180,7 +189,7 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
             },
           }}
         >
-          {text}
+          {fenced(text)}
         </Markdown>
       </article>
     </>

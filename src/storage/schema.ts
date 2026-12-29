@@ -12,11 +12,16 @@ export function createCatalog(path: string) {
     id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id),
     commit_sha TEXT NOT NULL, location TEXT NOT NULL,
     text TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','resolved')),
-    replies TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL
+    replies TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL
   ) STRICT;
   CREATE TABLE results (
     id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id), commit_sha TEXT NOT NULL,
-    target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL
+    target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, created INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE reviews (
+    id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id), commit_sha TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK (verdict IN ('approved','changes_requested')), message TEXT NOT NULL,
+    author TEXT NOT NULL, created INTEGER NOT NULL
   ) STRICT;
   CREATE TABLE screenshots (
     note TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, png BLOB NOT NULL
@@ -24,7 +29,7 @@ export function createCatalog(path: string) {
   CREATE INDEX pending ON notes(artifact, status, updated DESC);
   CREATE INDEX notes_by_commit ON notes(artifact, commit_sha);
   CREATE INDEX results_by_commit ON results(artifact, commit_sha);
-  PRAGMA user_version = 2;
+  CREATE INDEX reviews_by_commit ON reviews(artifact, commit_sha);
   COMMIT;
   `)
 }

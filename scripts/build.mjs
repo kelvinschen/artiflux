@@ -4,7 +4,7 @@ import { buildWeb } from './web.mjs'
 
 await Promise.all([
   build({
-    entryPoints: { cli: 'src/cli/main.ts', server: 'src/server/main.ts' },
+    entryPoints: { cli: 'src/cli/main.ts' },
     bundle: true,
     platform: 'node',
     format: 'esm',

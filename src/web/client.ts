@@ -1,10 +1,20 @@
-import { focusManager, QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  focusManager,
+  notifyManager,
+  QueryClient,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
 import { useState } from 'react'
 import { link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
 
 const api = hc<Api>('/api', { headers: { 'X-Artiflux': 'review' } })
+
+// Lock a form in the same task as its submission. The default timer leaves room for a second Enter.
+notifyManager.setScheduler(queueMicrotask)
 
 // This server can be reached even while the OS reports that the internet is offline.
 export const queries = new QueryClient({
@@ -44,7 +54,7 @@ export function latest(ref: string) {
   return queryOptions({
     queryKey: ['head', ref],
     queryFn: ({ signal }) => parseResponse(api.head.$get({ query: { ref } }, { init: { signal } })),
-    refetchInterval: 12000,
+    refetchInterval: 5000,
   })
 }
 export function revision(ref: string, base = false) {
@@ -60,6 +70,7 @@ export function revision(ref: string, base = false) {
 
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
+type ReviewRequest = InferRequestType<typeof api.reviews.$post>['json']
 
 export type ProposedResult = Pick<ResultInput, 'key' | 'payload'>
 
@@ -85,6 +96,7 @@ export function original(ref: string, file: string, oid: string) {
   })
 }
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
+export const writeReview = (json: ReviewRequest) => parseResponse(api.reviews.$post({ json }))
 
 export function useReviewWrite<Input, Output>(mutationFn: (input: Input) => Promise<Output>) {
   const client = useQueryClient()
@@ -121,6 +133,16 @@ export function useReviewWrite<Input, Output>(mutationFn: (input: Input) => Prom
 
 export function urlFor(ref: string, file?: string, note?: string, base?: number) {
   return link(location.origin, { ...parseRef(ref, location.origin), file, note }, base)
+}
+
+/** Read an older note beside the version on screen, so the reviewer can check whether it was handled. */
+export function besideUrl(view: string, note: { ref: string; id: string; target?: string }) {
+  const older = parseRef(note.ref, location.origin).version!
+  const current = parseRef(view, location.origin).version!
+  if (older > current) return urlFor(note.ref, note.target, note.id)
+  const url = new URL(urlFor(view, note.target, note.id, older))
+  url.searchParams.set('side', 'base')
+  return url.href
 }
 
 export const contentUrl = (ref: string, file: string) =>

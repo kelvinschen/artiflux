@@ -9,10 +9,58 @@ let ink: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
 let pending: ((saved: boolean) => void) | undefined
+const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
 function send(type: string, data: object = {}) {
   parent.postMessage({ ...data, type: `artiflux:${type}` }, '*')
 }
+
+// An opaque origin has no storage, and touching it throws. Pages commonly read a theme before anything else.
+for (const name of ['localStorage', 'sessionStorage']) {
+  const store: Record<string, string> = Object.create({
+    getItem: (key: string) => (Object.hasOwn(store, key) ? store[key] : null),
+    setItem(key: string, value: unknown) {
+      store[key] = String(value)
+    },
+    removeItem(key: string) {
+      delete store[key]
+    },
+    clear() {
+      for (const key of Object.keys(store)) delete store[key]
+    },
+    key: (index: number) => Object.keys(store)[index] ?? null,
+    get length() {
+      return Object.keys(store).length
+    },
+  })
+  Object.defineProperty(window, name, { value: store })
+}
+
+// The reviewer cannot see the console, so say what the page is missing.
+document.addEventListener('securitypolicyviolation', (e) => send('blocked', { url: e.blockedURI }))
+window.addEventListener(
+  'error',
+  (e) => {
+    const el = e.target
+    if (el instanceof HTMLLinkElement) send('blocked', { url: el.href })
+    else if (el instanceof HTMLScriptElement || el instanceof HTMLImageElement || el instanceof HTMLMediaElement)
+      send('blocked', { url: el.src })
+  },
+  true,
+)
+// Links can move this frame to another page of the delivery. Notes must name the page on screen.
+send('page', { url: location.href })
+window.addEventListener('click', (e) => {
+  const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
+  if (!link || enabled || e.defaultPrevented || !/^(https?|mailto):/.test(link.protocol)) return
+  if (!link.href.startsWith(delivery)) {
+    e.preventDefault()
+    send('blocked', { url: link.href })
+  } else if (link.target && link.target !== '_self') {
+    e.preventDefault()
+    location.href = link.href
+  }
+})
 
 function pointAt(box?: DOMRect) {
   if (!box) {
@@ -48,14 +96,23 @@ function selectorFor(node: Element): string {
 }
 
 function quoteOf(el: Element) {
-  return (el.textContent?.replace(/\s+/g, ' ').trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) =>
+    node.parentElement?.closest('script,style,template,[data-artiflux-overlay]')
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  )
+  let text = ''
+  while (text.length <= 256 && walker.nextNode())
+    text = (text + walker.currentNode.nodeValue).replace(/\s+/g, ' ').trimStart()
+  return (text.trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
 }
 
 function find(spot: Position) {
   if (!('selector' in spot) || !spot.selector) return
   try {
     const el = document.querySelector(spot.selector)
-    if (el && quoteOf(el) === spot.quote) return el
+    // A region is placed by its container's box, whose text may include a clock or a counter.
+    if (el && (spot.type === 'region' || quoteOf(el) === spot.quote)) return el
   } catch {}
   return undefined
 }
@@ -122,22 +179,7 @@ window.addEventListener('message', (event) => {
     drag = undefined
     pointAt()
   } else if (data.type === 'artiflux:focus') {
-    const el = dequal(data.context, context) && find(data)
-    if (!el) return send('miss')
-    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    if (data.rect) {
-      const r = region(el, { ...data, type: 'region' })
-      window.scrollBy({ top: r.y + r.height / 2 - innerHeight / 2, behavior })
-    } else el.scrollIntoView({ block: 'center', behavior })
-    selected = { ...data, type: data.rect ? 'region' : 'element' }
-    const attempt = ++epoch
-    schedule()
-    setTimeout(() => {
-      if (epoch === attempt) {
-        selected = undefined
-        pointAt()
-      }
-    }, 1650)
+    focus(data.spot, ++epoch, performance.now() + 2000)
   } else if (data.type === 'artiflux:pins') {
     pins = data.pins
     ink = data.ink
@@ -147,6 +189,29 @@ window.addEventListener('message', (event) => {
     pending = undefined
   }
 })
+// The page may still be rendering when the reviewer returns to a note.
+function focus(data: Position, attempt: number, deadline: number) {
+  if (epoch !== attempt) return
+  const el = dequal('context' in data ? data.context : undefined, context) ? find(data) : undefined
+  if (!el) {
+    if (performance.now() > deadline) send('miss')
+    else setTimeout(() => focus(data, attempt, deadline), 100)
+    return
+  }
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  if (data.type === 'region') {
+    const r = region(el, data)
+    window.scrollBy({ top: r.y + r.height / 2 - innerHeight / 2, behavior })
+  } else el.scrollIntoView({ block: 'center', behavior })
+  selected = data
+  schedule()
+  setTimeout(() => {
+    if (epoch === attempt) {
+      selected = undefined
+      pointAt()
+    }
+  }, 1650)
+}
 function target(e: MouseEvent) {
   return enabled && !pinned && e.target instanceof Element && !e.target.closest('[data-artiflux-pin]')
     ? e.target

@@ -5,31 +5,25 @@ import { join, resolve } from 'node:path'
 import { entry, requireValue, type Version } from '../core/model.ts'
 import { fixed, link, parseRef, type Ref } from '../core/refs.ts'
 import { Catalog } from '../storage/catalog.ts'
-import { cachedFile, directory, inventory } from '../storage/files.ts'
+import { createOnce, directory, inventory } from '../storage/files.ts'
 import { History } from '../storage/git.ts'
 
-/** Use the development machine's private SSH address, never the connecting client's IP. */
-export function serviceHost(env: NodeJS.ProcessEnv, local: string[]) {
-  const explicit = env.ARTIFLUX_HOST?.trim()
-  if (explicit) {
-    requireValue(
-      isIP(explicit) && explicit !== '0.0.0.0' && explicit !== '::' && local.includes(explicit),
-      'INVALID_HOST',
-      'Use an IP address assigned to this machine for ARTIFLUX_HOST.',
-    )
-    return explicit
-  }
-  const server = env.SSH_CONNECTION?.trim().split(/\s+/)[2]
-  const privateIP = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|f[cd][a-f\d]{2}:)/i
-  return server && local.includes(server) && privateIP.test(server) ? server : '127.0.0.1'
+/** There is no login, so only an explicit choice opens the service beyond this machine. */
+export function serviceHost(host = '127.0.0.1') {
+  const local = Object.values(networkInterfaces()).flatMap((entries) => (entries ?? []).map((n) => n.address))
+  requireValue(
+    isIP(host) && local.includes(host),
+    'INVALID_HOST',
+    'Use an IP address assigned to this machine for ARTIFLUX_HOST.',
+  )
+  return host
 }
 
 function config() {
   const port = Number(process.env.ARTIFLUX_PORT || 4319)
   requireValue(Number.isInteger(port) && port > 0 && port <= 65535, 'INVALID_PORT', 'Set a valid ARTIFLUX_PORT.')
   const home = resolve(process.env.ARTIFLUX_HOME || join(homedir(), '.artiflux'))
-  const local = Object.values(networkInterfaces()).flatMap((entries) => (entries ?? []).map((n) => n.address))
-  const host = serviceHost(process.env, local)
+  const host = serviceHost(process.env.ARTIFLUX_HOST || undefined)
   const authority = isIP(host) === 6 ? `[${host}]` : host
   return { home, origin: new URL(`http://${authority}:${port}`).origin }
 }
@@ -60,15 +54,19 @@ export class Library {
 
   list(query = '') {
     const matches = this.catalog.list(query)
-    const counts = this.history.counts(matches)
-    const artifacts = matches.flatMap(({ id, name, directory }) => {
-      const latest = counts.get(id)
+    const heads = this.history.latest(matches)
+    const artifacts = matches.flatMap(({ id, name, directory, open }) => {
+      const latest = heads.get(id)
       if (!latest) return []
       return [
         {
           id,
           name,
-          latest_ref: `${id}@${latest}`,
+          latest_ref: `${id}@${latest.version}`,
+          message: latest.message,
+          created_at: latest.created_at,
+          open_annotations: open,
+          review: this.catalog.review(id, latest.commit),
           working_directory: existsSync(directory) ? directory : null,
         },
       ]
@@ -78,13 +76,18 @@ export class Library {
 
   preview(path: string) {
     const dir = directory(path, this.home)
-    const files = inventory(dir)
+    const skipped: string[] = []
+    const files = inventory(dir, skipped)
     const { id } = this.catalog.register(dir)
-    return { working_directory: dir, entry: entry(files), url: `${this.origin}/preview/${id}` }
+    return { id, working_directory: dir, entry: entry(files), skipped, url: `${this.origin}/preview/${id}` }
   }
 
-  deliver(path: string, message?: string, file?: string) {
-    const artifact = this.catalog.register(directory(path, this.home))
+  /** `to` continues an existing Artifact from this directory, e.g. after a move or in another worktree. */
+  deliver(path: string, message?: string, file?: string, to?: string) {
+    const dir = directory(path, this.home)
+    const artifact = to
+      ? this.catalog.rebind(parseRef(to, this.origin).id, dir, (id) => this.history.head(id) !== '')
+      : this.catalog.register(dir)
     const { version, ...result } = this.history.deliver(artifact, message?.trim(), file)
     const ref = { id: artifact.id, version, file }
     return { ref: fixed(ref), ...result, url: link(this.origin, ref) }
@@ -108,7 +111,7 @@ export class Library {
     return { artifact, versions, current, files: this.history.files(current.commit) }
   }
 
-  show(input: string, paths: string[]) {
+  async show(input: string, paths: string[]) {
     const ref = parseRef(input, this.origin)
     const { files, versions, artifact, current } = this.revision(ref)
     const { id, directory, name } = artifact
@@ -117,6 +120,7 @@ export class Library {
     const note = ref.note ? this.catalog.notes(id, commit, ref.note)[0] : undefined
     const anchor = note?.target ?? ref.file
     const requested = paths.length ? paths : anchor ? [anchor] : []
+    let snapshot: string | undefined
     const children = (prefix: string) => [
       ...new Set(
         files
@@ -129,7 +133,8 @@ export class Library {
     for (const path of requested) {
       const file = byPath.get(path)
       if (file) {
-        originals.push({ path, size: file.size, snapshot_file: this.history.materialize(file) })
+        snapshot ??= this.history.materialize(commit)
+        originals.push({ path, size: file.size, snapshot_file: join(snapshot, path) })
       } else {
         const prefix = path.endsWith('/') ? path : `${path}/`
         const entries = children(prefix)
@@ -139,8 +144,8 @@ export class Library {
     }
     let screenshot_file: string | undefined
     if (note?.screenshot) {
-      screenshot_file = cachedFile(join(this.home, 'cache', 'screenshots', `${note.id}.png`), (fd) =>
-        writeFileSync(fd, this.catalog.screenshot(note.id)),
+      screenshot_file = createOnce(join(this.home, 'cache', 'screenshots', `${note.id}.png`), (path) =>
+        writeFileSync(path, this.catalog.screenshot(note.id), { mode: 0o400 }),
       )
     }
     return {
@@ -150,10 +155,21 @@ export class Library {
       entry: entry(files),
       message,
       working_directory: existsSync(directory) ? directory : null,
+      ...(ref.version
+        ? {}
+        : {
+            undelivered_changes: await this.history.changed(artifact, files),
+            versions: versions.map((v) => ({
+              ref: fixed({ id, version: v.version }),
+              message: v.message,
+              created_at: v.created_at,
+            })),
+          }),
       url: link(this.origin, { ...ref, version, file: anchor }),
       file_count: files.length,
       ...(screenshot_file ? { screenshot_file } : {}),
       root: children(''),
+      ...(snapshot ? { snapshot_directory: snapshot } : {}),
       ...(directories.length ? { directories } : {}),
       ...(originals.length ? { files: originals } : {}),
     }

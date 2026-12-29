@@ -13,19 +13,21 @@ import { Problem, requireValue } from '../core/model.ts'
 import { api } from './api.ts'
 import { Content } from './content.ts'
 
-const guestPolicy = [
-  'sandbox allow-scripts allow-forms',
-  "default-src 'none'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "media-src 'self' blob:",
-  "connect-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'self'",
-].join('; ')
+// A page reads its own delivery and nothing else. Code generation adds no reach beyond inline scripts.
+const guestPolicy = (delivery: string) =>
+  [
+    'sandbox allow-scripts allow-forms',
+    "default-src 'none'",
+    `script-src ${delivery} 'unsafe-inline' 'unsafe-eval' blob:`,
+    `style-src ${delivery} 'unsafe-inline'`,
+    `img-src ${delivery} data: blob:`,
+    `font-src ${delivery} data:`,
+    `media-src ${delivery} blob:`,
+    `connect-src ${delivery} data: blob:`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join('; ')
 
 const hostPolicy =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
@@ -37,12 +39,15 @@ export function createAppServer(lib: Library, web: string) {
   const app = new Hono({ strict: false })
 
   app.use('*', async (c, next) => {
-    const guest = c.req.path.startsWith('/content/')
-    c.header('Cache-Control', 'no-store')
+    const guest = c.req.path.match(/^\/content\/[\w@-]+\//)?.[0]
+    // Chunk names carry a content hash. Everything else can change under the same address.
+    c.header('Cache-Control', c.req.path.startsWith('/chunks/') ? 'max-age=31536000, immutable' : 'no-store')
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'no-referrer')
-    c.header('Content-Security-Policy', guest ? guestPolicy : hostPolicy)
-    if (!guest) c.header('Cross-Origin-Resource-Policy', 'same-origin')
+    c.header('Content-Security-Policy', guest ? guestPolicy(lib.origin + guest) : hostPolicy)
+    // The sandbox has an opaque origin. Its modules, fonts and fetches need CORS even for sibling files.
+    if (guest) c.header('Access-Control-Allow-Origin', 'null')
+    else c.header('Cross-Origin-Resource-Policy', 'same-origin')
     requireValue(c.req.header('Host') === host, 'DENIED', 'Use the configured Artiflux address.')
     if (c.req.method === 'POST') {
       requireValue(
@@ -65,7 +70,7 @@ export function createAppServer(lib: Library, web: string) {
   )
   app.route('/api', api(lib, content))
 
-  app.get('/content/:key/:file{.+}', async (c) => {
+  app.get('/content/:key{[\\w@-]+}/:file{.+}', async (c) => {
     const { key, file } = c.req.param()
     const bytes = await content.file(key, file)
     // A .ts artifact is TypeScript source here, not an MPEG transport stream.
@@ -79,9 +84,17 @@ export function createAppServer(lib: Library, web: string) {
       return c.body(bytes)
     }
     c.header('Content-Type', type)
-    if (!type.startsWith('text/html')) return c.body(bytes)
+    if (!type.startsWith('text/html')) {
+      c.header('Accept-Ranges', 'bytes')
+      const [, from, to] = c.req.header('Range')?.match(/^bytes=(\d+)-(\d*)$/) ?? []
+      if (!from || Number(from) >= bytes.length) return c.body(bytes)
+      const part = bytes.subarray(Number(from), to ? Number(to) + 1 : undefined)
+      c.header('Content-Range', `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`)
+      return c.body(part, 206)
+    }
     const raw = bytes.toString('utf8')
-    const boundary = raw.match(/^\s*<!doctype\s+html\s*>/i)?.[0].length ?? 0
+    // Anything before the doctype except comments would switch the page to quirks mode.
+    const boundary = raw.match(/^(?:\s|<!--[\s\S]*?-->|<\?[\s\S]*?\?>)*<!doctype[^>]*>/i)?.[0].length ?? 0
     return c.body(raw.slice(0, boundary) + bridge + raw.slice(boundary))
   })
 

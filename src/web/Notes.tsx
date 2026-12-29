@@ -14,7 +14,7 @@ import {
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Action, PageResult } from '../core/model.ts'
 import { changeNote, copyRef, requestId, useReviewWrite, writeAnnotation } from './client.ts'
-import { type Note, spotLabel } from './review.ts'
+import { contextOf, type Note, signature, spotLabel } from './review.ts'
 import { Button, notify, Tabs, Tool } from './ui/index.tsx'
 
 interface Props {
@@ -104,6 +104,8 @@ function Thread({
   }, [editing, retry, write.isError])
   const p = note.positions[0]
   const label = p ? spotLabel(p) : (note.target ?? '整版')
+  const context = contextOf(note.positions)
+  const own = note.author === 'web'
   return (
     <article className="thread" data-note={note.id} data-active={active || undefined}>
       <div className="between">
@@ -121,7 +123,7 @@ function Thread({
           <Tool label="复制标注引用" onClick={() => copyRef(ref, notify)}>
             <Copy />
           </Tool>
-          {!retry && !note.replies.length && (
+          {!retry && own && !note.replies.length && (
             <Tool
               label="修改标注"
               disabled={write.isPending}
@@ -133,7 +135,7 @@ function Thread({
               <Pencil />
             </Tool>
           )}
-          {!retry && note.text && (
+          {!retry && own && note.text && (
             <Tool label={labels.delete} disabled={write.isPending} onClick={() => submit('delete')}>
               <Trash2 />
             </Tool>
@@ -142,7 +144,6 @@ function Thread({
       </div>
       {note.positions.map(
         (s, i) =>
-          !note.screenshot &&
           'quote' in s &&
           s.quote && (
             <Button className="excerpt" key={i} onClick={() => onFocus(note, i)} title={s.quote}>
@@ -156,6 +157,11 @@ function Thread({
           <img className="crop" loading="lazy" alt="框选截图" src={`/api/screenshots/${note.id}`} />
         </Button>
       )}
+      {context && (
+        <code className="context truncate" title={context}>
+          {context}
+        </code>
+      )}
       {editing !== 'change' &&
         (note.text ? (
           <Button className="opinion" onClick={() => onFocus(note)}>
@@ -164,11 +170,15 @@ function Thread({
         ) : (
           <small>已撤回</small>
         ))}
+      <small className="signature">{signature(note)}</small>
       {note.replies.map((r, i) => (
         <div className="reply" key={i}>
           <CornerDownRight />
           <div>
-            {r.action !== 'reply' && <small>{r.action === 'resolve' ? '已处理' : '重新打开'}</small>}
+            <small>
+              {r.action !== 'reply' && `${r.action === 'resolve' ? '已处理' : '重新打开'} · `}
+              {signature(r)}
+            </small>
             {r.text && <p>{r.text}</p>}
           </div>
         </div>
@@ -179,7 +189,7 @@ function Thread({
           rows={2}
           readOnly={write.locked}
           value={text}
-          placeholder={editing === 'change' ? '修改意见…' : '回复或附上处理说明…'}
+          placeholder={editing === 'change' ? '修改意见…' : done ? '回车回复并重新打开…' : '回复或附上处理说明…'}
           onChange={(e) => {
             setText(e.target.value)
             if (write.isError) write.reset()
@@ -188,7 +198,8 @@ function Thread({
             cancelOnEscape(e)
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (retry || text.trim()) submit(editing)
+              // A reply to a handled note usually disputes it. Reopen, or the agent would never see it.
+              if (retry || text.trim()) submit(editing === 'reply' && done ? 'reopen' : editing)
             }
           }}
         />
@@ -245,7 +256,8 @@ export function Notes({
   onClose,
   onFocus,
 }: Props) {
-  const [across, setAcross] = useState(false)
+  // A new delivery starts without notes. Lead with what is still open from earlier ones.
+  const [across, setAcross] = useState(!editor && !selected && !notes.length && pending.length > 0)
   const panel = useRef<HTMLElement>(null)
   const data = across ? pending : notes
   const groups = new Map<string, Note[]>()

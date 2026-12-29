@@ -1,12 +1,24 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { contentUrl } from '../client.ts'
 import type { Editor, Surface } from '../review.ts'
 import { notify } from '../ui/index.tsx'
 
 const ink = getComputedStyle(document.documentElement).getPropertyValue('--focus-ink').trim()
 
-export function Frame({ surface: s, onEditor }: { surface: Surface; onEditor: (editor: Editor) => void }) {
+export function Frame({
+  surface: s,
+  onEditor,
+  onFile,
+}: {
+  surface: Surface
+  onEditor: (editor: Editor) => void
+  onFile: (file: string) => void
+}) {
   const frame = useRef<HTMLIFrameElement>(null)
+  // The file this frame already moved to by itself.
+  const moved = useRef<string>(undefined)
+  const [blocked, setBlocked] = useState<string[]>([])
   function send(type: string, data: object) {
     frame.current?.contentWindow?.postMessage({ ...data, type: `artiflux:${type}` }, '*')
   }
@@ -14,7 +26,7 @@ export function Frame({ surface: s, onEditor }: { surface: Surface; onEditor: (e
     if (!s.selection) send('mode', { enabled: s.mark, ink })
   }
   function focus() {
-    if (s.focus?.spot) send('focus', s.focus.spot)
+    if (s.focus?.spot) send('focus', { spot: s.focus.spot })
   }
   function pins() {
     send('pins', { pins: s.pins.map((n) => ({ id: n.id, spot: n.positions[0], number: n.number })), ink })
@@ -26,13 +38,36 @@ export function Frame({ surface: s, onEditor }: { surface: Surface; onEditor: (e
     const node = frame.current
     if (!node || e.source !== node.contentWindow || !e.data) return
     const data = e.data
-    const blocked = node.closest('[hidden]') || s.selection
+    if (data.type === 'artiflux:page') {
+      setBlocked([])
+      const path = decodeURIComponent(new URL(String(data.url)).pathname)
+      const file = s.view.files.find((f) => `/content/${s.view.ref}/${f.path}` === path)?.path
+      if (!file) {
+        node.src = 'about:blank'
+        return notify('页面试图离开本次交付，已停止加载')
+      }
+      if (file === s.file) return
+      moved.current = file
+      return onFile(file)
+    }
+    if (data.type === 'artiflux:blocked') {
+      const url = String(data.url).slice(0, 512)
+      return setBlocked((urls) => (urls.includes(url) || urls.length >= 20 ? urls : [...urls, url]))
+    }
+    const busy = node.closest('[hidden]') || s.selection
     if (data.type === 'artiflux:submit') {
       const answer = (saved: boolean) => send('answer', { saved })
-      if (blocked || s.readonly || typeof data.key !== 'string') return answer(false)
+      // Only a reviewer acting inside the page can raise the confirmation.
+      const acting = navigator.userActivation.isActive && document.activeElement === node
+      if (busy || s.readonly || !acting || typeof data.key !== 'string') return answer(false)
+      try {
+        JSON.stringify(data.payload)
+      } catch {
+        return answer(false)
+      }
       return onEditor({ kind: 'result', key: data.key, payload: data.payload, answer })
     }
-    if (blocked) return
+    if (busy) return
     if (data.type === 'artiflux:miss') return notify('页面内容已变化，请核对原文')
     if (data.type === 'artiflux:pin') {
       const note = s.pins.find((n) => n.id === data.id)
@@ -40,16 +75,6 @@ export function Frame({ surface: s, onEditor }: { surface: Surface; onEditor: (e
       return
     }
     if (s.readonly) return
-    if (data.type === 'artiflux:asset' && s.mark && e.ports[0]) {
-      const port = e.ports[0]
-      const file = s.view.files.find((f) => f.path === data.file)
-      if (!file || file.size > 16 * 1024 * 1024) return port.postMessage(null)
-      fetch(contentUrl(s.view.ref, file.path), { credentials: 'omit', redirect: 'error' })
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((blob) => port.postMessage(blob))
-        .catch(() => port.postMessage(null))
-      return
-    }
     if (data.type === 'artiflux:cancel') s.onCancel()
     if (
       data.type !== 'artiflux:pick' ||
@@ -85,18 +110,33 @@ export function Frame({ surface: s, onEditor }: { surface: Surface; onEditor: (e
   // A live HTML page can load any sibling asset. Only reload its iframe on manifest changes.
   const assets = draft ? s.view.files : undefined
   useLayoutEffect(() => {
-    frame.current!.src = src
+    const arrived = moved.current === s.file
+    moved.current = undefined
+    if (!arrived) frame.current!.src = src
   }, [src, assets])
   return (
-    <iframe
-      ref={frame}
-      title={base ? '对比原版' : 'Artifact'}
-      sandbox="allow-scripts allow-forms"
-      onLoad={() => {
-        mode()
-        focus()
-        pins()
-      }}
-    />
+    <>
+      {!!blocked.length && (
+        <details className="blocked">
+          <summary>
+            <ChevronRight className="disclosure" />
+            {blocked.length} 项外部或缺失的内容未加载，画面可能不完整
+          </summary>
+          {blocked.map((url) => (
+            <code key={url}>{url}</code>
+          ))}
+        </details>
+      )}
+      <iframe
+        ref={frame}
+        title={base ? '对比原版' : 'Artifact'}
+        sandbox="allow-scripts allow-forms"
+        onLoad={() => {
+          mode()
+          focus()
+          pins()
+        }}
+      />
+    </>
   )
 }

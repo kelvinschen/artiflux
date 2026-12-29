@@ -51,13 +51,23 @@ export const annotationInput = z.strictObject({
   request_id,
 })
 export const changeInput = z.object({ ref: z.string(), message: z.string().trim().min(1).nullable() })
+export const reviewInput = z.strictObject({
+  ref: z.string(),
+  verdict: z.enum(['approved', 'changes_requested']),
+  message: z.string().optional(),
+  request_id,
+})
 export const resultInput = z.object({
   ref: z.string(),
   target: z.string(),
-  key: z.string(),
+  key: z
+    .string()
+    .max(128)
+    .regex(/^(?=.*\S)\P{Cc}+$/u),
   payload: z.unknown().nonoptional(),
   request_id,
 })
 
 export type Position = z.infer<typeof position>
 export type AnnotationInput = z.infer<typeof annotationInput>
+export type ReviewInput = z.infer<typeof reviewInput>

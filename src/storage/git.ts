@@ -1,8 +1,8 @@
 import { execFile, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { type Artifact, type FileEntry, Problem, requireValue, type Version } from '../core/model.ts'
-import { cachedFile, createOnce, inventory, unchanged, type WorkFile } from './files.ts'
+import { createOnce, inventory, unchanged, type WorkFile } from './files.ts'
 
 const branch = (id: string) => `refs/heads/artifacts/${id}`
 const split = (bytes: Buffer) => bytes.toString('utf8').split('\0').slice(0, -1)
@@ -30,11 +30,10 @@ export class History {
     )
   }
 
-  private git(args: string[], input?: string, index?: string, out?: number): Buffer {
+  private git(args: string[], input?: string, index?: string): Buffer {
     const result = spawnSync('git', args, {
       env: index ? { ...this.env, GIT_INDEX_FILE: index } : this.env,
       input,
-      stdio: ['pipe', out ?? 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
     })
     if (result.status !== 0) {
@@ -52,26 +51,31 @@ export class History {
   }
 
   // Count first-parent histories in one Git walk, including heads that share commits.
-  counts(artifacts: Artifact[]) {
-    const heads = new Map<string, string>()
-    if (!artifacts.length) return new Map<string, number>()
+  latest(artifacts: Artifact[]) {
+    const heads = new Map<string, Omit<Version, 'version'>>()
+    if (!artifacts.length) return new Map<string, Version>()
     const wanted = new Set(artifacts.map((a) => a.id))
-    const refs = this.git(['for-each-ref', '--format=%(refname:strip=3) %(objectname)', 'refs/heads/artifacts/'])
+    const refs = this.git([
+      'for-each-ref',
+      '--format=%(refname:strip=3)%00%(objectname)%00%(committerdate:unix)%00%(contents:subject)',
+      'refs/heads/artifacts/',
+    ])
     for (const row of refs.toString().trim().split('\n')) {
-      const [id, commit] = row.split(' ')
-      if (wanted.has(id)) heads.set(id, commit)
+      const [id, commit, time, message] = row.split('\0')
+      if (wanted.has(id))
+        heads.set(id, { commit, message, created_at: new Date(Number(time) * 1000).toISOString() })
     }
     const heights = new Map<string, number>()
-    if (!heads.size) return heights
+    if (!heads.size) return new Map<string, Version>()
     const parents = this.git(
       ['rev-list', '--first-parent', '--parents', '--topo-order', '--reverse', '--stdin'],
-      `${[...heads.values()].join('\n')}\n`,
+      `${[...heads.values()].map((head) => head.commit).join('\n')}\n`,
     )
     for (const row of parents.toString().trim().split('\n')) {
       const [commit, parent] = row.split(' ')
       heights.set(commit, (heights.get(parent) ?? 0) + 1)
     }
-    return new Map([...heads].map(([id, head]) => [id, heights.get(head)!]))
+    return new Map([...heads].map(([id, head]) => [id, { ...head, version: heights.get(head.commit)! }]))
   }
 
   versions(id: string) {
@@ -137,10 +141,15 @@ export class History {
     return this.git(['cat-file', 'blob', oid])
   }
 
-  materialize(file: FileEntry) {
-    return cachedFile(join(dirname(this.repo), 'cache', file.oid, basename(file.path)), (fd) =>
-      this.git(['cat-file', 'blob', file.oid], undefined, undefined, fd),
-    )
+  /** Extract the whole delivery, so a page still finds its styles and images. */
+  materialize(commit: string) {
+    return createOnce(join(dirname(this.repo), 'cache', 'snapshots', commit), (path) => {
+      const index = `${path}.index`
+      mkdirSync(path)
+      this.git(['read-tree', commit], undefined, index)
+      this.git([`--work-tree=${path}`, 'checkout-index', '--all'], undefined, index)
+      for (const file of inventory(path)) chmodSync(join(path, file.path), 0o444)
+    })
   }
 
   private paths(directory: string, files: WorkFile[]) {
@@ -203,7 +212,8 @@ export class History {
       .trim()
       .split('\0')
     const count = previous ? Number(this.git(['rev-list', '--first-parent', '--count', previous])) : 0
-    const files = inventory(directory)
+    const skipped: string[] = []
+    const files = inventory(directory, skipped)
     if (file !== undefined)
       requireValue(
         files.some((f) => f.path === file),
@@ -227,7 +237,8 @@ export class History {
       const records = files.map((file, i) => `100644 ${ids[i]}\t${file.path}\0`).join('')
       this.git(['update-index', '-z', '--index-info'], records, index)
       const tree = this.git(['write-tree'], undefined, index).toString().trim()
-      if (previous && previousTree === tree) return { version: count, message: previousMessage, created: false }
+      if (previous && previousTree === tree)
+        return { version: count, message: previousMessage, created: false, skipped }
 
       const message = description || (previous ? 'Update ' : 'Initial delivery of ') + artifact.name
       const parent = previous ? ['-p', previous] : []
@@ -236,7 +247,7 @@ export class History {
         .trim()
       // Empty expected value means the first delivery must create a previously absent branch.
       this.git(['update-ref', branch(id), commit, previous])
-      return { version: count + 1, message, created: true }
+      return { version: count + 1, message, created: true, skipped }
     } finally {
       rmSync(staging, { recursive: true, force: true })
     }

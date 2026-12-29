@@ -70,6 +70,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
   put('示例 file.ts', 'type Review = string')
   put('nested/%20 #.md', 'percent')
   put('nested/  #.md', 'space')
+  put('commented.html', '<!-- made by a tool -->\n<!DOCTYPE html><p>standards mode</p>')
   const { ref } = lib.deliver(dir)
   const server = createAppServer(lib, resolve('dist/web'))
   server.listen(0, '127.0.0.1')
@@ -77,33 +78,37 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
   const { port } = server.address() as AddressInfo
   const headers = { origin: lib.origin, 'x-artiflux': 'review', 'content-type': 'application/json' }
   const call = (path: string, data?: object | string, extra = {}) =>
-    new Promise<{ status: number; body: string; type?: string; policy?: string }>((done, reject) => {
-      const req = request(
-        {
-          hostname: '127.0.0.1',
-          port,
-          path,
-          method: data ? 'POST' : 'GET',
-          headers: { host: new URL(lib.origin).host, ...extra },
-        },
-        (response) => {
-          let body = ''
-          response.setEncoding('utf8').on('data', (chunk) => {
-            body += chunk
-          })
-          response.once('end', () =>
-            done({
-              status: response.statusCode!,
-              body,
-              type: response.headers['content-type'],
-              policy: response.headers['content-security-policy']?.toString(),
-            }),
-          )
-        },
-      )
-      req.on('error', reject)
-      req.end(typeof data === 'string' ? data : JSON.stringify(data))
-    })
+    new Promise<{ status: number; body: string; type?: string; policy?: string; cors?: string; range?: string }>(
+      (done, reject) => {
+        const req = request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path,
+            method: data ? 'POST' : 'GET',
+            headers: { host: new URL(lib.origin).host, ...extra },
+          },
+          (response) => {
+            let body = ''
+            response.setEncoding('utf8').on('data', (chunk) => {
+              body += chunk
+            })
+            response.once('end', () =>
+              done({
+                status: response.statusCode!,
+                body,
+                type: response.headers['content-type'],
+                policy: response.headers['content-security-policy']?.toString(),
+                cors: response.headers['access-control-allow-origin'],
+                range: response.headers['content-range'],
+              }),
+            )
+          },
+        )
+        req.on('error', reject)
+        req.end(typeof data === 'string' ? data : JSON.stringify(data))
+      },
+    )
   try {
     const url = `/a/${ref.replace('@', '/')}`
     for (const path of ['/', url, `${url}/`, '/app.js', '/app.css'])
@@ -126,10 +131,26 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     const page = await call(`/content/${ref}/index.html`)
     assert.match(page.policy!, /sandbox allow-scripts/)
     assert.match(page.policy!, /form-action 'none'/)
+    assert.ok(page.policy!.includes(`connect-src ${lib.origin}/content/${ref}/ `))
+    assert.equal(page.cors, 'null')
+    assert.equal((await call('/api/list')).cors, undefined)
+    const part = await call(`/content/${ref}/nested/${encodeURIComponent('  #.md')}`, undefined, {
+      range: 'bytes=1-2',
+    })
+    assert.deepEqual([part.status, part.body, part.range], [206, 'pa', 'bytes 1-2/5'])
+    assert.match(
+      (await call(`/content/${ref}/commented.html`)).body,
+      /^<!-- made by a tool -->\n<!DOCTYPE html><script>/,
+    )
     assert.doesNotMatch(page.policy!, /allow-same-origin/)
     assert.match(page.body, /^<!doctype html><script>/)
     assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), html)
-    assert.equal(lib.history.blob(lib.revision({ id: ref.split('@')[0] }).files[0].oid).toString(), html)
+    assert.equal(
+      lib.history
+        .blob(lib.revision({ id: ref.split('@')[0] }).files.find((f) => f.path === 'index.html')!.oid)
+        .toString(),
+      html,
+    )
     assert.equal((await call(`/content/${ref}/..%2Fcatalog.sqlite`)).status, 404)
     assert.equal((await call('/api/list', undefined, { host: 'example.invalid' })).status, 403)
     const data = {
@@ -236,5 +257,5 @@ test('concurrent agents preserve all replies and only advance a branch once per 
   const attempts = await Promise.all(Array.from({ length: 4 }, () => invoke('deliver', dir)))
   assert.equal(attempts.filter((a) => a.created).length, 1)
   assert.equal(lib.history.versions(id).length, 2)
-  assert.equal(lib.show(id, []).ref, `${id}@2`)
+  assert.equal((await lib.show(id, [])).ref, `${id}@2`)
 })

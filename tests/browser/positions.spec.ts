@@ -315,8 +315,13 @@ test('Escape and outside clicks fold the editor up without shifting its top edge
       }
       return frames
     })
-    if (inline) await page.locator('.prose li').first().click()
-    else await page.keyboard.press('Escape')
+    if (inline) {
+      // A written opinion survives a stray click. An empty editor does not need to.
+      await page.locator('.prose li').first().click()
+      await expect(page.getByLabel('标注意见')).toHaveValue('取消这条')
+      await page.getByLabel('标注意见').fill('')
+      await page.locator('.prose li').first().click()
+    } else await page.keyboard.press('Escape')
     await expect(editor).toHaveCount(0)
     const frames = await samples
     const [first] = frames
