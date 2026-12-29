@@ -46,6 +46,70 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
   await expect(page.locator('.pin')).toHaveCount(2)
 })
 
+test('Markdown drags starting in the page margin open an anchored editor for the actual selection', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  const field = page.getByLabel('标注意见')
+  const p = (await page.locator('.prose > p').first().boundingBox())!
+  const li = (await page.locator('.prose li').last().boundingBox())!
+  const x = p.x - 7,
+    y = p.y + p.height / 2
+  await page.locator('.capsule').click()
+  await page.mouse.click(x, y)
+  await expect(field).toHaveCount(0)
+  await page.mouse.down()
+  await page.mouse.move(li.x + 102, li.y + li.height / 2, { steps: 8 })
+  const quote = await page.evaluate(() => getSelection()?.toString().trim())
+  expect(quote).toContain('请检查车次')
+  expect(quote).toContain('核对余票')
+  await page.mouse.up()
+  await expect(field).toBeFocused()
+  await expect(field).toBeInViewport()
+  await expect(page.locator('.floating-editor blockquote')).toHaveText(quote!)
+  await expect(page.locator('.margin-ink:not(.live-guide)')).toBeVisible()
+  await field.fill('检查整段')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  expect(sample.cli('annotate', sample.ref).annotations[0].positions).toMatchObject([
+    { type: 'markdown', line: 3, end_line: 7, quote },
+  ])
+})
+
+test('Markdown accepts drags from between blocks and link text with the sidebar open', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.locator('.capsule').click()
+  const first = (await page.locator('.prose li').first().boundingBox())!
+  const last = (await page.locator('.prose li').last().boundingBox())!
+  const link = page.locator('.prose a').first()
+  const a = (await link.boundingBox())!
+  const field = page.getByLabel('标注意见')
+  for (const [x, y] of [
+    [first.x + 35, first.y - 4],
+    [a.x + 20, a.y + a.height / 2],
+  ]) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(last.x + 100, last.y + last.height / 2, { steps: 8 })
+    const quote = await page.evaluate(() => getSelection()?.toString().trim())
+    expect(quote).toContain('二等座')
+    await page.mouse.up()
+    await expect(field).toBeFocused()
+    await expect(field).toBeInViewport()
+    await expect(page.locator('.inline-editor blockquote')).toHaveText(quote!)
+    await field.press('Escape')
+    await expect(field).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+  await link.click()
+  await expect(page.locator('iframe[title=Artifact]')).toBeVisible()
+})
+
 test('whole source lines, sidebar input, lost acknowledgment and editing without duplicated notes', async ({
   page,
   sample,

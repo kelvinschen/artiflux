@@ -52,10 +52,9 @@ export function sourceSpan(start: HTMLElement, end: HTMLElement, commit = false)
   return { type: 'source' as const, line: Math.min(a, b), end_line: Math.max(a, b), quote }
 }
 
-export function pick(root: HTMLElement, start: HTMLElement): Position | undefined {
-  const quote = trim(start.textContent)
+export function pick(start: HTMLElement): Position | undefined {
   if (start.dataset.pointer !== undefined) {
-    return { type: 'json', pointer: start.dataset.pointer, quote: start.dataset.value ?? quote }
+    return { type: 'json', pointer: start.dataset.pointer, quote: start.dataset.value ?? trim(start.textContent) }
   }
   const row = start.closest<HTMLElement>('tr[data-record]')
   if (row && start instanceof HTMLTableCellElement) {
@@ -64,13 +63,13 @@ export function pick(root: HTMLElement, start: HTMLElement): Position | undefine
       ...cellAddress(start),
       line: Number(row.dataset.line),
       end_line: Number(row.dataset.end),
-      quote,
+      quote: trim(start.textContent),
     }
   }
   const sel = window.getSelection()
   const range = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : undefined
-  const prose = root.querySelector('.prose')
-  if (!prose) return
+  const prose = start.closest('.prose')
+  if (!prose || (!range && start === prose)) return
   const inside = range && prose.contains(range.commonAncestorContainer)
   if (range) {
     if (!range.intersectsNode(prose)) return
@@ -80,7 +79,7 @@ export function pick(root: HTMLElement, start: HTMLElement): Position | undefine
   const first = range ? edge(range, false) : { block: start, at: 0 }
   const last = range ? edge(range, true) : { block: start, at: start.textContent.length }
   if (!first || !last) return
-  const list = Array.from(root.querySelectorAll<HTMLElement>(blocks))
+  const list = Array.from(prose.querySelectorAll<HTMLElement>(blocks))
   const a = list.indexOf(first.block),
     b = list.indexOf(last.block)
   if (a < 0 || b < 0) return
@@ -92,7 +91,7 @@ export function pick(root: HTMLElement, start: HTMLElement): Position | undefine
     start: first.at,
     end_block: b,
     end: last.at,
-    quote: range ? trim(inside ? sel!.toString() : range.toString()) : quote,
+    quote: trim(range ? (inside ? sel!.toString() : range.toString()) : start.textContent),
     prefix: first.block.textContent.slice(Math.max(0, first.at - 32), first.at),
     suffix: last.block.textContent.slice(last.at, last.at + 32),
     cell: a === b && first.block instanceof HTMLTableCellElement ? cellAddress(first.block) : undefined,

@@ -188,8 +188,11 @@
   cursor: crosshair;
   user-select: none;
 }
-.reader[data-mark] :is([data-block], .prose a) {
+.reader[data-mark] [data-block] {
   cursor: text;
+}
+.reader[data-mark] .prose a {
+  pointer-events: none;
 }
 .reader[data-mark] .prose ::selection {
   background: var(--mark-paper);

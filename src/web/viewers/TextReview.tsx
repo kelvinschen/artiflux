@@ -181,12 +181,14 @@ export function TextReview({
   function down(e: PointerEvent<HTMLElement>) {
     if (!mark || e.button !== 0 || !e.isPrimary || (selection && !e.shiftKey)) return
     const target = e.target as Element
-    const el = target.closest<HTMLElement>(selectable)
-    if (!el || target.closest('button,input,summary:not([data-pointer])')) return
+    if (target.closest('button,input,summary:not([data-pointer])')) return
+    // A browser selection can start in a margin or a gap between Markdown blocks.
+    const el = target.closest<HTMLElement>(selectable) ?? root?.querySelector<HTMLElement>('.prose')
+    if (!el) return
     start.current = el
     window.getSelection()?.removeAllRanges()
     e.currentTarget.setPointerCapture(e.pointerId)
-    if (el.dataset.block) {
+    if (el.closest('.prose')) {
       setNative(true)
     } else {
       e.preventDefault()
@@ -217,7 +219,7 @@ export function TextReview({
     cancelAnimationFrame(scrollFrame.current)
     start.current = null
     if (!first || !mark || !root) return
-    const hit = source ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(root, first)
+    const hit = source ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(first)
     const loc = hit && locateSpot(root, hit)
     flushSync(() => {
       setDrag(undefined)
