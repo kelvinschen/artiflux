@@ -1,9 +1,10 @@
 import { CornerDownLeft } from 'lucide-react'
+import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { requestId, useReviewWrite, writeAnnotation, writeResult } from './client.ts'
 import { type Editor, type Pick, spotLabel } from './review.ts'
-import { Button, Dialog } from './ui/index.tsx'
+import { Button, Dialog, expand } from './ui/index.tsx'
 
 interface Props {
   editor: Editor
@@ -13,14 +14,13 @@ interface Props {
   onFinish: (receipt?: DOMRect) => void
 }
 
-function placeEditor(node: HTMLElement, pick: Pick) {
+function placeEditor(node: HTMLElement, h: number, pick: Pick) {
   const viewport = window.visualViewport
   const x0 = (viewport?.offsetLeft ?? 0) + 10,
     y0 = (viewport?.offsetTop ?? 0) + 10
   const right = x0 + (viewport?.width ?? innerWidth) - 20,
     bottom = y0 + (viewport?.height ?? innerHeight) - 20
-  const w = node.offsetWidth,
-    h = node.offsetHeight
+  const w = node.offsetWidth
   const { x, y, box = new DOMRect(x, y, 0, 0) } = pick
   const above = box.top - h - 10,
     below = box.bottom + 10
@@ -54,14 +54,16 @@ function placeEditor(node: HTMLElement, pick: Pick) {
   top = Math.max(y0, Math.min(top, bottom - h))
   node.style.left = `${left}px`
   node.style.top = `${top}px`
-  node.style.transformOrigin = `${x - left}px ${y - top}px`
 }
 
 export function Composer({ editor, reference, file, inline, onFinish }: Props) {
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const reduced = useReducedMotion()
   const result = editor.kind === 'result'
+  const aspectRatio = !result && editor.png && editor.box ? editor.box.width / editor.box.height : undefined
   const save = useReviewWrite(
     async ({ request_id, message, editor }: { request_id: string; message: string; editor: Editor }) => {
       const input = { ref: reference, target: file, request_id }
@@ -110,18 +112,20 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
   }, [result])
   useLayoutEffect(() => {
     const node = form.current
-    if (!node || result) return
+    const content = body.current
+    if (!node || !content || result) return
     if (inline) {
       const group = node.closest('details')
       if (group) group.open = true
-      node.scrollIntoView({ block: 'nearest' })
+      content.scrollIntoView({ block: 'nearest' })
     }
     field.current?.focus({ preventScroll: true })
     if (inline) return
-    const place = () => placeEditor(node, editor)
+    // Anchor to the final content height while only the frame unfolds.
+    const place = () => placeEditor(node, content.offsetHeight, editor)
     place()
     const observer = new ResizeObserver(place)
-    observer.observe(node)
+    observer.observe(content)
     const controller = new AbortController()
     const { signal } = controller
     window.addEventListener('resize', place, { signal })
@@ -149,8 +153,9 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
       ref={form}
       aria-label={result ? '页面结果' : '添加标注'}
       className={`composer ${result ? '' : inline ? 'inline-editor' : 'floating-editor'}`}
-      initial={result ? false : { opacity: 0, y: 4, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={result || reduced ? false : { height: 0, opacity: 0.45 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      transition={expand}
       onSubmit={(e) => {
         e.preventDefault()
         if (disabled) return
@@ -162,76 +167,84 @@ export function Composer({ editor, reference, file, inline, onFinish }: Props) {
         })
       }}
     >
-      {result ? (
-        <>
-          <strong>确认提交页面结果</strong>
-          <p>
-            {file} · {editor.key}
-          </p>
-          <pre>{JSON.stringify(editor.payload, null, 2)}</pre>
-        </>
-      ) : (
-        <>
-          <div className="between">
-            <code className="truncate">
-              {editor.positions.length > 1
-                ? `${editor.positions.length} 处选区`
-                : editor.positions[0]
-                  ? spotLabel(editor.positions[0])
-                  : file}
-            </code>
-          </div>
-          {editor.png ? (
-            <img className="crop" src={editor.png} alt="框选截图" />
-          ) : (
-            editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)
-          )}
-          {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
-          <textarea
-            ref={field}
-            value={text}
-            aria-label="标注意见"
-            placeholder="写下你的意见…"
-            rows={3}
-            readOnly={save.locked}
-            onChange={(e) => {
-              setText(e.target.value)
-              if (save.isError) save.reset()
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }
-            }}
-          />
-        </>
-      )}
-      {save.warning && <p role="alert">{save.warning}</p>}
-      <div className="actions">
+      <div ref={body} className="composer-content">
         {result ? (
-          <Dialog.Close disabled={save.isPending}>取消</Dialog.Close>
+          <>
+            <strong>确认提交页面结果</strong>
+            <p>
+              {file} · {editor.key}
+            </p>
+            <pre>{JSON.stringify(editor.payload, null, 2)}</pre>
+          </>
         ) : (
-          <Button disabled={save.isPending} onClick={cancel}>
-            取消
-          </Button>
-        )}
-        <Button type="submit" className="primary" disabled={disabled}>
-          {save.retry ? (
-            result ? (
-              '重试提交'
+          <>
+            <div className="between">
+              <code className="truncate">
+                {editor.positions.length > 1
+                  ? `${editor.positions.length} 处选区`
+                  : editor.positions[0]
+                    ? spotLabel(editor.positions[0])
+                    : file}
+              </code>
+            </div>
+            {editor.png ? (
+              <img
+                className="crop"
+                src={editor.png}
+                alt="框选截图"
+                width={editor.box?.width}
+                style={{ aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` }}
+              />
             ) : (
-              '重试'
-            )
-          ) : result ? (
-            '确认提交'
+              editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)
+            )}
+            {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
+            <textarea
+              ref={field}
+              value={text}
+              aria-label="标注意见"
+              placeholder="写下你的意见…"
+              rows={3}
+              readOnly={save.locked}
+              onChange={(e) => {
+                setText(e.target.value)
+                if (save.isError) save.reset()
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  e.currentTarget.form?.requestSubmit()
+                }
+              }}
+            />
+          </>
+        )}
+        {save.warning && <p role="alert">{save.warning}</p>}
+        <div className="actions">
+          {result ? (
+            <Dialog.Close disabled={save.isPending}>取消</Dialog.Close>
           ) : (
-            <>
-              完成 <CornerDownLeft />
-            </>
+            <Button disabled={save.isPending} onClick={cancel}>
+              取消
+            </Button>
           )}
-        </Button>
+          <Button type="submit" className="primary" disabled={disabled}>
+            {save.retry ? (
+              result ? (
+                '重试提交'
+              ) : (
+                '重试'
+              )
+            ) : result ? (
+              '确认提交'
+            ) : (
+              <>
+                完成 <CornerDownLeft />
+              </>
+            )}
+          </Button>
+        </div>
       </div>
     </m.form>
   )

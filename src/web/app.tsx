@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Check } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
@@ -301,12 +301,7 @@ function Workspace() {
         />
       )}
       {!inline && editorNode}
-      {receipt && !editor && (
-        <Receipt from={receipt} onDone={() => setReceipt(undefined)}>
-          <Check />
-          已提交
-        </Receipt>
-      )}
+      {receipt && !editor && <Receipt from={receipt} onDone={() => setReceipt(undefined)} />}
     </div>
   )
 }

@@ -66,6 +66,30 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await expect(radio).toBeChecked()
 })
 
+test('reduced motion shows the confirmation in place and a new pick interrupts it', async ({ page, sample }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  await page.locator('.prose h1').click()
+  const field = page.getByLabel('标注意见')
+  await field.fill('核对标题')
+  const from = (await page.locator('.floating-editor').boundingBox())!
+  await field.press('Enter')
+  const receipt = page.getByRole('status').filter({ hasText: '已提交' })
+  await expect(receipt).toBeVisible()
+  const pill = (await receipt.boundingBox())!
+  expect(pill.y).toBeCloseTo(from.y, 0)
+  expect(pill.x + pill.width / 2).toBeCloseTo(from.x + from.width / 2, 0)
+  expect(pill.height).toBeLessThan(from.height)
+  await expect(receipt).toHaveCSS('pointer-events', 'none')
+  await page.locator('.prose li').first().click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+  await expect(receipt).toHaveCount(0)
+  await field.press('Escape')
+  expect(sample.cli('annotate', sample.ref).annotations).toHaveLength(1)
+})
+
 test('the host confirms a proposed result and a failed write stays available for manual retry', async ({
   page,
   sample,

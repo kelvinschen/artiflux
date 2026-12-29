@@ -31,10 +31,12 @@ function Notices() {
   )
 }
 
+export const expand = { duration: 0.235, ease: [0.2, 0.73, 0.22, 1] as const }
+
 export function UIProvider({ children }: { children: ReactNode }) {
   return (
     <LazyMotion features={domAnimation} strict>
-      <MotionConfig reducedMotion="user" transition={{ duration: 0.15, ease: [0.2, 0.73, 0.22, 1] }}>
+      <MotionConfig reducedMotion="user" transition={{ duration: 0.15, ease: expand.ease }}>
         <Toast.Provider toastManager={notices} timeout={2400} limit={1}>
           <Tooltip.Provider delay={400}>{children}</Tooltip.Provider>
           <Notices />
@@ -44,46 +46,54 @@ export function UIProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function Receipt({ from, children, onDone }: { from: DOMRect; children: ReactNode; onDone: () => void }) {
+export function Receipt({ from, onDone }: { from: DOMRect; onDone: () => void }) {
   const reduced = useReducedMotion()
-  const x = Math.max(8, Math.min(innerWidth - 114, from.left + from.width / 2 - 53))
+  const pill = { width: 100, height: 36, borderRadius: 18, backgroundColor: 'var(--ink)' }
+  const exit = { ...expand, delay: 0.8 }
   return (
     <m.div
       className="notice receipt"
       role="status"
-      initial={
-        reduced
-          ? { opacity: 0 }
-          : {
-              left: from.left,
-              top: from.top,
-              width: from.width,
-              height: from.height,
-              borderRadius: 12,
-              backgroundColor: 'var(--paper)',
-              opacity: 1,
-            }
-      }
-      animate={{
-        left: x,
-        top: from.top + Math.min(38, from.height / 3),
-        width: 106,
-        height: 36,
-        borderRadius: 22,
-        backgroundColor: 'var(--ink)',
-        opacity: [1, 1, 1, 0],
-        y: reduced ? 0 : [0, 0, 0, -6],
+      style={{ left: from.left + from.width / 2, top: from.top, x: '-50%' }}
+      initial={{
+        ...(reduced
+          ? pill
+          : { width: from.width, height: from.height, borderRadius: 12, backgroundColor: 'var(--paper)' }),
+        opacity: 1,
+        y: 0,
       }}
+      animate={{ ...pill, opacity: 0, y: reduced ? 0 : -7 }}
       transition={{
-        duration: reduced ? 0 : 0.235,
-        backgroundColor: reduced ? { duration: 0 } : { delay: 0.055, duration: 0.16 },
-        opacity: { duration: 1.1, times: [0, 0.2, 0.75, 1] },
-        y: { duration: 1.1, times: [0, 0.2, 0.75, 1] },
+        ...expand,
+        height: { ...expand, duration: 0.18 },
+        backgroundColor: { delay: 0.055, duration: 0.15, ease: expand.ease },
+        opacity: exit,
+        y: exit,
       }}
       onAnimationComplete={onDone}
     >
-      <m.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.13, duration: 0.12 }}>
-        {children}
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <m.path
+          d="m4 12 5 5 11-11"
+          initial={reduced ? false : { pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ ...expand, delay: 0.105 }}
+        />
+      </svg>
+      <m.span
+        initial={reduced ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.16, duration: 0.15, ease: expand.ease }}
+      >
+        已提交
       </m.span>
     </m.div>
   )

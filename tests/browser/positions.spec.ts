@@ -260,23 +260,33 @@ test('the drag highlight hands off to the editor without losing a frame or chang
   await page.locator('.capsule').click()
   await drag(page, 'li:nth-child(1)', 'li:nth-child(3)')
   await expect.poll(() => page.evaluate(() => CSS.highlights.has('drag'))).toBeTruthy()
-  const samples = page.evaluate(
-    () =>
-      new Promise<boolean[]>((resolve) => {
-        const frames: boolean[] = []
-        function record() {
-          frames.push(CSS.highlights.has('drag') || CSS.highlights.has('review'))
-          if (frames.length < 16) requestAnimationFrame(record)
-          else resolve(frames)
-        }
-        record()
-      }),
-  )
+  const samples = page.evaluate(async () => {
+    const frames = []
+    let highlighted = true
+    while (frames.length < 16) {
+      highlighted &&= CSS.highlights.has('drag') || CSS.highlights.has('review')
+      const editor = document.querySelector('.floating-editor')
+      if (editor) {
+        const { left, top, width, height } = editor.getBoundingClientRect()
+        frames.push({ left, top, width, height })
+      }
+      await new Promise(requestAnimationFrame)
+    }
+    return { highlighted, frames }
+  })
   const selection = await page.evaluate(() => getSelection()?.toString().trim())
   await page.mouse.up()
   await expect(page.getByLabel('标注意见')).toBeFocused()
   await expect(page.locator('.composer blockquote')).toHaveText(selection!)
-  expect((await samples).every(Boolean)).toBeTruthy()
+  const { highlighted, frames } = await samples
+  expect(highlighted).toBe(true)
+  const [first] = frames
+  for (const frame of frames) {
+    expect(frame.left).toBeCloseTo(first.left, 0)
+    expect(frame.top).toBeCloseTo(first.top, 0)
+    expect(frame.width).toBeCloseTo(first.width, 0)
+  }
+  expect(frames.at(-1)!.height).toBeGreaterThan(first.height)
   expect(await page.evaluate(() => [...CSS.highlights.keys()])).toEqual(['review'])
   await page.keyboard.press('Escape')
   await expect.poll(() => page.evaluate(() => CSS.highlights.size)).toBe(0)
