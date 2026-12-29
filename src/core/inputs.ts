@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import { labelPattern, Problem } from './model.ts'
+
+export function validate(result: { success: boolean }) {
+  if (!result.success) throw new Problem('INVALID_REQUEST', 'Check the fields in the request.')
+}
 
 const quote = z.string().max(2048)
 const offset = z.int().nonnegative()
@@ -68,6 +73,38 @@ export const resultInput = z.object({
   request_id,
 })
 
+const signature = { author: z.string().regex(labelPattern), created_at: z.iso.datetime() }
+const id = z.string().regex(/^(?:[0-9a-f]{10}|[0-9a-f]{24})$/)
+/** Feedback that moves to a server together with its Artifact. */
+export const importInput = z.strictObject({
+  ref: z.string(),
+  notes: z.array(
+    z
+      .strictObject({
+        id,
+        target: z.string().optional(),
+        positions: z.array(position).max(48),
+        screenshot: z.object({ width: line, height: line }).optional(),
+        png: z.base64().optional(),
+        text: z.string(),
+        status: z.enum(['open', 'resolved']),
+        replies: z.array(
+          z.strictObject({
+            action: z.enum(['reply', 'resolve', 'reopen']),
+            text: z.string().optional(),
+            request_id,
+            ...signature,
+          }),
+        ),
+        ...signature,
+      })
+      .refine((note) => !note.screenshot === !note.png),
+  ),
+  results: z.array(resultInput.pick({ target: true, key: true, payload: true }).extend({ id, ...signature })),
+  reviews: z.array(reviewInput.pick({ verdict: true, message: true }).extend({ id, ...signature })),
+})
+
 export type Position = z.infer<typeof position>
 export type AnnotationInput = z.infer<typeof annotationInput>
 export type ReviewInput = z.infer<typeof reviewInput>
+export type ImportInput = z.infer<typeof importInput>

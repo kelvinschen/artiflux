@@ -24,7 +24,7 @@ function Unavailable({ surface: s, label }: { surface: Surface; label: string })
   return (
     <div className="empty">
       {label}
-      <a className="download" download href={rawUrl(s.view.ref, s.file)}>
+      <a className="download" download href={rawUrl(s.view, s.file)}>
         <Download />
         下载原文件
       </a>
@@ -35,7 +35,7 @@ function Unavailable({ surface: s, label }: { surface: Surface; label: string })
 function TextFile({ surface: s, source, onFile, hash }: Props) {
   const { file, view } = s
   const record = view.files.find((f) => f.path === file)!
-  const { data, error } = useQuery(original(view.ref, file, record.oid))
+  const { data, error } = useQuery(original(view, file, record.oid))
   if (error) return <Unavailable surface={s} label={error.message} />
   if (data === undefined) return <p className="empty">读取中…</p>
   if (data.includes('\0')) return <Unavailable surface={s} label="二进制文件" />
@@ -49,7 +49,7 @@ function TextFile({ surface: s, source, onFile, hash }: Props) {
         <Document
           text={data}
           file={file}
-          reference={view.ref}
+          content={view.content}
           assets={view.ref.startsWith('draft-') ? view.files : undefined}
           onFile={onFile}
           hash={hash}
@@ -93,8 +93,7 @@ export function Viewer(props: Props) {
         )}
       </div>
     )
-  const mediaUrl = () =>
-    contentUrl(s.view.ref, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
+  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
   if (/\.(mp4|webm|mov|mp3|wav)$/i.test(s.file)) {
     const Player = /\.(mp3|wav)$/i.test(s.file) ? 'audio' : 'video'
     return <Player className="media" controls preload="metadata" src={mediaUrl()} />

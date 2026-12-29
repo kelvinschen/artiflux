@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   Check,
   ChevronRight,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Action, PageResult } from '../core/model.ts'
-import { changeNote, copyRef, requestId, useReviewWrite, writeAnnotation } from './client.ts'
+import { changeNote, copyRef, identity, requestId, useReviewWrite, writeAnnotation } from './client.ts'
 import { contextOf, type Note, signature, spotLabel } from './review.ts'
 import { Button, notify, Tabs, Tool } from './ui/index.tsx'
 
@@ -105,7 +106,7 @@ function Thread({
   const p = note.positions[0]
   const label = p ? spotLabel(p) : (note.target ?? '整版')
   const context = contextOf(note.positions)
-  const own = note.author === 'web'
+  const own = note.author === useQuery(identity).data?.name
   return (
     <article className="thread" data-note={note.id} data-active={active || undefined}>
       <div className="between">
@@ -350,6 +351,7 @@ export function Notes({
                     <ChevronRight className="disclosure" />
                     {r.key} · {r.target}
                   </summary>
+                  <small className="signature">{signature(r)}</small>
                   <pre>{JSON.stringify(r.payload, null, 2)}</pre>
                 </details>
               ))}

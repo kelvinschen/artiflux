@@ -30,7 +30,9 @@ function InfoTip({ entry }: { entry?: Entry }) {
           <Popover.Popup className="version-tip">
             {entry ? (
               <>
-                <time>{new Date(entry.created_at).toLocaleString('zh-CN', { hour12: false })}</time>
+                <time>
+                  {entry.author} · {new Date(entry.created_at).toLocaleString('zh-CN', { hour12: false })}
+                </time>
                 {truncated && <p>{entry.message}</p>}
                 {entry.changes.map((change) => (
                   <div key={change.path}>

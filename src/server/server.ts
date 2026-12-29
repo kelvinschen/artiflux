@@ -6,12 +6,15 @@ import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { etag } from 'hono/etag'
 import { HTTPException } from 'hono/http-exception'
 import { getMimeType } from 'hono/utils/mime'
-import type { Library } from '../app/library.ts'
+import { config, type Library } from '../app/library.ts'
 import { Problem, requireValue } from '../core/model.ts'
 import { api } from './api.ts'
+import { type Env, identify } from './auth.ts'
 import { Content } from './content.ts'
+import { remote } from './remote.ts'
 
 // A page reads its own delivery and nothing else. Code generation adds no reach beyond inline scripts.
 const guestPolicy = (delivery: string) =>
@@ -36,41 +39,58 @@ export function createAppServer(lib: Library, web: string) {
   const content = new Content(lib)
   const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
   const { host } = new URL(lib.origin)
-  const app = new Hono({ strict: false })
+  const app = new Hono<Env>({ strict: false })
 
   app.use('*', async (c, next) => {
-    const guest = c.req.path.match(/^\/content\/[\w@-]+\//)?.[0]
-    // Chunk names carry a content hash. Everything else can change under the same address.
-    c.header('Cache-Control', c.req.path.startsWith('/chunks/') ? 'max-age=31536000, immutable' : 'no-store')
+    const guest = c.req.path.match(/^\/content\/[\w@.-]+\//)?.[0]
+    // Chunk names carry a content hash. The other assets are checked again on every load.
+    const asset = c.req.path.match(/^\/(chunks\/|fonts\/|app\.)/)?.[1]
+    c.header(
+      'Cache-Control',
+      asset === 'chunks/' ? 'max-age=31536000, immutable' : asset ? 'no-cache' : 'no-store',
+    )
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'no-referrer')
     c.header('Content-Security-Policy', guest ? guestPolicy(lib.origin + guest) : hostPolicy)
     // The sandbox has an opaque origin. Its modules, fonts and fetches need CORS even for sibling files.
     if (guest) c.header('Access-Control-Allow-Origin', 'null')
     else c.header('Cross-Origin-Resource-Policy', 'same-origin')
-    requireValue(c.req.header('Host') === host, 'DENIED', 'Use the configured Artiflux address.')
-    if (c.req.method === 'POST') {
+    requireValue(c.req.header('Host') === host, 'DENIED', `Use the configured address, ${lib.origin}.`)
+    await next()
+  })
+  app.use('*', identify(lib))
+  app.use('*', async (c, next) => {
+    // Browsers attach a session by themselves, so a write also has to prove which page it came from.
+    if (c.req.method === 'POST' && !c.var.sender) {
       requireValue(
-        c.req.header('Origin') === lib.origin &&
-          c.req.header('X-Artiflux') === 'review' &&
-          c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() === 'application/json',
+        c.req.header('Origin') === lib.origin && c.req.header('X-Artiflux') === 'review',
         'DENIED',
         'Submit from the review window.',
       )
     }
     await next()
   })
-  app.use('/api/*', (c, next) =>
+  const limits: Record<string, number> = { '/api/captures': 16, '/remote/import': 32 }
+  app.on('POST', ['/api/*', '/remote/import', '/remote/remove'], (c, next) =>
     bodyLimit({
-      maxSize: c.req.path === '/api/captures' ? 16 * 1024 * 1024 : 128 * 1024,
+      maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
       onError: () => {
         throw new Problem('TOO_LARGE', 'Request too large. Try a smaller selection.')
       },
     })(c, next),
   )
+  app.use('/api/*', async (c, next) => {
+    requireValue(
+      c.var.author || c.req.path === '/api/login',
+      'UNAUTHORIZED',
+      'Sign in with a token for this server.',
+    )
+    await next()
+  })
   app.route('/api', api(lib, content))
+  app.route('/remote', remote(lib))
 
-  app.get('/content/:key{[\\w@-]+}/:file{.+}', async (c) => {
+  app.get('/content/:key{[\\w@.-]+}/:file{.+}', async (c) => {
     const { key, file } = c.req.param()
     const bytes = await content.file(key, file)
     // A .ts artifact is TypeScript source here, not an MPEG transport stream.
@@ -85,6 +105,8 @@ export function createAppServer(lib: Library, web: string) {
     }
     c.header('Content-Type', type)
     if (!type.startsWith('text/html')) {
+      // A sealed address always means the same bytes. HTML also carries the current bridge.
+      if (!key.startsWith('draft-')) c.header('Cache-Control', 'private, max-age=86400, immutable')
       c.header('Accept-Ranges', 'bytes')
       const [, from, to] = c.req.header('Range')?.match(/^bytes=(\d+)-(\d*)$/) ?? []
       if (!from || Number(from) >= bytes.length) return c.body(bytes)
@@ -94,11 +116,17 @@ export function createAppServer(lib: Library, web: string) {
     }
     const raw = bytes.toString('utf8')
     // Anything before the doctype except comments would switch the page to quirks mode.
-    const boundary = raw.match(/^(?:\s|<!--[\s\S]*?-->|<\?[\s\S]*?\?>)*<!doctype[^>]*>/i)?.[0].length ?? 0
+    const boundary =
+      raw.match(/^(?:\s|<!--(?:(?!-->)[\s\S])*-->|<\?(?:(?!\?>)[\s\S])*\?>)*<!doctype[^>]*>/i)?.[0].length ?? 0
     return c.body(raw.slice(0, boundary) + bridge + raw.slice(boundary))
   })
 
-  app.on('GET', ['/app.js', '/app.css', '/fonts/*', '/chunks/*'], serveStatic({ root: web }))
+  app.on('GET', ['/app.js', '/app.css', '/fonts/*', '/chunks/*'], etag(), serveStatic({ root: web }))
+  // Links from before an artifact was published keep working on this machine.
+  app.get('/a/:id{[a-z0-9]+}/:version?', async (c, next) => {
+    const moved = lib.catalog.known(c.req.param('id'))?.remote
+    return moved ? c.redirect(moved + c.req.path + new URL(c.req.url).search) : next()
+  })
   app.on(
     'GET',
     ['/', '/a/:id{[a-z0-9]+}', '/a/:id{[a-z0-9]+}/:version{[1-9][0-9]*}', '/preview/:id{[a-z0-9]+}'],
@@ -113,11 +141,13 @@ export function createAppServer(lib: Library, web: string) {
           ? 409
           : code === 'DENIED'
             ? 403
-            : code === 'TOO_LARGE'
-              ? 413
-              : code.endsWith('NOT_FOUND')
-                ? 404
-                : 400
+            : code === 'UNAUTHORIZED'
+              ? 401
+              : code === 'TOO_LARGE'
+                ? 413
+                : code.endsWith('NOT_FOUND')
+                  ? 404
+                  : 400
       return c.json({ error: { code, message } }, status)
     }
     if (error instanceof HTTPException || error instanceof URIError) {
@@ -127,15 +157,18 @@ export function createAppServer(lib: Library, web: string) {
     return c.json({ error: { code: 'FAILED', message: 'The request could not be completed.' } }, 500)
   })
 
-  const server = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }))
+  // A large history may need longer to arrive than Node allows by default.
+  const server = createServer(
+    { requestTimeout: 0 },
+    getRequestListener(app.fetch, { overrideGlobalObjects: false }),
+  )
   server.once('close', () => content.close())
   return server
 }
 
 export async function start(lib: Library, web: string) {
   const server = createAppServer(lib, web)
-  const url = new URL(lib.origin)
-  server.listen(Number(url.port || 80), url.hostname.replace(/^\[|\]$/g, ''))
+  server.listen(config().listen)
   await once(server, 'listening')
   function stop() {
     server.close(() => lib.close())

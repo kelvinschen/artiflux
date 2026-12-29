@@ -311,7 +311,7 @@ export function Toolbar({
                   className="option"
                   onClick={async () => {
                     try {
-                      const text = await queries.fetchQuery(fetchText(view.ref, file, current.oid))
+                      const text = await queries.fetchQuery(fetchText(view, file, current.oid))
                       await copyRef(text, notify, '已复制原文')
                     } catch {
                       notify('无法读取文件')
@@ -324,7 +324,7 @@ export function Toolbar({
               )}
               <PickerItem
                 className="option"
-                render={<a href={rawUrl(view.ref, file)} download={file.split('/').at(-1)} />}
+                render={<a href={rawUrl(view, file)} download={file.split('/').at(-1)} />}
               >
                 <Download />
                 下载原文件

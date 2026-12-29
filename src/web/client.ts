@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query'
 import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
 import { useState } from 'react'
+import type { Revision } from '../core/model.ts'
 import { link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
 
@@ -38,6 +39,16 @@ focusManager.setEventListener((refresh) => {
 export function errorMessage(error: Error) {
   return error instanceof DetailedError ? (error.detail?.data?.error?.message ?? error.message) : error.message
 }
+
+/** Who signs what is written here. Fails with 401 when a shared server does not know this browser. */
+export const identity = queryOptions({
+  queryKey: ['me'],
+  queryFn: ({ signal }) => parseResponse(api.me.$get({}, { init: { signal } })),
+  staleTime: Infinity,
+})
+export const signIn = (token: string) => parseResponse(api.login.$post({ json: { token } }))
+export const signOut = () => parseResponse(api.logout.$post())
+export const signedOut = (error: Error | null) => error instanceof DetailedError && error.statusCode === 401
 
 export const recent = queryOptions({
   queryKey: ['recent'],
@@ -83,13 +94,14 @@ export const changeNote = (json: InferRequestType<typeof api.change.$post>['json
 export const requestId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('')
 
-export const rawUrl = (ref: string, file: string) => `${contentUrl(ref, file)}?raw`
-export function original(ref: string, file: string, oid: string) {
+export const rawUrl = (view: Revision, file: string) => `${contentUrl(view, file)}?raw`
+export function original(view: Revision, file: string, oid: string) {
+  const { ref } = view
   return queryOptions({
     queryKey: ref.startsWith('draft-') ? ['original', ref, file, oid] : ['original', oid],
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
-      const response = await fetch(rawUrl(ref, file), { signal })
+      const response = await fetch(rawUrl(view, file), { signal })
       if (!response.ok) throw Error((await response.json()).error.message)
       return response.text()
     },
@@ -145,8 +157,8 @@ export function besideUrl(view: string, note: { ref: string; id: string; target?
   return url.href
 }
 
-export const contentUrl = (ref: string, file: string) =>
-  `/content/${ref}/${file.split('/').map(encodeURIComponent).join('/')}`
+export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>
+  content + file.split('/').map(encodeURIComponent).join('/')
 
 /** Intranet HTTP pages can lack the async Clipboard API. Keep copying on the click gesture. */
 export async function copyRef(ref: string, notify: (message: string) => void, label?: string) {

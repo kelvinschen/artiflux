@@ -38,7 +38,8 @@ export function directory(path: string, home: string) {
   return dir
 }
 
-function included(name: string) {
+/** Whether a file or directory of this name is delivered. */
+export function included(name: string) {
   if (!name || name.startsWith('.') || name === 'node_modules') return false
   requireValue(!/[\\\p{Cc}]/u.test(name), 'INVALID_PATH', `Unsupported filename: ${name}`)
   return true

@@ -75,19 +75,19 @@ const fenced = (text: string) => text.replace(/^---[ \t]*(\r?\n[\s\S]*?\r?\n)---
 
 type Props = {
   text: string
-  reference: string
+  /** Where this delivery's files are served. */
+  content: string
   assets?: FileEntry[]
   file: string
   onFile: (path: string, hash?: string) => void
   hash?: string
 }
 
-export default memo(function Document({ text, reference, assets, file, onFile, hash }: Props) {
+export default memo(function Document({ text, content, assets, file, onFile, hash }: Props) {
   const prose = useRef<HTMLElement>(null)
   const [headings, set] = useState<HTMLElement[]>([])
   const stamps = useMemo(() => assets && new Map(assets.map((f) => [f.path, f.oid])), [assets])
-  const scope = `/content/${reference}/`
-  const url = new URL(contentUrl(reference, file), location.origin)
+  const url = new URL(contentUrl({ content }, file), location.origin)
   function navigate(key: string) {
     const node = prose.current?.querySelector(`#${CSS.escape(`md-${key}`)}`)
     node?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
@@ -101,10 +101,10 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
   function local(src: string) {
     try {
       const to = new URL(src, url)
-      if (to.origin === url.origin && to.pathname.startsWith(scope))
+      if (to.origin === url.origin && to.pathname.startsWith(content))
         return {
           url: to,
-          path: decodeURIComponent(to.pathname.slice(scope.length)),
+          path: decodeURIComponent(to.pathname.slice(content.length)),
           hash: decodeURIComponent(to.hash.slice(1)),
         }
     } catch {}

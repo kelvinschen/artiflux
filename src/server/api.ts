@@ -1,20 +1,17 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { annotate, change, confirmResult, review, reviewFeedback } from '../app/annotations.ts'
+import { annotate, change, confirmResult, feedback, review, reviewFeedback } from '../app/annotations.ts'
 import type { Library } from '../app/library.ts'
-import { annotationInput, changeInput, resultInput, reviewInput } from '../core/inputs.ts'
-import { Problem } from '../core/model.ts'
+import { annotationInput, changeInput, resultInput, reviewInput, validate } from '../core/inputs.ts'
+import { type Env, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
 const reference = z.object({ ref: z.string() })
 
-function validate(result: { success: boolean }) {
-  if (!result.success) throw new Problem('INVALID_REQUEST', 'Check the fields in the request.')
-}
-
 export function api(lib: Library, content: Content) {
-  return new Hono()
+  return new Hono<Env>()
+    .route('/', sessions(lib))
     .get('/list', zValidator('query', z.object({ q: z.string().optional() }), validate), (c) =>
       c.json(lib.list(c.req.valid('query').q)),
     )
@@ -22,8 +19,12 @@ export function api(lib: Library, content: Content) {
       c.json(await lib.menu(c.req.valid('query').ref)),
     )
     .get('/head', zValidator('query', reference, validate), (c) => {
-      const { id } = lib.catalog.find(c.req.valid('query').ref)
-      return c.json({ commit: lib.history.head(id), feedback: lib.catalog.stamp(id) })
+      const { id, name } = lib.catalog.hosted(c.req.valid('query').ref)
+      return c.json({ name, commit: lib.history.head(id), feedback: lib.catalog.stamp(id) })
+    })
+    .get('/feedback', zValidator('query', reference.extend({ target: z.string().optional() }), validate), (c) => {
+      const { ref, target } = c.req.valid('query')
+      return c.json(feedback(lib, ref, target))
     })
     .get(
       '/revision',
@@ -45,28 +46,30 @@ export function api(lib: Library, content: Content) {
       },
     )
     .post('/annotations', zValidator('json', annotationInput, validate), (c) =>
-      c.json(annotate(lib, c.req.valid('json'))),
+      c.json(annotate(lib, c.req.valid('json'), undefined, c.var.author)),
     )
     .post('/change', zValidator('json', changeInput, validate), (c) => {
       const { ref, message } = c.req.valid('json')
-      return c.json(change(lib, ref, message))
+      return c.json(change(lib, ref, message, c.var.author))
     })
     .post(
       '/captures',
       zValidator('json', annotationInput.extend({ png: z.string().regex(/^data:image\/png;base64,/) }), validate),
       (c) => {
         const { png, ...input } = c.req.valid('json')
-        return c.json(annotate(lib, input, Buffer.from(png.slice(png.indexOf(',') + 1), 'base64')))
+        return c.json(annotate(lib, input, Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'), c.var.author))
       },
     )
     .get('/screenshots/:id', (c) => {
       c.header('Content-Type', 'image/png')
       return c.body(lib.catalog.screenshot(c.req.param('id')))
     })
-    .post('/reviews', zValidator('json', reviewInput, validate), (c) => c.json(review(lib, c.req.valid('json'))))
+    .post('/reviews', zValidator('json', reviewInput, validate), (c) =>
+      c.json(review(lib, c.req.valid('json'), c.var.author)),
+    )
     .post('/results', zValidator('json', resultInput, validate), (c) => {
       const { ref, target, key, payload, request_id } = c.req.valid('json')
-      return c.json(confirmResult(lib, ref, target, key, payload, request_id))
+      return c.json(confirmResult(lib, ref, target, key, payload, request_id, c.var.author))
     })
 }
 

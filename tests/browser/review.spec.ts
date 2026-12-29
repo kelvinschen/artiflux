@@ -196,11 +196,17 @@ test('CLI notes appear on focus and switching files releases the original deep l
   await expect(highlight).toBeVisible()
   await page.getByRole('button', { name: '切换文件' }).click()
   await page.getByRole('button', { name: 'index.html', exact: true }).click()
-  await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute('src', /@1\/index.html$/)
+  await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute(
+    'src',
+    /^\/content\/\w+@\w{40}\.\w+\/index.html$/,
+  )
   sample.cli('annotate', note.note_ref, '--resolve')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.getByText('已处理 · 1')).toBeVisible()
-  await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute('src', /@1\/index.html$/)
+  await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute(
+    'src',
+    /^\/content\/\w+@\w{40}\.\w+\/index.html$/,
+  )
   await expect(page).not.toHaveURL(/comment=/)
 })
 test('Escape closes the active picker first and transient notices do not block cancelling selection', async ({

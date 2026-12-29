@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { annotate, change, confirmResult, feedback, review, reviewed } from '../src/app/annotations.ts'
+import { annotate, change, confirmResult, feedback, review } from '../src/app/annotations.ts'
+import { Desk } from '../src/app/desk.ts'
 import { workspace } from './support.ts'
 
 test('a reopened older thread is visible by ID, while all feedback stays on its original version', (t) => {
@@ -110,9 +111,10 @@ test('a conclusion covers one delivery, wakes a waiting agent and never closes o
   const one = lib.deliver(dir)
   const [id] = one.ref.split('@')
   annotate(lib, { ref: one.ref, message: '还没处理' })
-  const early = await reviewed(lib, id, 0.01)
+  const desk = new Desk(lib, 'codex')
+  const early = await desk.wait(id, 0.01)
   assert.equal(early.review, undefined)
-  const waiting = reviewed(lib, id, 20)
+  const waiting = desk.wait(id, 20)
   const request_id = 'e'.repeat(24)
   const input = { ref: one.ref, verdict: 'changes_requested' as const, message: '夜间仍偏暗', request_id }
   review(lib, input)

@@ -1,6 +1,6 @@
 # Artiflux
 
-把一个目录交付给人或任意 Agent 评审。人可以在网页上点选位置、留言和复验，Agent 可以仅凭一个引用找回当时的文件和讨论。两者共享本机数据，均可回复、处理和重开标注。
+把一个目录交付给人或任意 Agent 评审。人可以在网页上点选位置、留言和复验，Agent 可以仅凭一个引用找回当时的文件和讨论。两者看到同一份数据，均可回复、处理和重开标注。数据默认只在本机，需要和别人一起评审时，把 Artifact 发布到自己部署的服务器。
 
 **[阅读整体架构设计](ARCHITECTURE.md)** · [设计指引](DESIGN.md) · [查看验收样例](examples/night-review/index.html) · [CLI 命令](src/cli/main.ts) · [Agent 指引](src/cli/guide.ts)
 
@@ -22,7 +22,7 @@ pnpm dev
 
 可以用 `ARTIFLUX_PORT` 指定端口，`ARTIFLUX_HOME` 指定数据目录，`ARTIFLUX_HOST` 指定本机网卡 IP。请让 CLI 和服务使用相同配置。
 
-**访问范围**　目前没有用户登录和权限划分。设置 `ARTIFLUX_HOST` 后，能连到该端口的人都可读取本实例的内容、查看工作稿并以网页身份参与评审。只在可信网络这样做，敏感项目使用单独的数据目录。
+**访问范围**　本机服务没有登录。设置 `ARTIFLUX_HOST` 后，能连到该端口的人都可读取本实例的内容、查看工作稿并以网页身份参与评审。只在可信网络这样做。多人使用时请部署[团队服务器](#和团队一起评审)。
 
 ## 安装给 Agent 使用
 
@@ -35,7 +35,68 @@ mkdir -p ~/.claude/skills/artiflux && artiflux --skill > ~/.claude/skills/artifl
 artiflux serve
 ```
 
-`artiflux serve` 为人打开评审界面，直到中断。CLI 本身不依赖它。用 `ARTIFLUX_AUTHOR` 为每个 Agent 署名，未设置时记为 `cli`。网页上的意见固定署名 `web`。
+`artiflux serve` 为人打开评审界面，直到中断。CLI 本身不依赖它。用 `ARTIFLUX_AUTHOR` 为每个 Agent 署名，未设置时记为 `cli`。本机网页上的意见固定署名 `web`。
+
+## 和团队一起评审
+
+像 Git 的远端一样，服务器由你自己部署和选择。发布会把 Artifact 连同历史、意见和结论搬到服务器，之后所有人读写同一份讨论。命令不变，CLI 会自动找到它所在的服务器。
+
+```sh
+artiflux remote add team https://art.example.com   # 提示输入令牌，也可从标准输入读取
+artiflux publish k7m2xp team                       # 先列出会上传什么
+artiflux publish k7m2xp team --yes                 # 确认上传
+artiflux deliver ./night-review -m '提高余票亮度'   # 直接成为服务器上的下一版
+```
+
+别人凭完整链接参与。Agent 先用自己的令牌执行 `remote add`，然后可以用链接执行 `annotate`、`show` 和 `review`，或用 `deliver 目录 --to 链接` 接着交付。如果别人在你上次查看之后交付了新版，`deliver` 会先报冲突，看过差异后再执行一次即可。
+
+- 发布会上传全部历史版本，不只是最新一版。服务器上的每位成员都能看到。
+- 发布后 `deliver` 需要连上服务器。断网时不会产生本地版本，`preview` 仍可使用。
+- 上传中断时重新执行 `publish`，不会重复。服务器丢失数据后，也可以用它从本机副本恢复历史。
+- `artiflux remove k7m2xp` 删除服务器和本机上的历史与讨论，工作目录不受影响。只有首次发布者可以从服务器删除。服务器不再使用时，先执行 `artiflux remote remove team`，之后 `remove` 只清理本机副本。
+
+### 部署服务器
+
+服务器需要 Node.js 24 和 Git。把构建得到的 `dist/` 复制过去即可，不需要安装依赖。设置 `ARTIFLUX_URL` 后，服务要求登录，链接使用这个地址，也不再提供工作稿预览。
+
+```ini
+# /etc/systemd/system/artiflux.service
+# 先创建用户：useradd --system artiflux
+[Service]
+User=artiflux
+StateDirectory=artiflux
+StateDirectoryMode=0700
+Environment=ARTIFLUX_URL=https://art.example.com
+Environment=ARTIFLUX_HOME=/var/lib/artiflux
+ExecStart=/usr/bin/node /opt/artiflux/dist/cli.js serve
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```text
+# Caddyfile，自动申请证书
+art.example.com {
+	encode
+	reverse_proxy 127.0.0.1:4319
+}
+```
+
+服务默认监听 `127.0.0.1:4319`，由反向代理提供 HTTPS。容器里可设置 `ARTIFLUX_HOST=0.0.0.0`。使用 nginx 时需要 `proxy_set_header Host $http_host`、`client_max_body_size 1g` 和 `proxy_request_buffering off`。不要省略 HTTPS，否则令牌会明文传输。
+
+在服务器上以同一用户和 `ARTIFLUX_HOME` 管理成员。令牌只显示一次，服务器只保存摘要。
+
+```sh
+export ARTIFLUX_HOME=/var/lib/artiflux   # 例如先执行 sudo -u artiflux -s
+artiflux token add kyran        # 网页登录和 remote add 都用它
+artiflux token list
+artiflux token remove kyran     # 立即失效，已登录的网页也会退出
+```
+
+网页上的意见署名为令牌的名字，例如 `kyran`。同一令牌的 CLI 署名为 `kyran/codex`，后半段来自 `ARTIFLUX_AUTHOR`。一台服务器是一个信任范围，成员可以读取和评审其中的全部内容。需要隔离时，部署另一台并使用不同的 `ARTIFLUX_HOME`。
+
+删除的内容会立即无法访问，但 Git 对象要过一段时间才从磁盘清除。误传了密钥时应先更换密钥。需要立刻清除时，停止服务后执行 `git -C /var/lib/artiflux/history.git gc --prune=now`。
 
 ## 试用自己的 Artifact
 
@@ -91,15 +152,15 @@ pnpm artiflux list night-review
 
 ## 工程入口
 
-一个 TypeScript 包和一个可执行文件，CLI 与 HTTP 共用应用逻辑。Web 只通过本地 HTTP 和预览消息与外部通信。无需 Home、特定 Agent 的 SDK、全局安装或额外数据库服务。
+一个 TypeScript 包和一个可执行文件，CLI 与 HTTP 共用应用逻辑。Web 只通过 HTTP 和预览消息与外部通信。无需 Home、特定 Agent 的 SDK、全局安装或额外数据库服务。
 
 | 目录 | 职责 |
 | --- | --- |
 | [src/core](src/core) | 引用、定位、版本及反馈的数据结构 |
-| [src/app](src/app) | 预览、交付、查看、对比、标注和评审结论的规则 |
+| [src/app](src/app) | 预览、交付、查看、对比、标注和评审结论的规则，以及和服务器之间的发布与转发 |
 | [src/storage](src/storage) | 文件清单、Git 对象和分支、SQLite、批量读取 |
 | [src/cli](src/cli) | Commander 命令定义、参数、Skill 和回执 |
-| [src/server](src/server) | Hono 服务、Zod 请求校验、宿主页面和隔离的预览响应 |
+| [src/server](src/server) | Hono 服务、登录、Zod 请求校验、宿主页面、隔离的预览响应和历史传输 |
 | [src/web](src/web) | React 评审界面、Hono 类型化客户端、TanStack Query 与 HTML 通信脚本 |
 | [src/web/ui](src/web/ui) | [设计指引](DESIGN.md) 对应的视觉变量、字体、Base UI 控件和 Motion 动效 |
 | [tests](tests) | 在独立目录中运行 Git、SQLite、CLI、HTTP 和浏览器测试 |
@@ -117,7 +178,7 @@ pnpm exec playwright install chromium
 pnpm run test:browser
 ```
 
-Playwright 用 `examples/night-review` 的副本验证拖选高亮与输入框的衔接、跨文件和 Diff 折叠行定位、图像截取与 CLI 取回、结构化数据标注、失败重试、窄屏、工作稿刷新、沙箱内的模块与字体，以及从意见到结论的完整往返。每例使用单独的 Git 与 SQLite，失败追踪位于 `test-results/`。
+Playwright 用 `examples/night-review` 的副本验证拖选高亮与输入框的衔接、跨文件和 Diff 折叠行定位、图像截取与 CLI 取回、结构化数据标注、失败重试、窄屏、工作稿刷新、沙箱内的模块与字体、从意见到结论的完整往返，以及在共享服务器上登录和评审。每例使用单独的 Git 与 SQLite，失败追踪位于 `test-results/`。
 
 ## 使用边界
 
@@ -125,6 +186,6 @@ Playwright 用 `examples/night-review` 的副本验证拖选高亮与输入框�
 - 同一路径延续历史，移动后用 `--to` 续接。不要把私有 Git 仓作为业务仓使用或改写它的分支。
 - 推荐使用近期版本的桌面 Chrome。HTML 框选在沙箱中重绘，复杂动画和部分画布可能与屏幕不同，Shadow DOM 不生成截图。截图失败会提示用户，仍可提交位置。
 - 普通预览从 Git 读取，Web 单文件上限 32 MiB。行级标注限 4 MiB 内的文本，源码 Diff 限每侧 2 MB。`show` 指定原件时会在 `cache/` 下展开该版整个目录，文件只读。自动回收尚未实现，先确认使用者不再需要这些路径再清理缓存。
-- 数据只在运行服务的机器上保存。备份前停止写入并关闭服务，一起保存 `history.git/` 和 `catalog.sqlite` 及其关联文件。编辑中的原始目录需自行保留。
+- 已发布的 Artifact 以服务器为准，本机只有历史的副本。备份前停止写入并关闭服务，一起保存 `history.git/` 和 `catalog.sqlite` 及其关联文件。编辑中的原始目录需自行保留。
 - HTML 在沙箱中运行，可以加载和请求本次交付内的脚本模块、数据和字体。网络资源、弹窗、内嵌 iframe 和 Worker 不可用，页面上方会列出没有加载的内容。资源要用相对路径，例如 `vite build --base=./`。浏览器存储只保留到页面重新载入。
-- 限可信环境协作。沙箱不保证能防住页面外传自身内容。不要将端口暴露到公网。引文、页面上下文和结构化结果按评审数据处理。
+- 限可信环境协作。沙箱不保证能防住页面外传自身内容。不要将没有登录的本机服务暴露到公网。引文、页面上下文和结构化结果按评审数据处理。

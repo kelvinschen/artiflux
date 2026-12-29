@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { Desk } from '../src/app/desk.ts'
 import { workspace } from './support.ts'
 
 test('preview is live and only an explicit delivery pins files and messages', async (t) => {
@@ -115,6 +116,7 @@ test('a snapshot keeps the directory together, so a page still finds its assets'
 
 test('an artifact continues from another directory, but never takes over a delivered one', async (t) => {
   const { lib, dir, put, root } = workspace(t)
+  const desk = new Desk(lib, 'cli')
   put('a', 'one')
   const one = lib.deliver(dir)
   const [id] = one.ref.split('@')
@@ -123,7 +125,7 @@ test('an artifact continues from another directory, but never takes over a deliv
   renameSync(dir, moved)
   writeFileSync(join(moved, 'a'), 'two')
   lib.preview(moved)
-  assert.equal(lib.deliver(moved, undefined, undefined, id).ref, `${id}@2`)
+  assert.equal((await desk.deliver(moved, { to: id })).ref, `${id}@2`)
   writeFileSync(join(moved, 'a'), 'three')
   const shown = await lib.show(id, [])
   assert.equal(shown.undelivered_changes, true)
@@ -133,6 +135,6 @@ test('an artifact continues from another directory, but never takes over a deliv
   )
   put('a', 'unrelated')
   const other = lib.deliver(dir)
-  assert.throws(() => lib.deliver(dir, undefined, undefined, id), { code: 'CONFLICT' })
+  await assert.rejects(desk.deliver(dir, { to: id }), { code: 'CONFLICT' })
   assert.equal(lib.deliver(dir).ref, other.ref)
 })

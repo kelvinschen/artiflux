@@ -4,7 +4,18 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
 import { Composer } from './Composer.tsx'
-import { besideUrl, errorMessage, latest, queries, recent, revision, urlFor } from './client.ts'
+import {
+  besideUrl,
+  errorMessage,
+  identity,
+  latest,
+  queries,
+  recent,
+  revision,
+  signedOut,
+  signOut,
+  urlFor,
+} from './client.ts'
 import { Notes } from './Notes.tsx'
 import {
   type Editor,
@@ -17,8 +28,9 @@ import {
   verdicts,
   when,
 } from './review.ts'
+import { SignIn } from './SignIn.tsx'
 import { Brand, Toolbar } from './Toolbar.tsx'
-import { MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
+import { Button, MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
 import { VersionMenu } from './Versions.tsx'
 import { Viewer } from './viewers/Viewer.tsx'
 import './app.css'
@@ -32,9 +44,27 @@ const base = !draft && params.get('base')
 
 function RecentList() {
   const { data, error } = useQuery(recent)
+  const me = useQuery(identity).data
   return (
     <main className="recent">
-      <Brand />
+      <div className="between">
+        <Brand />
+        {me?.shared && (
+          <div className="account">
+            {me.name}
+            <Button
+              onClick={() =>
+                signOut().then(
+                  () => location.reload(),
+                  (error) => notify(errorMessage(error)),
+                )
+              }
+            >
+              退出
+            </Button>
+          </div>
+        )}
+      </div>
       <h1>最近交付</h1>
       {error && <p role="alert">{errorMessage(error)}</p>}
       {data?.artifacts.map((item) => (
@@ -48,7 +78,7 @@ function RecentList() {
             <span className="truncate">{item.message}</span>
             {item.open_annotations > 0 && <b>{item.open_annotations} 条待处理</b>}
             <span>
-              {item.review ? verdicts[item.review.verdict] : '待评审'} · {when(item.created_at)}
+              {item.review ? verdicts[item.review.verdict] : '待评审'} · {item.author} · {when(item.created_at)}
             </span>
           </span>
           {item.working_directory && (
@@ -335,8 +365,29 @@ function Workspace() {
   )
 }
 
+function App() {
+  const me = useQuery(identity)
+  const locked = signedOut(me.error)
+  if (!me.data && !locked) return me.error && <p className="empty">{errorMessage(me.error)}</p>
+  return (
+    <>
+      {/* A session that ends must not take a half-written note with it. */}
+      {me.data && <div inert={locked}>{id ? <Workspace /> : <RecentList />}</div>}
+      {locked && <SignIn />}
+    </>
+  )
+}
+
+// A session can end while a window stays open.
+queries.getQueryCache().subscribe(({ query }) => {
+  if (query.queryKey[0] !== identity.queryKey[0] && signedOut(query.state.error))
+    void queries.invalidateQueries({ queryKey: identity.queryKey })
+})
+
 createRoot(document.getElementById('app')!).render(
   <QueryClientProvider client={queries}>
-    <UIProvider>{id ? <Workspace /> : <RecentList />}</UIProvider>
+    <UIProvider>
+      <App />
+    </UIProvider>
   </QueryClientProvider>,
 )

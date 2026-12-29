@@ -41,7 +41,7 @@ export function Frame({
     if (data.type === 'artiflux:page') {
       setBlocked([])
       const path = decodeURIComponent(new URL(String(data.url)).pathname)
-      const file = s.view.files.find((f) => `/content/${s.view.ref}/${f.path}` === path)?.path
+      const file = s.view.files.find((f) => s.view.content + f.path === path)?.path
       if (!file) {
         node.src = 'about:blank'
         return notify('页面试图离开本次交付，已停止加载')
@@ -106,7 +106,7 @@ export function Frame({
   }, [])
   const draft = s.view.ref.startsWith('draft-')
   const base = s.readonly && !draft
-  const src = contentUrl(s.view.ref, s.file) + (base ? '?readonly' : '')
+  const src = contentUrl(s.view, s.file) + (base ? '?readonly' : '')
   // A live HTML page can load any sibling asset. Only reload its iframe on manifest changes.
   const assets = draft ? s.view.files : undefined
   useLayoutEffect(() => {

@@ -71,6 +71,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
   put('nested/%20 #.md', 'percent')
   put('nested/  #.md', 'space')
   put('commented.html', '<!-- made by a tool -->\n<!DOCTYPE html><p>standards mode</p>')
+  put('comments.html', `${'<!---->'.repeat(2000)}<p>hi`)
   const { ref } = lib.deliver(dir)
   const server = createAppServer(lib, resolve('dist/web'))
   server.listen(0, '127.0.0.1')
@@ -115,33 +116,37 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
       assert.equal((await call(path)).status, 200, path)
     assert.equal((await call('/a/id/0')).status, 404)
     assert.equal((await call('/bridge.js')).status, 404)
-    const source = await call(`/content/${ref}/${encodeURIComponent('示例 file.ts')}`)
+    const { content } = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)
+    assert.equal((await call(`/content/${ref}/index.html`)).status, 403)
+    const source = await call(`${content}${encodeURIComponent('示例 file.ts')}`)
     assert.match(source.type!, /^text\/plain/)
     assert.equal(source.body, 'type Review = string')
     for (const [file, text] of [
       ['%20 #.md', 'percent'],
       ['  #.md', 'space'],
     ]) {
-      const reply = await call(`/content/${ref}/nested/${encodeURIComponent(file)}`)
+      const reply = await call(`${content}nested/${encodeURIComponent(file)}`)
       assert.equal(reply.body, text)
     }
-    const raw = await call(`/content/${ref}/index.html?raw`)
+    const raw = await call(`${content}index.html?raw`)
     assert.equal(raw.body, html)
     assert.match(raw.type!, /^application\/octet-stream/)
-    const page = await call(`/content/${ref}/index.html`)
+    const page = await call(`${content}index.html`)
     assert.match(page.policy!, /sandbox allow-scripts/)
     assert.match(page.policy!, /form-action 'none'/)
-    assert.ok(page.policy!.includes(`connect-src ${lib.origin}/content/${ref}/ `))
+    assert.ok(page.policy!.includes(`connect-src ${lib.origin}${content} `))
     assert.equal(page.cors, 'null')
     assert.equal((await call('/api/list')).cors, undefined)
-    const part = await call(`/content/${ref}/nested/${encodeURIComponent('  #.md')}`, undefined, {
+    const part = await call(`${content}nested/${encodeURIComponent('  #.md')}`, undefined, {
       range: 'bytes=1-2',
     })
     assert.deepEqual([part.status, part.body, part.range], [206, 'pa', 'bytes 1-2/5'])
     assert.match(
-      (await call(`/content/${ref}/commented.html`)).body,
+      (await call(`${content}commented.html`)).body,
       /^<!-- made by a tool -->\n<!DOCTYPE html><script>/,
     )
+    // Many comments without a doctype must not stall the server.
+    assert.match((await call(`${content}comments.html`)).body, /^<script>/)
     assert.doesNotMatch(page.policy!, /allow-same-origin/)
     assert.match(page.body, /^<!doctype html><script>/)
     assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), html)
@@ -151,7 +156,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
         .toString(),
       html,
     )
-    assert.equal((await call(`/content/${ref}/..%2Fcatalog.sqlite`)).status, 404)
+    assert.equal((await call(`${content}..%2Fcatalog.sqlite`)).status, 404)
     assert.equal((await call('/api/list', undefined, { host: 'example.invalid' })).status, 403)
     const data = {
       ref,

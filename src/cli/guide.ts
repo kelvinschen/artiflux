@@ -19,6 +19,22 @@ The url opens only while serving is true. Otherwise start artiflux serve as a
 background process. It prints the address and runs until stopped. The CLI itself
 never needs the service.
 
+## Share on a server
+
+An artifact lives on this machine until someone publishes it. artiflux publish
+ID [SERVER] only lists what would be uploaded: every version and note, readable
+by everyone on that server. Add --yes only when the person asked to share it.
+Afterwards all commands work as before and reach the server by themselves.
+CONFLICT on deliver means somebody delivered since your last look: read
+artiflux diff and the open notes, merge what matters, then deliver again.
+UNFINISHED means a publish was cut short: run the command it names.
+
+Given a link to another server, pass the full link to annotate, show, review or
+deliver DIR --to LINK. UNKNOWN_SERVER or UNAUTHORIZED means a working token is missing: ask the person
+to run artiflux remote add NAME URL. Never ask them to paste the token to you.
+artiflux remove ID deletes history and feedback for everyone. Use it only when
+the person asked for exactly that.
+
 ## Wait for the review
 
 artiflux review ID@N --wait 540 --json returns the feedback as soon as someone
@@ -32,8 +48,9 @@ only. Resolving notes does not approve anything.
 artiflux annotate ID --json returns open notes across all versions, plus the
 latest delivery's review and page results. annotate ID@N --json returns that
 version's full discussion. A copied local URL also works as a ref.
-author is web for the review window. Any other name is what an agent called
-itself. Set ARTIFLUX_AUTHOR to sign your own notes and replies.
+author is web for the review window on this machine. On a server a plain name
+is a person in the review window, and name/agent is a CLI using their token.
+Set ARTIFLUX_AUTHOR to sign your own notes and replies.
 
 artiflux show ID --json lists the versions and whether the working directory has
 undelivered_changes: check it before editing. show ID@N PATH or show 'ID@N#note'

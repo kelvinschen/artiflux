@@ -478,6 +478,45 @@ pre {
   letter-spacing: -0.03em;
   margin: 48px 0 18px;
 }
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sub);
+}
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+  background: var(--desk);
+}
+.sign-in {
+  width: min(360px, 91vw);
+}
+.sign-in form {
+  display: grid;
+  gap: 9px;
+}
+.sign-in label {
+  color: var(--sub);
+}
+.sign-in input {
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--ink) 48%, white);
+  border-radius: var(--radius);
+  font: 430 var(--body) / 1.4 var(--mono);
+}
+.sign-in p {
+  color: var(--quiet);
+  font-size: var(--meta);
+}
+.sign-in p[role="alert"] {
+  color: var(--accent);
+}
+.sign-in .primary {
+  justify-self: end;
+}
 .recent-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

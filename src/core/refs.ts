@@ -5,36 +5,44 @@ export interface Ref {
   version?: number
   note?: string
   file?: string
+  /** Set when the reference was a full link. */
+  origin?: string
 }
 
 const idPattern = '[a-z0-9]+'
-const shortRef = new RegExp(`^(${idPattern})(?:@([1-9][0-9]*)(?:#(${idPattern}))?)?$`)
+const pattern = new RegExp(`^(${idPattern})(?:@([1-9][0-9]*)(?:#(${idPattern}))?)?$`)
 
-/** A copied local link is an address, never a URL to fetch. */
-export function parseRef(value: string, origin: string): Ref {
+/** A copied link names a home for the artifact. Pass the only origin to accept, or check the returned one. */
+export function parseRef(value: string, expected?: string): Ref {
   let file: string | undefined
+  let origin: string | undefined
   let raw = value
-  if (value.startsWith('http:')) {
+  if (/^https?:/.test(value)) {
     const url = URL.parse(value)
     const path = url?.pathname.match(/^\/a\/([a-z0-9]+)(?:\/([1-9][0-9]*))?\/?$/)
     requireValue(
-      url && url.origin === origin && !url.username && !url.password && path,
+      url && (!expected || url.origin === expected) && !url.username && !url.password && path,
       'INVALID_REF',
-      'Use a local Artiflux link, ID or ID@version.',
+      'Use an Artiflux link, ID or ID@version.',
     )
+    origin = url.origin
     const note = url.searchParams.get('comment')
     file = url.searchParams.get('file') ?? undefined
     const version = url.searchParams.get('side') === 'base' ? url.searchParams.get('base') : path[2]
     raw = path[1] + (version ? `@${version}` : '') + (note == null ? '' : `#${note}`)
   }
-  const match = shortRef.exec(raw)
+  const match = pattern.exec(raw)
   requireValue(
     match && (!match[2] || Number.isSafeInteger(Number(match[2]))),
     'INVALID_REF',
     'Expected ID, ID@version or ID@version#note.',
   )
-  return { id: match[1], version: match[2] ? Number(match[2]) : undefined, note: match[3], file }
+  return { id: match[1], version: match[2] ? Number(match[2]) : undefined, note: match[3], file, origin }
 }
+
+/** The part of a reference that means the same on every machine. */
+export const shortRef = ({ id, version, note }: Ref) =>
+  id + (version ? `@${version}` : '') + (note ? `#${note}` : '')
 
 export function fixed(ref: Ref): string {
   requireValue(ref.version, 'VERSION_REQUIRED', `Use a fixed version. Run artiflux show ${ref.id} first.`)
