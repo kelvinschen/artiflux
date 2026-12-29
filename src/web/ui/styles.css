@@ -50,7 +50,7 @@ textarea {
   color: inherit;
   font: inherit;
   text-decoration: none;
-  transition-property: color, background-color, box-shadow, border-color;
+  transition-property: color, background-color, box-shadow, border-color, scale;
   transition-duration: var(--quick);
   transition-timing-function: var(--ease);
 }
@@ -68,13 +68,25 @@ button {
   background: none;
   white-space: nowrap;
 }
+:is(.icon, .version, .verdict, .capsule, .primary):active:not(:disabled) {
+  scale: 0.96;
+}
 button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-:is(button, a, summary, [role="tabpanel"]):focus-visible {
+:is(button, a, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--focus-ink);
   outline-offset: 2px;
+}
+/* For assistive technology only. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .truncate {
   overflow: hidden;
@@ -122,35 +134,43 @@ button:disabled {
   width: 14px;
   height: 14px;
 }
-.actions .primary {
+button.primary {
+  justify-content: center;
   padding: 0 13px;
   font-weight: 550;
   background: var(--accent);
   color: var(--paper);
   box-shadow: var(--accent-tone), var(--shadow-sm);
 }
-.actions .primary:enabled:hover {
+button.primary:enabled:hover {
   background: var(--accent-strong);
+  color: var(--paper);
 }
-.actions .primary:enabled:active {
-  box-shadow: none;
-}
-textarea {
+textarea,
+.field {
   display: block;
   width: 100%;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--field);
   border-radius: var(--radius);
   background: var(--paper);
-  padding: 9px;
-  resize: vertical;
-  max-height: 35dvh;
+  color: var(--ink);
+  padding: 9px 11px;
   outline: none;
   caret-color: var(--accent);
   font-size: var(--body);
   line-height: 1.6;
 }
-textarea:focus {
+textarea {
+  resize: vertical;
+  max-height: 35dvh;
+}
+:is(textarea, .field):focus {
   border-color: var(--focus-ink);
+  box-shadow: 0 0 0 1px var(--focus-ink);
+}
+::placeholder {
+  color: var(--quiet);
+  opacity: 1;
 }
 [role="alert"] {
   color: var(--accent-strong);
@@ -186,10 +206,63 @@ textarea:focus {
   background: var(--paper);
   box-shadow: var(--control-tone), var(--shadow-sm);
   transition:
-    transform var(--expand) var(--ease),
-    width var(--expand) var(--ease);
+    transform var(--glide) var(--spring),
+    width var(--glide) var(--spring);
 }
 
+/* The selected item keeps one highlight that travels. Without anchors each item colors itself. */
+@supports (anchor-scope: --chosen) {
+  .sliding {
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --chosen;
+  }
+  .sliding :is([aria-current], [aria-pressed="true"]) {
+    anchor-name: --chosen;
+    background: none;
+    box-shadow: none;
+  }
+  .sliding::before {
+    content: "";
+    position: absolute;
+    position-anchor: --chosen;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    z-index: -1;
+    border-radius: var(--radius);
+    background: var(--chosen);
+    transition: inset var(--glide) var(--spring);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+/* Fast answers never show that they were loading. */
+.waiting {
+  animation: appear var(--quick) var(--ease) 0.3s backwards;
+}
+
+:is(.options, .dialog, .backdrop, .version-tip) {
+  transition:
+    opacity var(--quick) var(--ease),
+    scale var(--expand) var(--ease),
+    translate var(--expand) var(--ease);
+}
+:is(.options, .dialog, .backdrop, .version-tip):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+:is(.options, .dialog, .version-tip):is([data-starting-style], [data-ending-style]) {
+  scale: 0.96;
+  translate: 0 -4px;
+}
 .options,
 .dialog {
   background: var(--paper);
@@ -276,7 +349,12 @@ textarea:focus {
 }
 .notice:not(.receipt),
 .hint {
-  transition: opacity var(--quick) var(--ease);
+  transition:
+    opacity var(--quick) var(--ease),
+    translate var(--expand) var(--ease);
+}
+.notice:is([data-starting-style], [data-ending-style]) {
+  translate: 0 -8px;
 }
 :is(.notice, .hint):is([data-starting-style], [data-ending-style]) {
   opacity: 0;
@@ -343,8 +421,8 @@ textarea:focus {
   opacity: 0;
   width: 0;
   transition:
-    width var(--expand) var(--ease),
-    margin var(--expand) var(--ease),
+    width var(--glide) var(--spring),
+    margin var(--glide) var(--spring),
     opacity var(--quick) var(--ease);
 }
 .capsule kbd {
@@ -373,4 +451,15 @@ textarea:focus {
   width: 30px;
   color: var(--paper);
   background: rgb(255 255 255 / 15%);
+}
+
+/* Forced colors drop every background and shadow, so draw the edges. */
+@media (forced-colors: active) {
+  :is(.version, .verdict, .capsule, button.primary, .options, .dialog, .notes, .rail, .deliveries, .sign-in) {
+    border: 1px solid;
+  }
+  :is([aria-current], [aria-pressed="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

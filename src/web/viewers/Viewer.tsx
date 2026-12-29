@@ -37,7 +37,7 @@ function TextFile({ surface: s, source, onFile, hash }: Props) {
   const record = view.files.find((f) => f.path === file)!
   const { data, error } = useQuery(original(view, file, record.oid))
   if (error) return <Unavailable surface={s} label={error.message} />
-  if (data === undefined) return <p className="empty">读取中…</p>
+  if (data === undefined) return <p className="empty waiting">读取中…</p>
   if (data.includes('\0')) return <Unavailable surface={s} label="二进制文件" />
   if (record.size > lineFileLimit) return <pre className="raw-text">{data}</pre>
   if (!source && format(file) === 'data') return <Data surface={s} text={data} />
@@ -103,7 +103,7 @@ export function Viewer(props: Props) {
   const hidden = { ...s, mark: false, selection: undefined, pins: [], focus: undefined }
   const preview = source ? hidden : s
   return (
-    <Suspense fallback={<div className="empty">读取中…</div>}>
+    <Suspense fallback={<div className="empty waiting">读取中…</div>}>
       <Tab active={!source}>
         {kind === 'html' ? (
           <Frame surface={preview} onEditor={props.onEditor} onFile={props.onFile} />

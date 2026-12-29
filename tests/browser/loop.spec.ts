@@ -72,7 +72,7 @@ test('an open window follows the agent, leads with old notes and hands back a co
 }) => {
   const note = sample.cli('annotate', sample.ref, 'review.md:5', '-m', '余票太暗')
   await page.goto(`${sample.url}?file=review.md`)
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   const thread = page.locator('.thread')
   await expect(thread).toContainText('cli · ')
   await expect(thread.getByRole('button', { name: '删除标注' })).toHaveCount(0)
@@ -95,7 +95,7 @@ test('an open window follows the agent, leads with old notes and hands back a co
   const two = sample.cli('deliver', sample.dir, '-m', '提亮余票')
   await page.goto(two.url)
   await expect(page.locator('.delivery')).toHaveText('提亮余票')
-  const panel = page.getByRole('button', { name: '标注', exact: true })
+  const panel = page.getByRole('button', { name: /^标注( ·|$)/ })
   await expect(panel).toHaveText('1')
   await panel.click()
   await page.getByText('余票太暗').click()

@@ -37,7 +37,7 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
     { type: 'markdown', line: 1, end_line: 1 },
   ])
   await page.getByRole('button', { name: '打开 index.html' }).click()
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.thread .excerpt').last().click()
   await expect(page.locator('.margin-ink')).toBeVisible()
   await expect(page.locator('.prose h1')).toBeInViewport()
@@ -82,7 +82,7 @@ test('Markdown accepts drags from between blocks and link text with the sidebar 
   sample,
 }) => {
   await page.goto(`${sample.url}?file=review.md`)
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.capsule').click()
   const first = (await page.locator('.prose li').first().boundingBox())!
   const last = (await page.locator('.prose li').last().boundingBox())!
@@ -115,7 +115,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   sample,
 }) => {
   await page.goto(`${sample.url}?file=style.css`)
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.capsule').click()
   await drag(page, '[data-source="8"]', '[data-source="3"]')
   await expect(page.locator('.line-ink')).toBeVisible()
@@ -213,7 +213,7 @@ test('Shift reaches the line under the editor and deleting a focused note keeps 
   await expect(field).toHaveValue('不要失去输入内容')
   await field.press('Enter')
   await expect(field).toHaveCount(0)
-  await page.getByLabel('标注', { exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
   await expect(page).toHaveURL(/comment=/)
   await page.getByLabel('删除标注').click()
@@ -301,7 +301,7 @@ test('Escape and outside clicks fold the editor up without shifting its top edge
   await page.locator('.capsule').click()
   const editor = page.locator('.composer')
   for (const inline of [false, true]) {
-    if (inline) await page.getByRole('button', { name: '标注', exact: true }).click()
+    if (inline) await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
     await page.locator('.prose h1').click()
     await page.getByLabel('标注意见').fill('取消这条')
     await expect.poll(() => editor.evaluate((node) => node.style.height)).toBe('auto')

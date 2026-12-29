@@ -158,7 +158,7 @@ function draw() {
     button.dataset.artifluxOverlay = ''
     button.dataset.artifluxPin = pin.id
     button.textContent = String(pin.number)
-    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:21px;height:21px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
+    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
     button.onclick = () => send('pin', { id: pin.id })
     document.documentElement.append(button)
   }
@@ -173,11 +173,13 @@ window.addEventListener('message', (event) => {
   if (data.type === 'artiflux:mode') {
     ink = data.ink
     enabled = Boolean(data.enabled)
+    if (!enabled) cursor = undefined
     epoch++
     pinned = false
     selected = undefined
     drag = undefined
     pointAt()
+    if (data.keys) step(0)
   } else if (data.type === 'artiflux:focus') {
     focus(data.spot, ++epoch, performance.now() + 2000)
   } else if (data.type === 'artiflux:pins') {
@@ -217,6 +219,33 @@ function target(e: MouseEvent) {
     ? e.target
     : undefined
 }
+// The page forgets its focused element while the reviewer writes the note.
+let cursor: HTMLElement | SVGElement | undefined
+let lent: HTMLElement | SVGElement | undefined
+/** Move the keyboard through everything visible on the page, whether or not it takes focus by itself. */
+function step(by: number) {
+  const items = [...document.body.querySelectorAll<HTMLElement | SVGElement>('*')].filter(
+    (el) =>
+      !el.closest('[data-artiflux-overlay]') &&
+      el.checkVisibility() &&
+      (el.matches('img,svg,canvas,video,input,select,textarea') ||
+        (!el.closest('svg') && [...el.childNodes].some((n) => n instanceof Text && n.data.trim()))),
+  )
+  const active = document.activeElement as HTMLElement
+  const at = items.indexOf(active === document.body && cursor ? cursor : active)
+  const next =
+    at < 0
+      ? items.find((el) => el.getBoundingClientRect().bottom > 0)
+      : items[Math.max(0, Math.min(items.length - 1, at + by))]
+  if (!next) return
+  cursor = next
+  lent?.removeAttribute('tabindex')
+  lent = next.tabIndex < 0 && !next.hasAttribute('tabindex') ? next : undefined
+  if (lent) lent.tabIndex = -1
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
+  pointAt(next.getBoundingClientRect())
+}
 function rect(e: PointerEvent) {
   const x = Math.max(0, Math.min(innerWidth, e.clientX)),
     y = Math.max(0, Math.min(innerHeight, e.clientY))
@@ -253,55 +282,58 @@ window.addEventListener('pointerout', (e) => {
 })
 window.addEventListener(
   'pointerup',
-  async (e) => {
+  (e) => {
     if (!enabled || !drag || pinned) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    let el = drag.el
+    const { el } = drag
     const box = rect(e)
     drag = undefined
-    const crop = box.width >= 5 && box.height >= 5
-    if (crop)
-      while (el.parentElement) {
-        const b = el.getBoundingClientRect()
-        if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
-        el = el.parentElement
-      }
-    const r = el.getBoundingClientRect()
-    if (!r.width || !r.height) return
-    const area = crop ? box : r
-    const clip = (v: number) => Math.min(1, Math.max(0, v))
-    const spot: Position = crop
-      ? {
-          type: 'region',
-          selector: selectorFor(el),
-          quote: quoteOf(el),
-          context,
-          rect: {
-            x: clip((box.x - r.x) / r.width),
-            y: clip((box.y - r.y) / r.height),
-            width: clip(box.width / r.width),
-            height: clip(box.height / r.height),
-          },
-          viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
-        }
-      : { type: 'element', selector: selectorFor(el), quote: quoteOf(el), context }
-    selected = spot
-    pinned = true
-    pointAt(area)
-    const attempt = ++epoch
-    const png = crop ? await capture(box).catch(() => undefined) : undefined
-    if (attempt === epoch)
-      send('pick', {
-        ...spot,
-        x: e.clientX,
-        y: e.clientY,
-        box: area.toJSON(),
-        png,
-      })
+    void choose(el, e.clientX, e.clientY, box)
   },
   true,
 )
+async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
+  const crop = box.width >= 5 && box.height >= 5
+  if (crop)
+    while (el.parentElement) {
+      const b = el.getBoundingClientRect()
+      if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
+      el = el.parentElement
+    }
+  const r = el.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  const area = crop ? box : r
+  const clip = (v: number) => Math.min(1, Math.max(0, v))
+  const spot: Position = crop
+    ? {
+        type: 'region',
+        selector: selectorFor(el),
+        quote: quoteOf(el),
+        context,
+        rect: {
+          x: clip((box.x - r.x) / r.width),
+          y: clip((box.y - r.y) / r.height),
+          width: clip(box.width / r.width),
+          height: clip(box.height / r.height),
+        },
+        viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
+      }
+    : { type: 'element', selector: selectorFor(el), quote: quoteOf(el), context }
+  selected = spot
+  pinned = true
+  pointAt(area)
+  const attempt = ++epoch
+  const png = crop ? await capture(box).catch(() => undefined) : undefined
+  if (attempt === epoch)
+    send('pick', {
+      ...spot,
+      x,
+      y,
+      box: area.toJSON(),
+      png,
+    })
+}
 window.addEventListener(
   'click',
   (e) => {
@@ -317,10 +349,19 @@ window.addEventListener('resize', schedule)
 window.addEventListener(
   'keydown',
   (e) => {
-    if (enabled && e.key === 'Escape') {
+    if (!enabled) return
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (e.key === 'Escape') {
       epoch++
       send('cancel')
-    }
+    } else if (!pinned && by) step(by)
+    else if (!pinned && e.key === 'Enter' && document.activeElement !== document.body) {
+      const el = document.activeElement!
+      const { x, y, width, height } = el.getBoundingClientRect()
+      void choose(el, x + width / 2, y + height)
+    } else return
+    e.preventDefault()
+    e.stopImmediatePropagation()
   },
   true,
 )

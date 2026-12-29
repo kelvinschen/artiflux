@@ -7,16 +7,19 @@ import {
   Eye,
   EyeOff,
   MessageSquare,
+  MessageSquareDashed,
   PanelRightClose,
   Pencil,
   RotateCcw,
   Trash2,
 } from 'lucide-react'
+import { AnimatePresence, useIsPresent } from 'motion/react'
+import * as m from 'motion/react-m'
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Action, PageResult } from '../core/model.ts'
 import { changeNote, copyRef, identity, requestId, useReviewWrite, writeAnnotation } from './client.ts'
 import { contextOf, type Note, signature, spotLabel } from './review.ts'
-import { Button, notify, Tabs, Tool } from './ui/index.tsx'
+import { Button, expand, notify, Tabs, Tool } from './ui/index.tsx'
 
 interface Props {
   notes: Note[]
@@ -31,6 +34,9 @@ interface Props {
   onClose: () => void
   onFocus: (note: Note, i?: number) => void
 }
+
+const hidden = { opacity: 0, x: 18 }
+const folded = { opacity: 0, height: 0, overflow: 'hidden' }
 
 type ThreadRequest = {
   action: Action | 'change' | 'delete'
@@ -49,6 +55,7 @@ function Thread({
   version: boolean
   onFocus: Props['onFocus']
 }) {
+  const present = useIsPresent()
   const [editing, setEditing] = useState<'reply' | 'change'>()
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
@@ -108,16 +115,25 @@ function Thread({
   const context = contextOf(note.positions)
   const own = note.author === useQuery(identity).data?.name
   return (
-    <article className="thread" data-note={note.id} data-active={active || undefined}>
+    <m.article
+      className="thread"
+      data-note={note.id}
+      data-active={active || undefined}
+      inert={!present}
+      initial={folded}
+      animate={{ opacity: 1, height: 'auto', transitionEnd: { overflow: 'visible' } }}
+      exit={folded}
+      transition={expand}
+    >
       <div className="between">
         <Button
           className="location"
           aria-current={active || undefined}
           onClick={() => onFocus(note)}
-          aria-label={p ? `${note.target} ${label}` : label}
           title={[note.target, p && 'selector' in p && p.selector].filter(Boolean).join('\n')}
         >
           <span className="badge">{version ? `#${note.ref.split('@')[1]}` : note.number}</span>
+          <span className="sr">{p && note.target}</span>
           <code className="truncate">{note.positions.length > 1 ? `${note.positions.length} 处选区` : label}</code>
         </Button>
         <div className="note-tools">
@@ -154,8 +170,8 @@ function Thread({
           ),
       )}
       {note.screenshot && (
-        <Button className="shot" onClick={() => onFocus(note)}>
-          <img className="crop" loading="lazy" alt="框选截图" src={`/api/screenshots/${note.id}`} />
+        <Button className="shot" aria-label="定位框选截图" onClick={() => onFocus(note)}>
+          <img className="crop" loading="lazy" alt="" src={`/api/screenshots/${note.id}`} />
         </Button>
       )}
       {context && (
@@ -240,7 +256,7 @@ function Thread({
           </Button>
         )}
       </div>
-    </article>
+    </m.article>
   )
 }
 
@@ -260,6 +276,7 @@ export function Notes({
   // A new delivery starts without notes. Lead with what is still open from earlier ones.
   const [across, setAcross] = useState(!editor && !selected && !notes.length && pending.length > 0)
   const panel = useRef<HTMLElement>(null)
+  const present = useIsPresent()
   const data = across ? pending : notes
   const groups = new Map<string, Note[]>()
   for (const note of data) {
@@ -284,7 +301,15 @@ export function Notes({
     <Thread key={n.id} note={n} active={n.id === selected} version={across || comparing} onFocus={onFocus} />
   )
   return (
-    <aside ref={panel} className="notes" aria-label="标注">
+    <m.aside
+      ref={panel}
+      className="notes"
+      aria-label="标注"
+      inert={!present}
+      initial={hidden}
+      animate={{ opacity: 1, x: 0 }}
+      exit={hidden}
+    >
       <Tabs.Root
         className="scope"
         value={across ? 'pending' : 'version'}
@@ -311,7 +336,11 @@ export function Notes({
         </div>
         <Tabs.Panel className="discussion" value={across ? 'pending' : 'version'}>
           {!groups.size && (
-            <p className="empty">{across ? '所有版本都没有待处理的标注' : '本版没有待处理的标注'}</p>
+            <div className="empty">
+              <MessageSquareDashed />
+              {across ? '所有版本都没有待处理的标注' : '本版没有待处理的标注'}
+              {!across && <small className="tip">点画面下方的标注按钮或按 A，再选中要评的内容</small>}
+            </div>
           )}
           {[...groups]
             .sort(([a], [b]) => Number(b === file) - Number(a === file))
@@ -329,7 +358,9 @@ export function Notes({
                     <small>{items.length}</small>
                   </summary>
                   {name === file && !across && editor}
-                  {items.filter((n) => n.status === 'open').map(show)}
+                  <AnimatePresence initial={false}>
+                    {items.filter((n) => n.status === 'open').map(show)}
+                  </AnimatePresence>
                   {!!closed.length && (
                     <details>
                       <summary>
@@ -359,6 +390,6 @@ export function Notes({
           )}
         </Tabs.Panel>
       </Tabs.Root>
-    </aside>
+    </m.aside>
   )
 }

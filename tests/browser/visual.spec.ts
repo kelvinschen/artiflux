@@ -105,7 +105,7 @@ test('a stable semantic location checks the sample context even when rendered te
   await el.evaluate(() =>
     Reflect.get(window, 'artiflux').setContext({ prefs: { order: [1, 2], color: 'dark' }, sample: 'A' }),
   )
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
   await expect(page.frameLocator('[title=Artifact]').locator('[data-artiflux-overlay]')).toBeVisible()
   await expect(page.getByText('页面内容已变化，请核对原文')).toHaveCount(0)
@@ -119,7 +119,7 @@ test('a draft picture keeps zoom on unrelated writes and refreshes when replaced
   await page.goto(`${url}?file=route.svg`)
   const picture = page.locator('.picture img')
   await expect(picture).toHaveJSProperty('naturalWidth', 1120)
-  const ratio = page.getByRole('button', { name: '原始尺寸', exact: true })
+  const ratio = page.getByRole('button', { name: '原始尺寸' })
   const fit = await ratio.innerText()
   await page.getByRole('button', { name: '放大', exact: true }).click()
   await expect(ratio).not.toHaveText(fit)

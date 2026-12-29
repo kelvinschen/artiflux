@@ -6,8 +6,15 @@
   --pad: clamp(30px, 4vw, 68px);
   background: var(--paper);
 }
+.reader :is([data-block], [data-source], [data-pointer], td):focus {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 1px;
+  border-radius: 4px;
+  background: var(--mark-over);
+}
 .sheet {
   position: relative;
+  animation: appear var(--expand) var(--ease);
   min-height: 100%;
   padding: 28px var(--pad) 96px;
 }
@@ -111,8 +118,13 @@
   border: none;
   border-top: 1px solid var(--rule);
 }
+.md-table th {
+  white-space: nowrap;
+}
 .md-table {
   overflow: auto;
+  /* Scroll a wide table instead of breaking its numbers. */
+  overflow-wrap: normal;
 }
 .sheet table {
   border-collapse: collapse;
@@ -235,9 +247,10 @@
 .pin {
   position: absolute;
   z-index: 1;
-  min-width: 20px;
-  height: 20px;
+  min-width: 24px;
+  height: 24px;
   border-radius: 999px;
+  animation: pin-in var(--glide) var(--spring);
   background: var(--accent);
   color: white;
   box-shadow:
@@ -247,6 +260,12 @@
   justify-content: center;
   line-height: 1;
   font-weight: 590;
+}
+@keyframes pin-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
 }
 .pin:hover {
   background: var(--accent-strong);
@@ -380,9 +399,6 @@
   color: var(--accent);
   box-shadow: 0 1px var(--accent);
 }
-.data-tools input::placeholder {
-  color: var(--quiet);
-}
 .sheet:has(.grid-data, .json) {
   padding: 14px 23px 96px;
   width: max-content;
@@ -392,6 +408,9 @@
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.sheet .grid-data button {
+  min-height: 24px;
 }
 .sheet .grid-data button svg {
   color: var(--quiet);

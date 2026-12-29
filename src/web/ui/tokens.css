@@ -17,6 +17,8 @@
   --paper: #fff;
   --well: #f2f2f1;
   --rule: #e9e9e8;
+  /* The edge of a field has to be visible by itself. */
+  --field: color-mix(in srgb, var(--ink) 54%, white);
   --hover: rgb(33 31 27 / 5%);
   --ink: #232324;
   --sub: #565558;
@@ -24,6 +26,7 @@
   --accent: #90392d;
   --accent-strong: color-mix(in srgb, var(--accent) 86%, black);
   --tint: color-mix(in srgb, var(--accent) 9%, white);
+  --good: #297754;
   --focus-ink: #b8533d;
   --mark-paper: rgb(249 192 76 / 38%);
   --mark-rule: #c87b23;
@@ -50,13 +53,17 @@
   --accent-tone: inset 0 -2px 5px -1px rgb(61 16 4 / 20%), inset 0 -7px 11px -5px rgb(80 16 6 / 15%);
 
   --ease: cubic-bezier(0.2, 0.73, 0.22, 1);
+  /* A light spring for small surfaces that travel. It passes its target by two percent. */
+  --spring: linear(0, 0.19 8%, 0.55 20%, 0.82 32%, 0.96 44%, 1.015 56%, 1.02 66%, 1.006 82%, 1);
   --quick: 150ms;
   --expand: 235ms;
+  --glide: 360ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --quick: 0ms;
     --expand: 0ms;
+    --glide: 0ms;
   }
 }

@@ -55,7 +55,8 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
   useLayoutEffect(() => {
     start.current = null
     setDrag(undefined)
-  }, [s.mark])
+    if (s.keys && !s.selection) root.current!.focus()
+  }, [s.mark, s.keys, !s.selection])
   function scale(delta: number) {
     if (!root.current || !ratio) return
     const node = root.current
@@ -126,7 +127,20 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
   }
   const selected = drag ?? s.selection?.positions[0] ?? flash
   return (
-    <div className="picture" ref={root} data-mark={s.mark || undefined}>
+    <section
+      className="picture"
+      ref={root}
+      aria-label={s.file}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs keyboard focus
+      tabIndex={0}
+      data-mark={s.mark || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.target !== e.currentTarget || !s.mark) return
+        e.preventDefault()
+        const { left, top, width, height } = e.currentTarget.getBoundingClientRect()
+        s.onPick({ kind: 'note', positions: [], x: left + width / 2, y: top + height / 2 })
+      }}
+    >
       {error && <p role="alert">图片加载失败</p>}
       <div
         className="image-bounds"
@@ -177,7 +191,7 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
         <Tool label="缩小" onClick={() => scale(0.8)}>
           <Minus />
         </Tool>
-        <Tool label="原始尺寸" onClick={() => setZoom(1)}>
+        <Tool label="原始尺寸" aria-label={`原始尺寸 ${Math.round(ratio * 100)}%`} onClick={() => setZoom(1)}>
           {Math.round(ratio * 100)}%
         </Tool>
         <Tool label="放大" onClick={() => scale(1.25)}>
@@ -187,6 +201,6 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
           <Scaling />
         </Tool>
       </div>
-    </div>
+    </section>
   )
 }

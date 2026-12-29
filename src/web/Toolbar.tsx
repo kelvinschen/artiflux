@@ -17,7 +17,8 @@ import {
   PanelLeftOpen,
   PanelRight,
 } from 'lucide-react'
-import { memo, useLayoutEffect, useMemo, useState } from 'react'
+import { memo, type Ref, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { type Review, type Revision, webFileLimit } from '../core/model.ts'
 import { copyRef, original as fetchText, queries, rawUrl, urlFor } from './client.ts'
 import { ReviewMenu } from './Review.tsx'
@@ -47,6 +48,7 @@ interface Props {
   source: boolean
   onSource: (enabled: boolean) => void
   side: boolean
+  toggle: Ref<HTMLButtonElement>
   onToggle: () => void
   onFile: (file: string) => void
 }
@@ -57,6 +59,18 @@ function fileIcon(path: string) {
   if (/\.json$/i.test(path)) return Braces
   if (/\.(html?|css|[cm]?[jt]sx?)$/i.test(path)) return FileCode2
   return File
+}
+
+const deltas: Record<string, string> = { A: '新增', M: '已修改', D: '已删除' }
+function Delta({ change }: { change?: string }) {
+  return (
+    change && (
+      <code className="delta" data-change={change}>
+        <span aria-hidden="true">{change}</span>
+        <span className="sr">{deltas[change]}</span>
+      </code>
+    )
+  )
 }
 
 const Files = memo(function Files({
@@ -122,19 +136,20 @@ const Files = memo(function Files({
             key={path}
             className="item"
             aria-current={path === file || undefined}
-            aria-label={`打开 ${path}`}
             onClick={() => onFile(path)}
           >
             <Icon />
-            <span className="truncate" title={path}>
+            <span className="sr">打开 {path}</span>
+            <span className="truncate" title={path} aria-hidden="true">
               {path.slice(prefix.length)}
             </span>
-            {changes.has(path) && (
-              <code className="delta" data-change={changes.get(path)}>
-                {changes.get(path)}
-              </code>
+            <Delta change={changes.get(path)} />
+            {counts.has(path) && (
+              <small>
+                {counts.get(path)}
+                <span className="sr"> 条标注</span>
+              </small>
             )}
-            {counts.has(path) && <small>{counts.get(path)}</small>}
           </Button>
         )
       })}
@@ -150,12 +165,19 @@ export function Toolbar({
   notes,
   pending,
   side,
+  toggle,
   onToggle,
   onFile,
   source,
   onSource,
 }: Props) {
   const [folded, setFolded] = useState(false)
+  const fold = useRef<HTMLButtonElement>(null)
+  /** The pressed button disappears, so hand the focus to its counterpart. */
+  function setRail(hidden: boolean) {
+    flushSync(() => setFolded(hidden))
+    fold.current?.focus()
+  }
   const paths = useMemo(
     () => [...new Set([...files, ...(original?.files.map((f) => f.path) ?? [])])],
     [files, original],
@@ -187,18 +209,18 @@ export function Toolbar({
   const copy = () => copyRef(view.ref, notify)
   return (
     <>
-      {multi && !folded && (
-        <aside className="rail" aria-label="文件">
+      {multi && (
+        <aside className="rail" aria-label="文件" inert={folded}>
           <div className="between">
             <Brand />
-            <Tool label="收起文件栏" onClick={() => setFolded(true)}>
+            <Tool ref={folded ? undefined : fold} label="收起文件栏" onClick={() => setRail(true)}>
               <PanelLeft />
             </Tool>
           </div>
           <div className="rail-title">
             文件 <small>{paths.length}</small>
           </div>
-          <nav>
+          <nav className="sliding" aria-label="切换文件">
             <Files paths={paths} file={file} onFile={onFile} counts={counts} changes={changes} />
           </nav>
           {notes && (
@@ -213,15 +235,15 @@ export function Toolbar({
       <header className="toolbar">
         <div className="compact-brand">
           {multi && folded && (
-            <Tool label="展开文件栏" onClick={() => setFolded(false)}>
+            <Tool ref={fold} label="展开文件栏" onClick={() => setRail(false)}>
               <PanelLeftOpen />
             </Tool>
           )}
           <Brand />
         </div>
-        <strong className="name truncate" title={view.name}>
+        <h1 className="name truncate" title={view.name}>
           {view.name}
-        </strong>
+        </h1>
         {original ? <Exit view={view} file={file} /> : <VersionMenu view={view} file={file} />}
         {!original &&
           view.versions.length > 0 &&
@@ -242,6 +264,7 @@ export function Toolbar({
           <Picker
             className="file"
             label="切换文件"
+            value={file}
             trigger={
               <>
                 <span className="truncate" title={file}>
@@ -255,7 +278,7 @@ export function Toolbar({
               <input
                 type="search"
                 aria-label="筛选文件"
-                className="filter"
+                className="field filter"
                 placeholder="查找文件…"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
@@ -273,11 +296,7 @@ export function Toolbar({
                   <span className="truncate" title={path}>
                     {path}
                   </span>
-                  {changes.has(path) && (
-                    <code className="delta" data-change={changes.get(path)}>
-                      {changes.get(path)}
-                    </code>
-                  )}
+                  <Delta change={changes.get(path)} />
                   {file === path && <Check />}
                 </PickerItem>
               ))}
@@ -289,7 +308,7 @@ export function Toolbar({
         )}
         <div className="tools">
           {format(file) !== 'text' && hasSource(file) && (
-            <div className="view-switch">
+            <div className="view-switch sliding">
               <Tool label="预览" aria-pressed={!source} onClick={() => onSource(false)}>
                 <Eye />
               </Tool>
@@ -334,7 +353,13 @@ export function Toolbar({
 
           {notes && (
             <>
-              <Tool label="标注" aria-pressed={side} onClick={onToggle}>
+              <Tool
+                ref={toggle}
+                label="标注"
+                aria-label={pending ? `标注 · ${pending} 条待处理` : '标注'}
+                aria-pressed={side}
+                onClick={onToggle}
+              >
                 <PanelRight />
                 {pending || ''}
               </Tool>

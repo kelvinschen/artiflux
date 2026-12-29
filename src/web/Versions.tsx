@@ -133,13 +133,15 @@ function Versions({ view, file, left, right }: Props) {
 export function VersionMenu(props: Props) {
   const { view, left, right } = props
   const number = view.ref.split('@')[1]
+  const shown = number ? `#${number}` : 'Agent 工作稿'
   return (
     <Picker
       label={left ? '切换右侧版本' : right ? '切换左侧版本' : '切换版本'}
+      value={shown}
       className="version"
       trigger={
         <>
-          {number ? `#${number}` : 'Agent 工作稿'}
+          {shown}
           <ChevronDown className="caret" />
         </>
       }

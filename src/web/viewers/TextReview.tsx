@@ -1,4 +1,12 @@
-import { memo, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  memo,
+  type PointerEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import type { Position } from '../../core/model.ts'
 import type { Surface } from '../review.ts'
@@ -129,13 +137,14 @@ export function TextReview({
   children: ReactNode
   source: boolean
 }) {
-  const { mark, onPick, selection } = surface
+  const { mark, keys, onPick, selection } = surface
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const start = useRef<HTMLElement | null>(null)
   const [drag, setDrag] = useState<Position>()
   const [native, setNative] = useState(false)
   const live = useRef<HTMLDivElement>(null)
   const scrollFrame = useRef(0)
+  const cursor = useRef<HTMLElement>(undefined)
   useLayoutEffect(() => {
     const guide = live.current
     if (!native || !root || !guide) return
@@ -168,6 +177,40 @@ export function TextReview({
     }
     return () => cancelAnimationFrame(scrollFrame.current)
   }, [mark])
+  /** Move the keyboard to the next piece of content that can carry a note. */
+  function step(by: number) {
+    const items = [...root!.querySelectorAll<HTMLElement>(selectable)]
+    const { top } = root!.parentElement!.getBoundingClientRect()
+    let at = items.indexOf(cursor.current!)
+    if (at < 0) {
+      at = items.findIndex((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > top)
+      by = 0
+    }
+    do at += by
+    while (items[at] && !items[at].checkVisibility())
+    if (!items[at]) return
+    cursor.current = items[at]
+    items[at].tabIndex = -1
+    items[at].focus()
+  }
+  useLayoutEffect(() => {
+    if (!keys) cursor.current = undefined
+    else if (root && !selection) step(0)
+  }, [root, keys, !selection])
+  function key(e: KeyboardEvent<HTMLElement>) {
+    if (!mark || selection) return
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (by) step(by)
+    else if (e.key === 'Enter' && e.target === cursor.current) {
+      getSelection()?.removeAllRanges()
+      const el = cursor.current!
+      const hit = source ? sourceSpan(el, el, true) : pick(el)
+      if (!hit) return
+      const box = el.getBoundingClientRect()
+      onPick({ kind: 'note', positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
+    } else return
+    e.preventDefault()
+  }
   function row(area: HTMLElement, y: number) {
     const r = area.getBoundingClientRect()
     const hit = document
@@ -242,6 +285,9 @@ export function TextReview({
     <section
       className="reader"
       aria-label={surface.file}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs keyboard focus
+      tabIndex={0}
+      onKeyDown={key}
       data-mark={mark || undefined}
       data-selecting={native || undefined}
       onPointerDown={down}

@@ -54,7 +54,7 @@ test('a team signs in, reviews a published page and answers its agent', async ({
     await page.keyboard.press('Enter')
     await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: '标注', exact: true }).click()
+    await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
     const mine = page.locator('.thread', { hasText: '再亮一点' })
     const theirs = page.locator(`[data-note="${own.id}"]`)
     await expect(mine).toContainText('lin · ')

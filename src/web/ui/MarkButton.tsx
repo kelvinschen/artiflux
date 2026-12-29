@@ -9,13 +9,15 @@ export function MarkButton({
   selectable,
   multi,
   active,
+  keys,
   onClick,
 }: {
   html: boolean
   selectable: boolean
   multi: boolean
   active: boolean
-  onClick: (rect: DOMRect) => void
+  keys: boolean
+  onClick: (rect: DOMRect, keys: boolean) => void
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [peek, setPeek] = useState(false)
@@ -33,44 +35,52 @@ export function MarkButton({
   }, [active])
 
   return (
-    <Button
-      ref={button}
-      className="capsule"
-      aria-label={html ? '点选页面元素' : '标注文件'}
-      aria-pressed={selectable ? active : undefined}
-      aria-keyshortcuts={active ? 'Escape' : 'A'}
-      data-expanded={active || peek}
-      onPointerEnter={(e) => setPeek(!active && e.pointerType === 'mouse')}
-      onPointerLeave={() => setPeek(false)}
-      onFocus={(e) => setPeek(!active && e.target.matches(':focus-visible'))}
-      onBlur={() => setPeek(false)}
-      onClick={(e) => {
-        setPeek(false)
-        onClick(e.currentTarget.getBoundingClientRect())
-      }}
-    >
-      <span className="glyph">
-        <AnimatePresence initial={false}>
-          <m.span
-            key={String(active)}
-            initial={{ opacity: 0, rotate: -12, scale: 0.76 }}
-            animate={{ opacity: 1, rotate: 0, scale: 1 }}
-            exit={{ opacity: 0, rotate: 8, scale: 0.8 }}
-          >
-            <Icon />
-          </m.span>
-        </AnimatePresence>
+    <>
+      <span role="status" className="sr">
+        {active && '标注中。用方向键选择内容，回车写意见，Esc 退出。'}
       </span>
-      <span className="mark-label" aria-hidden="true">
-        标注{active && '中'}
-      </span>
-      {active && multi ? (
-        <span className="multi-hint">
-          <kbd>Shift</kbd> 多选
+      <Button
+        ref={button}
+        className="capsule"
+        aria-pressed={selectable ? active : undefined}
+        aria-keyshortcuts={active ? 'Escape' : 'A'}
+        data-expanded={active || peek}
+        onPointerEnter={(e) => setPeek(!active && e.pointerType === 'mouse')}
+        onPointerLeave={() => setPeek(false)}
+        onFocus={(e) => setPeek(!active && e.target.matches(':focus-visible'))}
+        onBlur={() => setPeek(false)}
+        onClick={(e) => {
+          setPeek(false)
+          // A click without a pointer comes from Enter, Space or the shortcut.
+          onClick(e.currentTarget.getBoundingClientRect(), e.detail === 0)
+        }}
+      >
+        <span className="sr">{html ? '点选页面元素' : '标注文件'} </span>
+        <span className="glyph">
+          <AnimatePresence initial={false}>
+            <m.span
+              key={String(active)}
+              initial={{ opacity: 0, rotate: -12, scale: 0.76 }}
+              animate={{ opacity: 1, rotate: 0, scale: 1 }}
+              exit={{ opacity: 0, rotate: 8, scale: 0.8 }}
+            >
+              <Icon />
+            </m.span>
+          </AnimatePresence>
         </span>
-      ) : (
-        <kbd>{active ? 'Esc' : 'A'}</kbd>
-      )}
-    </Button>
+        <span className="mark-label">标注{active && '中'}</span>
+        {active && keys ? (
+          <span className="multi-hint">
+            <kbd>↑↓</kbd> 选择
+          </span>
+        ) : active && multi ? (
+          <span className="multi-hint">
+            <kbd>Shift</kbd> 多选
+          </span>
+        ) : (
+          <kbd>{active ? 'Esc' : 'A'}</kbd>
+        )}
+      </Button>
+    </>
   )
 }

@@ -23,7 +23,9 @@ export function Frame({
     frame.current?.contentWindow?.postMessage({ ...data, type: `artiflux:${type}` }, '*')
   }
   function mode() {
-    if (!s.selection) send('mode', { enabled: s.mark, ink })
+    if (s.selection) return
+    if (s.keys) frame.current?.focus()
+    send('mode', { enabled: s.mark, keys: s.keys, ink })
   }
   function focus() {
     if (s.focus?.spot) send('focus', { spot: s.focus.spot })
@@ -31,7 +33,7 @@ export function Frame({
   function pins() {
     send('pins', { pins: s.pins.map((n) => ({ id: n.id, spot: n.positions[0], number: n.number })), ink })
   }
-  useEffect(mode, [s.mark, Boolean(s.selection)])
+  useEffect(mode, [s.mark, s.keys, Boolean(s.selection)])
   useEffect(focus, [s.focus])
   useEffect(pins, [s.pins])
   const message = useEffectEvent((e: MessageEvent) => {

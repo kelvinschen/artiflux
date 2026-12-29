@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowUpRight } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
 import { Composer } from './Composer.tsx'
@@ -17,6 +18,7 @@ import {
   urlFor,
 } from './client.ts'
 import { Notes } from './Notes.tsx'
+import { VerdictIcon } from './Review.tsx'
 import {
   type Editor,
   extendPick,
@@ -53,6 +55,7 @@ function RecentList() {
           <div className="account">
             {me.name}
             <Button
+              className="icon"
               onClick={() =>
                 signOut().then(
                   () => location.reload(),
@@ -67,30 +70,39 @@ function RecentList() {
       </div>
       <h1>最近交付</h1>
       {error && <p role="alert">{errorMessage(error)}</p>}
-      {data?.artifacts.map((item) => (
-        <a className="recent-item" key={item.latest_ref} href={urlFor(item.latest_ref)}>
-          <strong className="truncate" title={item.name}>
-            {item.name}
-          </strong>
-          <code>{item.latest_ref}</code>
-          <ArrowUpRight />
-          <span className="recent-state">
-            <span className="truncate">{item.message}</span>
-            {item.open_annotations > 0 && <b>{item.open_annotations} 条待处理</b>}
-            <span>
-              {item.review ? verdicts[item.review.verdict] : '待评审'} · {item.author} · {when(item.created_at)}
-            </span>
-          </span>
-          {item.working_directory && (
-            <span className="truncate" dir="rtl" title={item.working_directory}>
-              <bdi dir="ltr">{item.working_directory}</bdi>
-            </span>
-          )}
-        </a>
-      ))}
+      {!!data?.artifacts.length && (
+        <ul className="deliveries">
+          {data.artifacts.map((item, i) => (
+            <li key={item.id} style={{ '--i': Math.min(i, 10) } as CSSProperties}>
+              <a className="recent-item" href={urlFor(item.latest_ref)}>
+                <span className="mark" data-verdict={item.review?.verdict}>
+                  <VerdictIcon verdict={item.review?.verdict} />
+                </span>
+                <strong className="truncate" title={item.name}>
+                  {item.name}
+                </strong>
+                <ArrowRight className="go" />
+                <span className="message truncate">{item.message}</span>
+                <span className="recent-state">
+                  <span>{item.review ? verdicts[item.review.verdict] : '待评审'}</span>
+                  {item.open_annotations > 0 && <b>{item.open_annotations} 条待处理</b>}
+                  <span>{item.author}</span>
+                  <span>{when(item.created_at)}</span>
+                  <code>{item.latest_ref}</code>
+                </span>
+                {item.working_directory && (
+                  <span className="path truncate" dir="rtl" title={item.working_directory}>
+                    <bdi dir="ltr">{item.working_directory}</bdi>
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       {data?.artifacts.length === 0 && (
-        <p>
-          使用 <code>artiflux deliver &lt;目录&gt;</code> 交付第一版。
+        <p className="deliveries empty">
+          还没有交付。让 Agent 执行 <code>artiflux deliver 目录</code>，第一版就会出现在这里。
         </p>
       )}
     </main>
@@ -135,7 +147,8 @@ function Workspace() {
     original = comparison.data
   const [selection, setSelection] = useState({ params, index: 0, hash: '' })
   const [side, setSide] = useState(Boolean(params.get('comment')))
-  const [mark, setMark] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const [mark, setMark] = useState<'pointer' | 'keys'>()
   const [showPins, setPins] = useState(false)
   const [composer, setComposer] = useState<Editor & { closing?: boolean }>()
   const editor = composer?.closing ? undefined : composer
@@ -194,7 +207,7 @@ function Workspace() {
   useEffect(() => {
     if (editor || !mark) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) setMark(false)
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) setMark(undefined)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -208,7 +221,7 @@ function Workspace() {
     (path: string, hash = '', note?: Note, index = 0, code = false) => {
       if (!files.has(path) && !original?.files.some((f) => f.path === path))
         return notify('本次交付里找不到该文件')
-      setMark(false)
+      setMark(undefined)
       setComposer(undefined)
       const url = new URL(location.href)
       url.searchParams.set('file', path)
@@ -239,11 +252,21 @@ function Workspace() {
   }
   if (!view || (base && !original) || (!draft && !ver)) {
     const error = current.error ?? comparison.error
+    if (error)
+      return (
+        <main className="recent">
+          <Brand />
+          <h1>无法打开这次交付</h1>
+          <p role="alert">{errorMessage(error)}</p>
+        </main>
+      )
+    // The same frame as the loaded window, so nothing jumps when the content arrives.
     return (
-      <main className="recent">
-        <Brand />
-        <p>{error ? errorMessage(error) : '加载中…'}</p>
-      </main>
+      <div className="app" key="loading">
+        <main className="body">
+          <p className="empty waiting">加载中…</p>
+        </main>
+      </div>
     )
   }
   const editorNode = composer && (
@@ -261,7 +284,8 @@ function Workspace() {
     const surface: Surface = {
       view: revision,
       file,
-      mark: mark && !readonly,
+      mark: Boolean(mark) && !readonly,
+      keys: mark === 'keys' && !readonly,
       readonly,
       focus: focus?.note.ref === revision.ref ? focus : undefined,
       selection: readonly ? undefined : picked,
@@ -272,7 +296,7 @@ function Workspace() {
         : [],
       onPick: (pick, extend) => begin(extendPick(picked, pick, extend)),
       onFocus: focusNote,
-      onCancel: () => setMark(false),
+      onCancel: () => setMark(undefined),
     }
     return (
       <div className="stage" key={revision.ref} hidden={!!original && source}>
@@ -301,12 +325,13 @@ function Workspace() {
             multi={multi}
             html={kind === 'html' && !source}
             selectable={!fileOnly}
-            active={mark}
-            onClick={(rect) => {
+            active={Boolean(mark)}
+            keys={mark === 'keys'}
+            onClick={(rect, keys) => {
               if (fileOnly)
                 return begin({ kind: 'note', x: rect.left + rect.width / 2, y: rect.top, positions: [] })
               if (matchMedia('(max-width:899px)').matches) setSide(false)
-              setMark(!mark)
+              setMark(mark ? undefined : keys ? 'keys' : 'pointer')
             }}
           />
         )}
@@ -324,12 +349,13 @@ function Workspace() {
         notes={draft ? undefined : notes}
         pending={pending.length}
         side={side}
+        toggle={toggle}
         onToggle={toggleSide}
         onFile={selectFile}
         source={source}
         onSource={(enabled) => selectFile(file, '', undefined, 0, enabled)}
       />
-      <div className="body">
+      <main className="body">
         {original && stage(original, true)}
         {stage(view, draft)}
         {original && source && (
@@ -338,27 +364,32 @@ function Workspace() {
               <CompareLabel file={file} view={original} right={view} />
               <CompareLabel file={file} view={view} left={original} />
             </div>
-            <Suspense fallback={<div className="empty">正在比较…</div>}>
+            <Suspense fallback={<div className="empty waiting">正在比较…</div>}>
               <Diff key={file} file={file} left={original} right={view} focus={focus} />
             </Suspense>
           </div>
         )}
-      </div>
-      {side && !draft && (
-        <Notes
-          notes={notes}
-          pending={pending}
-          results={view.results}
-          selected={comment ?? undefined}
-          comparing={!!original}
-          file={file}
-          editor={inline ? editorNode : null}
-          showPins={showPins}
-          onPins={() => setPins(!showPins)}
-          onClose={toggleSide}
-          onFocus={focusNote}
-        />
-      )}
+      </main>
+      <AnimatePresence initial={false}>
+        {side && !draft && (
+          <Notes
+            notes={notes}
+            pending={pending}
+            results={view.results}
+            selected={comment ?? undefined}
+            comparing={!!original}
+            file={file}
+            editor={inline ? editorNode : null}
+            showPins={showPins}
+            onPins={() => setPins(!showPins)}
+            onClose={() => {
+              toggleSide()
+              toggle.current?.focus()
+            }}
+            onFocus={focusNote}
+          />
+        )}
+      </AnimatePresence>
       {!inline && editorNode}
       {receipt && !editor && <Receipt from={receipt} onDone={() => setReceipt(undefined)} />}
     </div>

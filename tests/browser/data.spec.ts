@@ -26,7 +26,7 @@ test('CSV keeps the original record and physical lines through sort, search, mul
     { type: 'cell', row: 2, line: 3, end_line: 4, column: 1, column_name: 'Score', quote: '7' },
   ])
   await page.getByRole('searchbox').fill('B')
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.thread .excerpt').last().click()
   await expect(page.getByRole('searchbox')).toHaveValue('')
   await expect(page.locator('.line-ink')).toBeVisible()
@@ -50,7 +50,7 @@ test('JSON pointer escaping, filtering, and navigation into a collapsed branch',
   await page.keyboard.press('Escape')
   await page.locator('summary[data-pointer="/samples"]').click()
   await expect(leaf).toBeHidden()
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
   await expect(leaf).toBeInViewport()
   await expect(page.locator('.line-ink')).toBeVisible()

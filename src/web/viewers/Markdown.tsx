@@ -116,11 +116,12 @@ export default memo(function Document({ text, content, assets, file, onFile, has
         <div className="outline">
           <Picker
             label="目录"
+            value={String(headings.length)}
             className="toc"
             trigger={
               <>
                 <ListTree />
-                目录<small>{headings.length}</small>
+                目录 <small>{headings.length}</small>
                 <ChevronDown />
               </>
             }
@@ -182,7 +183,8 @@ export default memo(function Document({ text, content, assets, file, onFile, has
             },
             table({ children }) {
               return (
-                <div className="md-table">
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a wide table scrolls, so it needs keyboard focus
+                <div className="md-table" tabIndex={0}>
                   <table>{children}</table>
                 </div>
               )

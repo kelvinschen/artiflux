@@ -1,9 +1,15 @@
 import { Popover } from '@base-ui/react/popover'
+import { CircleAlert, CircleCheck, CircleDashed } from 'lucide-react'
 import { useState } from 'react'
 import type { Review, Revision } from '../core/model.ts'
 import { requestId, useReviewWrite, writeReview } from './client.ts'
 import { signature, verdicts } from './review.ts'
 import { Button, notify } from './ui/index.tsx'
+
+export function VerdictIcon({ verdict }: { verdict?: Review['verdict'] }) {
+  const Icon = verdict ? { approved: CircleCheck, changes_requested: CircleAlert }[verdict] : CircleDashed
+  return <Icon />
+}
 
 /** Tell whoever delivered this version that the review is done. */
 export function ReviewMenu({ view, pending }: { view: Revision & { review?: Review }; pending: number }) {
@@ -11,6 +17,7 @@ export function ReviewMenu({ view, pending }: { view: Revision & { review?: Revi
   const [text, setText] = useState('')
   const save = useReviewWrite(writeReview)
   const { review } = view
+  const state = review ? verdicts[review.verdict] : '评审'
   function submit(verdict: Review['verdict']) {
     save.mutate(
       save.retry ?? { ref: view.ref, verdict, message: text.trim() || undefined, request_id: requestId() },
@@ -32,8 +39,9 @@ export function ReviewMenu({ view, pending }: { view: Revision & { review?: Revi
         setOpen(next)
       }}
     >
-      <Popover.Trigger className="verdict" aria-label="评审结论" data-verdict={review?.verdict}>
-        {review ? verdicts[review.verdict] : '评审'}
+      <Popover.Trigger className="verdict" aria-label={`评审结论 · ${state}`} data-verdict={review?.verdict}>
+        {review && <VerdictIcon verdict={review.verdict} />}
+        {state}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={7} collisionPadding={10}>

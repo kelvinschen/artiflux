@@ -214,7 +214,7 @@ export default function Diff({
           {error.message}
         </div>
       ) : !data ? (
-        <div className="empty">正在比较…</div>
+        <div className="empty waiting">正在比较…</div>
       ) : (
         <Virtualizer className="diff-scroller">
           <SourceLines data={data} narrow={narrow} target={target} settle={settle} side={side} />

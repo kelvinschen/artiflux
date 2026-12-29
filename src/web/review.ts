@@ -10,6 +10,8 @@ export type Surface = {
   view: Revision
   file: string
   mark: boolean
+  /** Marking began from the keyboard, so the keyboard also chooses what to mark. */
+  keys: boolean
   selection?: Pick
   focus?: Focus
   pins: Note[]
