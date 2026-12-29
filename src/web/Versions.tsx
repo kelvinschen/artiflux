@@ -1,0 +1,171 @@
+import { Popover } from '@base-ui/react/popover'
+import { useQuery } from '@tanstack/react-query'
+import { Check, ChevronDown, FileDiff, Info, ListFilter, X } from 'lucide-react'
+import { useState } from 'react'
+import type { Revision, Version } from '../core/model.ts'
+import { errorMessage, historyFor, urlFor } from './client.ts'
+import { Picker, Tool } from './ui/index.tsx'
+
+type Props = { view: Revision; file: string; left?: Revision; right?: Revision }
+type Entry = Version & { changes: { path: string; status: string }[] }
+
+function InfoTip({ entry }: { entry?: Entry }) {
+  const [truncated, set] = useState(false)
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        className="icon"
+        aria-label={entry ? `版本 #${entry.version} 详情` : '工作稿说明'}
+        openOnHover
+        delay={260}
+        onPointerEnter={(e) => {
+          const label = e.currentTarget.parentElement?.querySelector('.message')
+          set(!!label && label.scrollWidth > label.clientWidth)
+        }}
+      >
+        <Info />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" sideOffset={5} align="end" collisionPadding={10}>
+          <Popover.Popup className="version-tip">
+            {entry ? (
+              <>
+                <time>{new Date(entry.created_at).toLocaleString('zh-CN', { hour12: false })}</time>
+                {truncated && <p>{entry.message}</p>}
+                {entry.changes.map((change) => (
+                  <div key={change.path}>
+                    <code>{change.status}</code>
+                    {change.path}
+                  </div>
+                ))}
+              </>
+            ) : (
+              '随文件更新，不支持标注'
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+function Versions({ view, file, left, right }: Props) {
+  const [id, number] = view.ref.replace(/^draft-/, '').split('@')
+  const { data, error } = useQuery(historyFor(id))
+  const [filter, set] = useState(false)
+  const compare = left || right
+  const versions = (data?.versions ?? view.versions.map((v) => ({ ...v, changes: [] })))
+    .toReversed()
+    .filter((v) => !filter || v.changes.some((c) => c.path === file))
+  const selected = Number(number)
+  const from = new URL(location.href)
+  function url(version: number, base?: number) {
+    const next = new URL(urlFor(`${id}@${version}`, file, undefined, base))
+    if (base)
+      next.searchParams.set('return', from.searchParams.get('return') ?? right?.ref.split('@')[1] ?? number)
+    if (from.searchParams.has('source')) next.searchParams.set('source', '1')
+    return next.href
+  }
+  return (
+    <>
+      <div className="versions-title">
+        版本历史
+        <Tool
+          label={filter ? '显示全部版本' : '过滤当前文件'}
+          aria-pressed={filter}
+          onClick={() => set((v) => !v)}
+        >
+          <ListFilter />
+        </Tool>
+      </div>
+      {error && <p role="alert">{errorMessage(error)}</p>}
+      {!compare && data?.draft && (
+        <div className="version-entry live">
+          <a
+            className="option"
+            href={`/preview/${id}?file=${encodeURIComponent(file)}`}
+            aria-current={!number || undefined}
+          >
+            <i />
+            Agent 工作稿{!number && <Check />}
+          </a>
+          <InfoTip />
+        </div>
+      )}
+      {versions.map((entry) => {
+        const n = entry.version
+        const other = compare && Number(compare.ref.split('@')[1])
+        const disabled = other === n || selected === n
+        return (
+          <div className="version-entry" data-selected={selected === n || undefined} key={n}>
+            <a
+              className="option"
+              aria-current={selected === n || undefined}
+              aria-disabled={other === n || undefined}
+              href={
+                disabled
+                  ? undefined
+                  : right
+                    ? url(Number(right.ref.split('@')[1]), n)
+                    : url(n, left ? Number(left.ref.split('@')[1]) : undefined)
+              }
+            >
+              <code>#{n}</code>
+              <span className="message truncate">{entry.message}</span>
+              {selected === n && <Check />}
+            </a>
+            {!disabled && !compare && number && (
+              <Tool label="与当前版本对比" render={<a href={url(selected, n)} />}>
+                <FileDiff />
+              </Tool>
+            )}
+            <InfoTip entry={entry} />
+          </div>
+        )
+      })}
+      {data && !versions.length && <p className="empty">{filter ? '当前文件没有改动记录' : '尚未交付'}</p>}
+    </>
+  )
+}
+
+export function VersionMenu(props: Props) {
+  const { view, left, right } = props
+  const number = view.ref.split('@')[1]
+  return (
+    <Picker
+      label={left ? '切换右侧版本' : right ? '切换左侧版本' : '切换版本'}
+      className="version"
+      trigger={
+        <>
+          {number ? `#${number}` : 'Agent 工作稿'}
+          <ChevronDown className="caret" />
+        </>
+      }
+    >
+      <Versions {...props} />
+    </Picker>
+  )
+}
+
+export function Exit({ view, file }: Props) {
+  const back = Number(new URLSearchParams(location.search).get('return'))
+  return (
+    <Tool
+      label="退出对比"
+      className="version exit"
+      render={
+        <a
+          href={urlFor(
+            view.versions[back - 1] ? `${view.ref.split('@')[0]}@${back}` : view.ref,
+            (!back || back === Number(view.ref.split('@')[1])) && view.files.some((f) => f.path === file)
+              ? file
+              : undefined,
+          )}
+        />
+      }
+    >
+      <X />
+      退出对比
+    </Tool>
+  )
+}

@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict'
+import { execFile, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, readFileSync } from 'node:fs'
+import { request } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { promisify } from 'node:util'
+import { feedback } from '../src/app/annotations.ts'
+import { createAppServer } from '../src/server/server.ts'
+import { workspace } from './support.ts'
+
+const binary = resolve('dist/cli.js')
+
+function cli(home: string, ...args: string[]) {
+  const res = spawnSync(process.execPath, [binary, ...args, '--json'], {
+    env: { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_PORT: '4317', ARTIFLUX_HOST: '127.0.0.1' },
+    encoding: 'utf8',
+  })
+  assert.equal(res.stderr, '')
+  const result = JSON.parse(res.stdout)
+  assert.equal(res.status, result.error ? (result.error.code === 'USAGE' ? 2 : 1) : 0, res.stdout)
+  return result
+}
+
+test('help, agent guidance and invalid commands need no database or web service', (t) => {
+  const { root, dir, put } = workspace(t)
+  const home = join(root, 'not-created')
+  const env = { ...process.env, ARTIFLUX_HOME: home }
+  const run = (...args: string[]) => spawnSync(process.execPath, [binary, ...args], { env, encoding: 'utf8' })
+  put('review.md', 'pending')
+  assert.match(run('--help').stdout, /deliver/)
+  assert.match(run('annotate', '--help').stdout, /--reopen/)
+  assert.match(run('--skill', 'deliver', dir).stdout, /Reviewing with Artiflux/)
+  assert.equal(cli(home, 'list', 'one', 'two').error.code, 'USAGE')
+  assert.equal(cli(home, 'deliver', dir, '-m', '  ').error.code, 'USAGE')
+  assert.equal(cli(home, 'show', 'k1', '--resolve').error.code, 'USAGE')
+  assert.equal(JSON.parse(run('--json', 'diff').stdout).error.code, 'USAGE')
+  assert.equal(existsSync(home), false)
+})
+
+test('the bundled CLI works without the web server, and errors have stable JSON codes', (t) => {
+  const { dir, put, home } = workspace(t)
+  put('index.md', 'hello')
+  assert.match(cli(home, 'preview', dir).url, /\/preview\//)
+  const one = cli(home, 'deliver', dir, '--file', 'index.md', '-m', 'Check it')
+  assert.equal(new URL(one.url).searchParams.get('file'), 'index.md')
+  const [id] = one.ref.split('@')
+  assert.ok(one.created)
+  assert.equal(cli(home, 'deliver', dir).created, false)
+  assert.equal(cli(home, 'list', 'night').artifacts[0].id, id)
+  const file = cli(home, 'show', one.url, 'index.md').files[0]
+  assert.equal(readFileSync(file.snapshot_file, 'utf8'), 'hello')
+  const receipt = cli(home, 'annotate', one.ref, 'index.md:1', '-m', '问题')
+  assert.equal(cli(home, 'annotate', id).annotations[0].note_ref, receipt.note_ref)
+  assert.equal(cli(home, 'annotate', receipt.url, '--resolve').status, 'resolved')
+  assert.deepEqual(cli(home, 'annotate', id).annotations, [])
+  assert.equal(cli(home, 'annotate', id, '-m', 'x').error.code, 'VERSION_REQUIRED')
+  assert.equal(cli(home, 'annotate', receipt.url, '--resolve', '--reopen').error.code, 'USAGE')
+  put('index.md', 'hello again')
+  const two = cli(home, 'deliver', dir)
+  assert.deepEqual(cli(home, 'diff', one.ref, two.ref).changes, { 'index.md': 'modified' })
+})
+
+test('only host-confirmed writes go through HTTP, feedback is visible to a new CLI process', async (t) => {
+  const { lib, put, dir, home } = workspace(t)
+  const html = '<!doctype html><p id="seat">余 8 张</p>'
+  put('index.html', html)
+  put('示例 file.ts', 'type Review = string')
+  put('nested/%20 #.md', 'percent')
+  put('nested/  #.md', 'space')
+  const { ref } = lib.deliver(dir)
+  const server = createAppServer(lib, resolve('dist/web'))
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address() as AddressInfo
+  const headers = { origin: lib.origin, 'x-artiflux': 'review', 'content-type': 'application/json' }
+  const call = (path: string, data?: object | string, extra = {}) =>
+    new Promise<{ status: number; body: string; type?: string; policy?: string }>((done, reject) => {
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path,
+          method: data ? 'POST' : 'GET',
+          headers: { host: new URL(lib.origin).host, ...extra },
+        },
+        (response) => {
+          let body = ''
+          response.setEncoding('utf8').on('data', (chunk) => {
+            body += chunk
+          })
+          response.once('end', () =>
+            done({
+              status: response.statusCode!,
+              body,
+              type: response.headers['content-type'],
+              policy: response.headers['content-security-policy']?.toString(),
+            }),
+          )
+        },
+      )
+      req.on('error', reject)
+      req.end(typeof data === 'string' ? data : JSON.stringify(data))
+    })
+  try {
+    const url = `/a/${ref.replace('@', '/')}`
+    for (const path of ['/', url, `${url}/`, '/app.js', '/app.css'])
+      assert.equal((await call(path)).status, 200, path)
+    assert.equal((await call('/a/id/0')).status, 404)
+    assert.equal((await call('/bridge.js')).status, 404)
+    const source = await call(`/content/${ref}/${encodeURIComponent('示例 file.ts')}`)
+    assert.match(source.type!, /^text\/plain/)
+    assert.equal(source.body, 'type Review = string')
+    for (const [file, text] of [
+      ['%20 #.md', 'percent'],
+      ['  #.md', 'space'],
+    ]) {
+      const reply = await call(`/content/${ref}/nested/${encodeURIComponent(file)}`)
+      assert.equal(reply.body, text)
+    }
+    const raw = await call(`/content/${ref}/index.html?raw`)
+    assert.equal(raw.body, html)
+    assert.match(raw.type!, /^application\/octet-stream/)
+    const page = await call(`/content/${ref}/index.html`)
+    assert.match(page.policy!, /sandbox allow-scripts/)
+    assert.match(page.policy!, /form-action 'none'/)
+    assert.doesNotMatch(page.policy!, /allow-same-origin/)
+    assert.match(page.body, /^<!doctype html><script>/)
+    assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), html)
+    assert.equal(lib.history.blob(lib.revision({ id: ref.split('@')[0] }).files[0].oid).toString(), html)
+    assert.equal((await call(`/content/${ref}/..%2Fcatalog.sqlite`)).status, 404)
+    assert.equal((await call('/api/list', undefined, { host: 'example.invalid' })).status, 403)
+    const data = {
+      ref,
+      message: '太暗',
+      target: 'index.html',
+      positions: [{ type: 'element', quote: '余 8 张', selector: '#seat', context: { sampleId: 'night-028' } }],
+    }
+    assert.equal((await call('/api/annotations', data)).status, 403)
+    assert.equal((await call('/api/annotations', data, { ...headers, origin: 'null' })).status, 403)
+    for (const bad of [
+      '{',
+      {},
+      { ...data, message: 1 },
+      { ...data, action: 'unknown' },
+      { ...data, positions: [{ type: 'element', quote: 'text', selector: '#seat', context: [] }] },
+    ]) {
+      const response = await call('/api/annotations', bad, headers)
+      assert.equal(response.status, 400)
+      assert.equal(JSON.parse(response.body).error.code, 'INVALID_REQUEST')
+    }
+    const huge = await call('/api/annotations', { ...data, message: 'x'.repeat(128 * 1024) }, headers)
+    assert.equal(huge.status, 413)
+    assert.equal(JSON.parse(huge.body).error.code, 'TOO_LARGE')
+    assert.equal((await call('/api/results', { ref, target: data.target, key: 'empty' }, headers)).status, 400)
+    assert.equal((await call('/api/revision')).status, 400)
+    const receipt = await call('/api/annotations', data, headers)
+    assert.equal(receipt.status, 200)
+    const result = {
+      ref,
+      target: data.target,
+      key: 'visual_review',
+      payload: { decision: 'revise' },
+      request_id: 'a'.repeat(24),
+    }
+    assert.equal((await call('/api/results', result, headers)).status, 200)
+    const conflicted = await call('/api/results', { ...result, payload: { decision: 'accept' } }, headers)
+    assert.equal(conflicted.status, 409)
+    assert.equal(JSON.parse(conflicted.body).error.code, 'CONFLICT')
+    const read = cli(home, 'annotate', ref)
+    assert.equal(read.annotations.length, 1)
+    assert.equal(read.annotations[0].note_ref, JSON.parse(receipt.body).note_ref)
+    assert.deepEqual(read.annotations[0].positions, data.positions)
+    assert.deepEqual(read.results[0].payload, result.payload)
+    cli(home, 'annotate', read.annotations[0].note_ref, '--resolve', '-m', '已处理')
+    const updated = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)
+    assert.equal(updated.annotations[0].status, 'resolved')
+    assert.deepEqual(updated.pending, [])
+    assert.equal(updated.results.length, 1)
+    const base = JSON.parse((await call(`/api/revision?ref=${ref}&base=1`)).body)
+    assert.deepEqual(base.annotations, updated.annotations)
+    assert.equal(base.pending, undefined)
+    assert.equal(base.results, undefined)
+    assert.ok(!existsSync(join(home, 'cache')))
+  } finally {
+    server.close()
+    await once(server, 'close')
+  }
+})
+
+test('concurrent first deliveries publish one complete Git and SQLite store', async (t) => {
+  const { root, dir, put } = workspace(t)
+  const home = join(root, 'fresh')
+  const env = { ...process.env, ARTIFLUX_HOME: home }
+  const refs = await Promise.all(
+    Array.from({ length: 6 }, async (_, i) => {
+      put(`page-${i}/index.md`, `Page ${i}`)
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [binary, 'deliver', join(dir, `page-${i}`), '--json'],
+        { env },
+      )
+      return JSON.parse(stdout).ref
+    }),
+  )
+  const listed = cli(home, 'list').artifacts.map((a: { latest_ref: string }) => a.latest_ref)
+  assert.deepEqual(listed.sort(), refs.sort())
+})
+
+test('concurrent agents preserve all replies and only advance a branch once per shared change', async (t) => {
+  const { dir, lib, put, home } = workspace(t)
+  put('index.html', 'first')
+  const { ref } = lib.deliver(dir)
+  const note = cli(home, 'annotate', ref, '-m', 'Check this')
+  const [id] = ref.split('@')
+  put('index.html', 'second')
+  const invoke = async (...args: string[]) => {
+    const env = { ...process.env, ARTIFLUX_HOME: home }
+    try {
+      const { stdout } = await promisify(execFile)(process.execPath, [binary, ...args, '--json'], { env })
+      return JSON.parse(stdout)
+    } catch (err) {
+      if (err instanceof Error && 'stdout' in err) {
+        const output = JSON.parse(String(err.stdout))
+        if (output.error?.code === 'CONFLICT') return output
+      }
+      throw err
+    }
+  }
+  const messages = ['请复核颜色', '对照上版', '字号不变', '补充截图']
+  await Promise.all(messages.map((m) => invoke('annotate', note.note_ref, '-m', m)))
+  const replies = feedback(lib, note.note_ref).annotations[0].replies.map((r) => r.text)
+  assert.deepEqual(replies.sort(), messages.sort())
+  const attempts = await Promise.all(Array.from({ length: 4 }, () => invoke('deliver', dir)))
+  assert.equal(attempts.filter((a) => a.created).length, 1)
+  assert.equal(lib.history.versions(id).length, 2)
+  assert.equal(lib.show(id, []).ref, `${id}@2`)
+})

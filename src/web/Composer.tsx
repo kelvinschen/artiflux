@@ -1,0 +1,244 @@
+import { CornerDownLeft } from 'lucide-react'
+import * as m from 'motion/react-m'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { requestId, useReviewWrite, writeAnnotation, writeResult } from './client.ts'
+import { type Editor, type Pick, spotLabel } from './review.ts'
+import { Button, Dialog } from './ui/index.tsx'
+
+interface Props {
+  editor: Editor
+  reference: string
+  file: string
+  inline?: boolean
+  onFinish: (receipt?: DOMRect) => void
+}
+
+function placeEditor(node: HTMLElement, pick: Pick) {
+  const viewport = window.visualViewport
+  const x0 = (viewport?.offsetLeft ?? 0) + 10,
+    y0 = (viewport?.offsetTop ?? 0) + 10
+  const right = x0 + (viewport?.width ?? innerWidth) - 20,
+    bottom = y0 + (viewport?.height ?? innerHeight) - 20
+  const w = node.offsetWidth,
+    h = node.offsetHeight
+  const { x, y, box = new DOMRect(x, y, 0, 0) } = pick
+  const above = box.top - h - 10,
+    below = box.bottom + 10
+  const backward = box.height > 32 && y < box.top + box.height / 2
+  let left = x - w / 2,
+    top = below
+  if (backward && above >= y0) top = above
+  else if (below + h > bottom) {
+    if (above >= y0) top = above
+    else if (box.right + w + 10 <= right) {
+      left = box.right + 10
+      top = y - 32
+    } else if (box.left - w - 10 >= x0) {
+      left = box.left - w - 10
+      top = y - 32
+    } else {
+      // If neither edge has a full editor's height, overlap as little of the selection as possible.
+      const roomAbove = box.top - y0,
+        roomBelow = bottom - box.bottom
+      top =
+        roomAbove <= 0 && roomBelow <= 0
+          ? y + h + 14 <= bottom
+            ? y + 14
+            : y - h - 14
+          : roomAbove > roomBelow
+            ? above
+            : below
+    }
+  }
+  left = Math.max(x0, Math.min(left, right - w))
+  top = Math.max(y0, Math.min(top, bottom - h))
+  node.style.left = `${left}px`
+  node.style.top = `${top}px`
+  node.style.transformOrigin = `${x - left}px ${y - top}px`
+}
+
+export function Composer({ editor, reference, file, inline, onFinish }: Props) {
+  const [text, setText] = useState('')
+  const field = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const result = editor.kind === 'result'
+  const save = useReviewWrite(
+    async ({ request_id, message, editor }: { request_id: string; message: string; editor: Editor }) => {
+      const input = { ref: reference, target: file, request_id }
+      if (editor.kind === 'result') await writeResult({ ...input, key: editor.key, payload: editor.payload })
+      else await writeAnnotation({ ...input, message, positions: editor.positions }, editor.png)
+    },
+  )
+  function cancel() {
+    save.cancel()
+    onFinish()
+  }
+  const disabled = save.isPending || (!result && !text.trim())
+  const multi = !result && ['markdown', 'cell', 'source', 'json'].includes(editor.positions[0]?.type)
+  const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
+    if (e instanceof KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      e.preventDefault()
+    } else {
+      if (!(e.target instanceof Element) || form.current?.contains(e.target)) return
+      const extend = e.shiftKey && multi && e.target.closest('.reader')
+      if (extend && !save.locked) return
+      e.stopPropagation()
+      e.preventDefault()
+      // Cancelling pointerdown alone would let its click pick the next element.
+      function consume(click: MouseEvent) {
+        click.stopPropagation()
+        click.preventDefault()
+      }
+      document.addEventListener('click', consume, { capture: true, once: true })
+      document.addEventListener('pointerdown', () => document.removeEventListener('click', consume, true), {
+        capture: true,
+        once: true,
+      })
+      if (extend) return
+    }
+    if (!save.isPending) cancel()
+  })
+  useEffect(() => {
+    if (result) return
+    window.addEventListener('keydown', dismiss)
+    document.addEventListener('pointerdown', dismiss, true)
+    return () => {
+      window.removeEventListener('keydown', dismiss)
+      document.removeEventListener('pointerdown', dismiss, true)
+    }
+  }, [result])
+  useLayoutEffect(() => {
+    const node = form.current
+    if (!node || result) return
+    if (inline) {
+      const group = node.closest('details')
+      if (group) group.open = true
+      node.scrollIntoView({ block: 'nearest' })
+    }
+    field.current?.focus({ preventScroll: true })
+    if (inline) return
+    const place = () => placeEditor(node, editor)
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(node)
+    const controller = new AbortController()
+    const { signal } = controller
+    window.addEventListener('resize', place, { signal })
+    visualViewport?.addEventListener('resize', place, { signal })
+    if (multi) {
+      // Shift temporarily uncovers the next position below a floating composer.
+      const extend = (e: KeyboardEvent | PointerEvent) => {
+        node.toggleAttribute(
+          'data-extending',
+          !field.current?.readOnly && e.shiftKey && (!(e instanceof KeyboardEvent) || e.key === 'Shift'),
+        )
+      }
+      window.addEventListener('keydown', extend, { signal })
+      window.addEventListener('keyup', extend, { signal })
+      window.addEventListener('pointermove', extend, { signal })
+      window.addEventListener('blur', () => node.removeAttribute('data-extending'), { signal })
+    }
+    return () => {
+      observer.disconnect()
+      controller.abort()
+    }
+  }, [inline, editor, result, multi])
+  const content = (
+    <m.form
+      ref={form}
+      aria-label={result ? '页面结果' : '添加标注'}
+      className={`composer ${result ? '' : inline ? 'inline-editor' : 'floating-editor'}`}
+      initial={result ? false : { opacity: 0, y: 4, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (disabled) return
+        save.mutate(save.retry ?? { request_id: requestId(), message: text.trim(), editor }, {
+          onSuccess: () => {
+            if (result) editor.answer(true)
+            onFinish(form.current?.getBoundingClientRect())
+          },
+        })
+      }}
+    >
+      {result ? (
+        <>
+          <strong>确认提交页面结果</strong>
+          <p>
+            {file} · {editor.key}
+          </p>
+          <pre>{JSON.stringify(editor.payload, null, 2)}</pre>
+        </>
+      ) : (
+        <>
+          <div className="between">
+            <code className="truncate">
+              {editor.positions.length > 1
+                ? `${editor.positions.length} 处选区`
+                : editor.positions[0]
+                  ? spotLabel(editor.positions[0])
+                  : file}
+            </code>
+          </div>
+          {editor.png ? (
+            <img className="crop" src={editor.png} alt="框选截图" />
+          ) : (
+            editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)
+          )}
+          {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
+          <textarea
+            ref={field}
+            value={text}
+            aria-label="标注意见"
+            placeholder="写下你的意见…"
+            rows={3}
+            readOnly={save.locked}
+            onChange={(e) => {
+              setText(e.target.value)
+              if (save.isError) save.reset()
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }
+            }}
+          />
+        </>
+      )}
+      {save.warning && <p role="alert">{save.warning}</p>}
+      <div className="actions">
+        {result ? (
+          <Dialog.Close disabled={save.isPending}>取消</Dialog.Close>
+        ) : (
+          <Button disabled={save.isPending} onClick={cancel}>
+            取消
+          </Button>
+        )}
+        <Button type="submit" className="primary" disabled={disabled}>
+          {save.retry ? (
+            result ? (
+              '重试提交'
+            ) : (
+              '重试'
+            )
+          ) : result ? (
+            '确认提交'
+          ) : (
+            <>
+              完成 <CornerDownLeft />
+            </>
+          )}
+        </Button>
+      </div>
+    </m.form>
+  )
+  if (!result) return content
+  return (
+    <Dialog label="确认提交页面结果" busy={save.isPending} onClose={cancel}>
+      {content}
+    </Dialog>
+  )
+}

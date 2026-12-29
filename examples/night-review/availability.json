@@ -1,0 +1,9 @@
+{
+  "route": ["白桦湖", "落松北"],
+  "currency": "CNY",
+  "trains": [
+    { "id": "LH 028", "remaining": 8, "fare": 38, "waitlist": false },
+    { "id": "LH 030", "remaining": 0, "fare": 38, "waitlist": true },
+    { "id": "LH 032", "remaining": 3, "fare": 42, "waitlist": false }
+  ]
+}

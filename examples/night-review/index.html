@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>湖畔快线 · 夜间余票验收</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="line"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 15 10 5l4 6 3-4 7 8M3 19q5-2 10 0t10 0M6 23h14"/></svg>湖畔快线</div>
+    <span>夜间模式验收</span>
+  </header>
+  <article aria-label="余票信息">
+    <div class="row"><b>LH 028</b><span>今日 · 直达</span></div>
+    <div class="route">
+      <div><time>20:15</time>白桦湖</div>
+      <div class="duration">42 分钟<div></div></div>
+      <div><time>20:57</time>落松北</div>
+    </div>
+    <div class="row fare"><span>二等座</span><b id="night-seat">余 8 张</b><strong>¥ 38</strong><button disabled>候补</button></div>
+  </article>
+  <section>
+    <h1>余票数字是否足够清晰？</h1>
+    <p>对照票价判断文字的可读性。你也可以直接标注上面的数字。</p>
+    <form>
+      <label><input type="radio" value="accept" name="decision" required>清晰</label>
+      <label><input type="radio" value="revise" name="decision" required>需要提亮</label>
+      <button type="submit">提交选择</button>
+    </form>
+    <output aria-live="polite"></output>
+  </section>
+</main>
+<script>
+  const context = { sampleId: 'night-028', theme: 'dark' }
+  window.artiflux?.setContext(context)
+  const output = document.querySelector('output')
+  document.querySelector('form').addEventListener('submit', async event => {
+    event.preventDefault()
+    const decision = new FormData(event.currentTarget).get('decision')
+    const payload = { ...context, decision }
+    if (!window.artiflux?.submit) {
+      output.textContent = '本地试用，可复制以下内容\n' + JSON.stringify(payload)
+      return
+    }
+    const saved = await window.artiflux.submit('visual_review', payload)
+    output.textContent = saved ? '选择已提交' : '已取消，可以重新选择'
+  })
+</script>
+</body>
+</html>
+

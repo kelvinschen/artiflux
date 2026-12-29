@@ -1,0 +1,177 @@
+.folio-short{display:none}
+@media(max-width:1260px){
+  .porcelain .top{gap:10px;padding-inline:18px}
+  .studio .notes{margin-left:12px}
+  .studio .workspace{padding-right:13px;padding-bottom:13px}
+  .studio{--rail:86px;--head:60px}
+  .graphite{--rail:175px;--gutter:10px}
+  .proof,.porcelain{--gutter:20px}
+  .proof .notes,.porcelain .notes{--g:20px}
+}
+@media(max-width:1180px){
+  .graphite .file-rail,.graphite .rail-toggle{display:none}
+  .graphite .identity{width:auto;padding-right:15px;margin-right:6px;height:24px}
+  .graphite .filepick-wrap{display:flex}
+  .proof{--head:58px}
+  .folio-line{height:42px}
+}
+@media(max-width:1030px){
+  .lab-tab small{display:none}
+  .studio .file-rail{display:none}
+  .studio .filepick-wrap{display:flex}
+  .studio .workspace{padding-left:13px}
+  .studio .top,.porcelain .top{padding-inline:15px;gap:9px}
+  .studio .identity+.crumb-sep{margin-inline:3px}
+  .porcelain .head-actions .compare-label{display:none}
+  .porcelain .filepick-wrap,.graphite .filepick-wrap{gap:4px}
+  .proof,.porcelain{--gutter:15px;--note:300px}
+  .proof .stage{background:none}
+  .proof .notes,.porcelain .notes{--g:17px}
+}
+@media(max-width:899px){
+  .bench .notes{position:absolute;top:0;bottom:0;right:0;z-index:7;width:min(340px,93vw);box-shadow:0 0 0 1px #1111,-4px 0 16px #1111,-16px 0 60px #1111}
+  .studio .notes{margin-left:0;top:0;right:12px;bottom:12px}
+  .screen-cover{display:block;position:absolute;inset:0;background:#11182740;z-index:6;border-radius:0}
+  .bench .top{padding-inline:13px;gap:9px}
+  .bench .identity{margin:0;padding:0;border:none}
+  .bench .identity+.crumb-sep{display:none}
+  .bench .brand b{display:none}
+  .proof .work-title{font-size:16px}
+  .filepick-wrap{gap:3px}
+  .studio .filepick-wrap .crumb-sep{display:none}
+  .porcelain .work-title,.graphite .work-title{font-size:13px}
+  .bench .filepick-wrap{max-width:24vw}
+  .bench .head-actions{gap:3px}
+  .bench .top .head-actions .tool{min-width:30px;padding-inline:7px}
+  .bench .head-actions .divider{margin-inline:3px}
+  .labbar{padding:0 12px}
+  .graphite .top,.porcelain .top{--head:52px}
+  .stage,.proof .stage,.porcelain .stage{gap:10px}
+}
+@media(max-width:735px){
+  .labbar{display:flex;justify-content:space-between;gap:6px;padding:0 9px}
+  .lab-name,.lab-end button span,.folio-label{display:none}
+  .lab-tab{padding-inline:9px;gap:5px}
+  .lab-end{gap:1px}
+  .lab-end>*{padding-inline:7px}
+  .bench .filepick-wrap{max-width:min(32vw,165px)}
+  .bench .filepick-wrap .crumb-sep{display:none}
+  .bench .head-actions .divider{display:none}
+  .bench .top .work-title{display:none}
+  .proof .top .work-title,.studio .top .work-title{display:block;max-width:25vw}
+  .proof .top .work-title{max-width:36vw}
+  .proof,.porcelain,.graphite,.studio{--gutter:10px;--head:52px}
+  .studio .workspace{padding:0 10px 10px}
+  .studio .notes{bottom:10px;right:10px}
+  .folio-line{gap:16px;height:40px}
+  .folio-item{gap:4px;font-size:12px}
+  .bench .picker{gap:4px;padding:5px}
+  .bench .picker .commit{display:none}
+  .comparing .stage{flex-direction:column;gap:9px}
+  .compare-head{height:35px}
+  .bench .mark-area{bottom:14px}
+}
+@media(max-width:595px){
+  .bench .top{gap:6px;padding-inline:10px}
+  .bench .top .head-actions{gap:4px}
+  .bench .top .head-actions .tool{min-width:31px;padding-inline:6px}
+  .studio .top .work-title,.bench .top .head-actions>.tool:first-child{display:none}
+  .bench .top .brand svg{width:20px;height:20px}
+  .bench .top .count{font-size:11px}
+  .bench .filepick-wrap{max-width:min(33vw,144px)}
+  .bench .top .view-switch .tool{width:29px;min-width:29px;height:26px;padding:0}
+  .bench .file-selector svg:not(.caret){display:none}
+  .studio .stage,.porcelain .stage,.graphite .stage,.proof .stage{gap:8px}
+  .bench .file-selector{font-size:12px}
+  .folio-path{display:none}
+  .folio-short{display:inline}
+  .folio-item{font-size:12px;gap:5px}
+  .folio-line{gap:15px}
+  .folio-line .view-switch .tool{width:28px;min-width:28px}
+  .studio{--corner:13px}
+  .studio .mark-tools{padding:5px;border-radius:16px}
+  .studio .mark-tools .view-switch .tool{width:34px;height:29px}
+  .studio .mark-tools .mark-button{min-height:32px}
+  .porcelain,.graphite,.proof{--gutter:8px}
+  .proof .top .work-title{font-size:15px;max-width:43vw}
+  .bench .top .version{font-size:12px}
+  .bench .brand{margin-right:2px}
+  .studio .workspace{padding:0 7px 8px}
+  .studio .notes{right:7px;bottom:8px}
+  .bench .notes{--g:17px}
+  .lab-tab{padding-inline:7px;font-size:12px}
+  .labbar{--lab:43px}
+  .lab-list{gap:2px}
+  .labbar .lab-end>*{padding:0;width:29px}
+  .material-test{gap:8px;padding:24px 8px}
+  .principles{padding:17px 18px}
+  .samples{gap:4px}
+  .demo-toggle button{padding:6px}
+  .help-foot{gap:5px}
+  .help-foot span{font-size:10px}
+  .editor textarea,.reply-box textarea{font-size:16px}
+  .receipt{width:max-content;max-width:calc(100vw - 32px)}
+}
+@media(max-width:426px){
+  .lab-tab kbd{display:none}
+  .lab-tab{padding-inline:12px}
+  .bench .top{gap:4px;padding:0 8px}
+  .bench .head-actions .notes-btn{gap:4px}
+  .bench .filepick-wrap{max-width:31vw;flex-shrink:1}
+  .folio-line{gap:10px}
+  .bench .top .version{padding-inline:5px}
+}
+@media(max-width:360px){
+  .labbar{padding-inline:6px}
+  .lab-tab{padding-inline:9px}
+  .bench .head-actions .count{display:none}
+  .graphite .identity,.porcelain .identity{display:none}
+  .folio-item code{display:none}
+  .folio-line{gap:15px}
+  .bench .filepick-wrap{max-width:34vw}
+  .principles .material-test{gap:10px;padding-inline:3px}
+  .principles .material-test svg{display:none}
+}
+@media(max-height:630px){
+  .bench .mark-area{bottom:11px}
+  .bench .top{height:47px}
+  .folio-line{height:36px}
+  .bench .file-rail{gap:12px}
+  .notes-head{padding-top:10px}
+  .scope-tabs{margin-top:8px}
+  .screen-cover{max-height:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+/* The comparison already owns a header per version. Keep tools on the editable side. */
+.comparing .current-frame{container:compare/inline-size}
+.compare-head .mark-area{position:static;transform:none;flex:none}
+.compare-head .mark-tools .mark-button{min-height:28px;font-size:12px;padding-inline:9px}
+.compare-head .mark-tools .tool-glyph svg{width:15px;height:15px}
+.compare-head .mark-tools .mark-label span{font-size:12px;padding-left:5px}
+.compare-head .mark-tools .mark-label kbd{display:none}
+.compare-head .mark-tools .mark-button:not([aria-pressed=true]){box-shadow:var(--lift)}
+.studio .compare-head .mark-tools{padding:0;gap:6px;background:none;box-shadow:none}
+.studio .compare-head .view-switch{padding:2px;border-radius:9px}
+.studio .compare-head .mark-tools .view-switch .tool{width:28px;height:24px;border-radius:7px}
+.studio .compare-head .mark-tools .view-switch svg{width:14px;height:14px}
+.studio .compare-head .mark-tools .mark-button{border-radius:8px;min-height:27px;box-shadow:0 0 0 1px #214ccd,inset 0 1px 0 #ffffff3b,0 1px 3px #17284325}
+@container compare (max-width:458px){
+  .current-frame .compare-head>span{visibility:hidden}
+  .current-frame .compare-head{gap:6px}
+}
+@container compare (max-width:315px){
+  .compare-head>span{display:none}
+  .current-frame .compare-head{padding-inline:5px;gap:4px}
+  .current-frame .compare-head .version{margin-right:auto;gap:2px}
+  .current-frame .compare-head .commit,.current-frame .compare-head .mark-label{display:none}
+}
+@media(max-width:735px){
+  .bench .compare-head{height:40px}
+  .bench .mark-button kbd{display:none}
+}
+@media(hover:none){
+  .mark-label kbd,.editor-footer>span{visibility:hidden}
+}
+

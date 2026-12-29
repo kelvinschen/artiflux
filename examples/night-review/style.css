@@ -1,0 +1,45 @@
+:root {
+  color-scheme:dark;
+  color:#e7ecee;
+  background:#101416;
+  font:15px/1.6 system-ui, "PingFang SC", sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+* { box-sizing:border-box }
+body,h1,p { margin:0 }
+main { width:min(560px,92%); margin:clamp(30px,10vh,100px) auto }
+header,.row,.route,.line,label,form { display:flex; align-items:center; justify-content:space-between; gap:12px }
+header,.row,.duration,p,output { color:#a8b5bb; font-size:14px }
+.line { font-size:19px; font-weight:650; color:#e7ecee; gap:8px }
+svg { width:26px; color:#82d9b8 }
+article { padding:20px 24px; margin:23px 0 36px; background:#1a2124; border:1px solid #313a3e; border-radius:15px }
+.row b { font-size:15px; color:#e7ecee }
+.route { padding:23px 0 27px; gap:19px }
+.route div:last-child { text-align:right }
+time { display:block; font-weight:580; font-size:clamp(28px,7vw,42px); letter-spacing:-.04em; line-height:1.32 }
+.duration { text-align:center; flex:1; font-size:12px }
+.duration div { border-top:1px solid #546365; position:relative; margin:10px auto }
+.duration div:before,.duration div:after { content:""; position:absolute; top:-3px; width:5px; height:5px; border-radius:50%; background:#819296 }
+.duration div:before { left:0 }
+.duration div:after { right:0 }
+.fare { border-top:1px solid #313a3e; padding-top:17px }
+#night-seat { color:#81948d; margin-right:auto }
+strong { font-size:18px; color:#f2f5f7; font-weight:590 }
+h1 { font-size:20px; font-weight:600 }
+p { margin:8px 0 23px }
+button { padding:8px 16px; border:0; border-radius:8px; background:#82d9b8; color:#10231e; font:inherit; font-weight:560; cursor:pointer }
+button:disabled { color:#8e9ca1; background:#293337; padding:5px 11px; cursor:default }
+form { flex-wrap:wrap; gap:16px }
+form button { margin-left:auto }
+label { gap:6px; cursor:pointer }
+input { accent-color:#82d9b8; width:16px; height:16px; margin:0 }
+output { display:block; overflow-wrap:anywhere; white-space:pre-wrap; margin-top:16px }
+@media(max-width:400px) {
+  article { padding:18px 13px }
+  .row { gap:8px }
+  .route { gap:12px }
+  .duration { font-size:11px }
+  form { gap:14px }
+  button { padding:8px 11px }
+}
+

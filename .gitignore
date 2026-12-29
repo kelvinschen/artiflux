@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.artiflux/
+coverage/
+.DS_Store
+*.tsbuildinfo
+/docs/architecture/ARCHITECTURE.md
+test-results/
+playwright-report/

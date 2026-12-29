@@ -1,0 +1,270 @@
+import { memo, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { Position } from '../../core/model.ts'
+import type { Surface } from '../review.ts'
+import { scrollBehavior } from '../review.ts'
+import { Button } from '../ui/index.tsx'
+import { locateSpot, pick, selectable, sourceSpan } from './anchors.ts'
+
+export const Source = memo(function Source({ text }: { text: string }) {
+  const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
+  return (
+    <div className="source-lines">
+      {lines.map((s, i) => (
+        <div key={i} data-source={i + 1}>
+          {s}
+          {'\n'}
+        </div>
+      ))}
+    </div>
+  )
+})
+
+function position(root: HTMLElement, p: Position) {
+  const found = locateSpot(root, p)
+  if (!found) return
+  const { rect, range, node } = found
+  const base = root.getBoundingClientRect()
+  return {
+    range,
+    node,
+    left: rect.left - base.left,
+    top: rect.top - base.top,
+    width: rect.width,
+    height: rect.height,
+  }
+}
+
+function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; drag?: Position }) {
+  const { focus, selection, pins } = surface
+  const [flash, setFlash] = useState<Position>()
+  const [, resize] = useState(0)
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => resize((n) => n + 1))
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [root])
+  useLayoutEffect(() => {
+    const body = root.querySelector('.grid-data tbody')
+    if (!body || (!pins.length && !flash)) return
+    const observer = new MutationObserver(() => resize((n) => n + 1))
+    observer.observe(body, { childList: true })
+    return () => observer.disconnect()
+  }, [root, pins.length, flash])
+  useLayoutEffect(() => {
+    if (!focus?.spot) return
+    if (focus.spot.type === 'json') {
+      const node = root.querySelector(`[data-pointer="${CSS.escape(focus.spot.pointer)}"]`)
+      for (let group = node?.closest('details'); group; group = group.parentElement?.closest('details'))
+        group.open = true
+    }
+    const loc = position(root, focus.spot)
+    if (!loc) return
+    const area = root.parentElement!
+    const rect = loc.node.getBoundingClientRect()
+    if (rect.left < area.getBoundingClientRect().left || rect.right > area.getBoundingClientRect().right)
+      loc.node.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
+    const top = Math.max(0, loc.top - Math.max(32, (area.clientHeight - loc.height) / 2))
+    if (Math.abs(area.scrollTop - top) > area.clientHeight)
+      area.scrollTop = top + Math.sign(area.scrollTop - top) * area.clientHeight * 0.4
+    area.scrollTo({ top, behavior: scrollBehavior() })
+    setFlash(focus.spot)
+    const timer = window.setTimeout(() => setFlash(undefined), 1900)
+    return () => {
+      clearTimeout(timer)
+      setFlash(undefined)
+    }
+  }, [focus, root])
+  const positions = drag
+    ? [...(selection?.positions ?? []), drag]
+    : (selection?.positions ?? (flash ? [flash] : []))
+  const hits = positions.map((p) => position(root, p)).filter((p) => p !== undefined)
+  // Match ::selection and ::highlight exactly. Commit the live range before the textarea takes focus.
+  useLayoutEffect(() => {
+    const ranges = hits.flatMap((h) => (h.range ? [h.range] : []))
+    const key = surface.readonly ? 'original' : 'review'
+    if (!ranges.length) return
+    CSS.highlights.set(key, new Highlight(...ranges))
+    return () => {
+      CSS.highlights.delete(key)
+    }
+  })
+  return (
+    <>
+      {hits.map((h, i) => (
+        <div
+          key={i}
+          aria-hidden
+          className={h.range ? 'margin-ink' : 'line-ink'}
+          data-flash={(flash && !selection && !drag) || undefined}
+          style={{ top: h.top, height: h.height, left: h.range ? 13 : h.left, width: h.range ? 3 : h.width }}
+        />
+      ))}
+      {pins.flatMap((note) =>
+        note.positions.map((p, i) => {
+          const h = position(root, p)
+          return h ? (
+            <Button
+              className="pin"
+              key={`${note.id}-${i}`}
+              style={{ top: h.top, left: Math.max(1, h.left - 24) }}
+              aria-label={`标注 ${note.number}`}
+              onClick={() => surface.onFocus(note, i)}
+            >
+              {note.number}
+            </Button>
+          ) : null
+        }),
+      )}
+    </>
+  )
+}
+
+export function TextReview({
+  surface,
+  children,
+  source,
+}: {
+  surface: Surface
+  children: ReactNode
+  source: boolean
+}) {
+  const { mark, onPick, selection } = surface
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const start = useRef<HTMLElement | null>(null)
+  const [drag, setDrag] = useState<Position>()
+  const [native, setNative] = useState(false)
+  const live = useRef<HTMLDivElement>(null)
+  const scrollFrame = useRef(0)
+  useLayoutEffect(() => {
+    const guide = live.current
+    if (!native || !root || !guide) return
+    function paint() {
+      const selection = getSelection()
+      if (!guide || !root) return
+      if (!selection?.rangeCount || selection.isCollapsed) {
+        guide.style.height = '0px'
+        CSS.highlights.delete('drag')
+        return
+      }
+      const range = selection.getRangeAt(0)
+      const rect = range.getBoundingClientRect()
+      CSS.highlights.set('drag', new Highlight(range))
+      guide.style.top = `${rect.top - root.getBoundingClientRect().top}px`
+      guide.style.height = `${rect.height}px`
+    }
+    paint()
+    document.addEventListener('selectionchange', paint)
+    return () => {
+      document.removeEventListener('selectionchange', paint)
+      CSS.highlights.delete('drag')
+    }
+  }, [native, root])
+  useLayoutEffect(() => {
+    if (!mark) {
+      start.current = null
+      setNative(false)
+      setDrag(undefined)
+    }
+    return () => cancelAnimationFrame(scrollFrame.current)
+  }, [mark])
+  function row(area: HTMLElement, y: number) {
+    const r = area.getBoundingClientRect()
+    const hit = document
+      .elementsFromPoint(r.left + Math.min(42, r.width / 2), Math.max(r.top + 1, Math.min(r.bottom - 2, y)))
+      .find((el): el is HTMLElement => el.hasAttribute('data-source'))
+    if (hit) return hit
+    return area.querySelector<HTMLElement>(
+      y < r.top + 30 ? '[data-source]:first-child' : '[data-source]:last-child',
+    )
+  }
+  function down(e: PointerEvent<HTMLElement>) {
+    if (!mark || e.button !== 0 || !e.isPrimary || (selection && !e.shiftKey)) return
+    const target = e.target as Element
+    const el = target.closest<HTMLElement>(selectable)
+    if (!el || target.closest('button,input,summary:not([data-pointer])')) return
+    start.current = el
+    window.getSelection()?.removeAllRanges()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    if (el.dataset.block) {
+      setNative(true)
+    } else {
+      e.preventDefault()
+      if (source) {
+        setDrag(sourceSpan(el, el))
+      }
+    }
+  }
+  function move(e: PointerEvent<HTMLElement>) {
+    if (!start.current || !source || !mark || !e.buttons) return
+    const area = e.currentTarget
+    const { clientY: y } = e
+    const r = area.getBoundingClientRect()
+    const speed = Math.min(22, Math.max(0, y - r.bottom + 22)) - Math.min(22, Math.max(0, r.top + 22 - y))
+    function update() {
+      if (!start.current) return
+      const top = area.scrollTop
+      if (speed) area.scrollTop += speed
+      const end = row(area, y)
+      if (end) setDrag(sourceSpan(start.current, end))
+      if (top !== area.scrollTop) scrollFrame.current = requestAnimationFrame(update)
+    }
+    cancelAnimationFrame(scrollFrame.current)
+    update()
+  }
+  function finish(e: PointerEvent<HTMLElement>) {
+    const first = start.current
+    cancelAnimationFrame(scrollFrame.current)
+    start.current = null
+    if (!first || !mark || !root) return
+    const hit = source ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(root, first)
+    const loc = hit && locateSpot(root, hit)
+    flushSync(() => {
+      setDrag(undefined)
+      setNative(false)
+      if (hit)
+        onPick(
+          {
+            kind: 'note',
+            positions: [hit],
+            x: e.clientX,
+            y: e.clientY,
+            box: loc?.rect,
+          },
+          Boolean(selection),
+        )
+    })
+    window.getSelection()?.removeAllRanges()
+  }
+  return (
+    <section
+      className="reader"
+      aria-label={surface.file}
+      data-mark={mark || undefined}
+      data-selecting={native || undefined}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={finish}
+      onPointerCancel={() => {
+        start.current = null
+        setDrag(undefined)
+        setNative(false)
+      }}
+      onClickCapture={(e) => {
+        if (mark && (e.target as Element).closest('.prose a,summary[data-pointer]')) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
+      onDragStart={(e) => {
+        if (mark) e.preventDefault()
+      }}
+    >
+      <div ref={setRoot} className="sheet">
+        {children}
+        {native && <div aria-hidden ref={live} className="margin-ink live-guide" />}
+        {root && <Ink surface={surface} root={root} drag={drag} />}
+      </div>
+    </section>
+  )
+}

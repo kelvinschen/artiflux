@@ -1,0 +1,243 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
+
+async function drag(page: Page, from: string, to: string) {
+  const a = (await page.locator(from).boundingBox())!,
+    b = (await page.locator(to).boundingBox())!
+  await page.mouse.move(a.x + 67, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + Math.min(150, b.width - 5), b.y + b.height / 2, { steps: 8 })
+}
+
+test('rendered prose, backward selection, shift multi-pick, line provenance and cross-file jump', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  await drag(page, 'li:nth-child(3)', 'li:nth-child(1)')
+  await expect(page.locator('.live-guide')).toBeVisible()
+  const during = await page.evaluate(() => getSelection()?.toString().trim())
+  await page.mouse.up()
+  const editor = page.getByLabel('标注意见')
+  await expect(editor).toBeFocused()
+  await expect(page.locator('.margin-ink')).toHaveCount(1)
+  await expect(page.locator('.composer blockquote')).toHaveText(during!)
+  await editor.fill('一条意见')
+  await page.locator('.prose h1').click({ modifiers: ['Shift'] })
+  await expect(page.locator('.margin-ink')).toHaveCount(2)
+  await expect(editor).toHaveValue('一条意见')
+  await editor.press('Enter')
+  await expect(editor).toHaveCount(0)
+  const [note] = sample.cli('annotate', sample.ref).annotations
+  expect(note.positions).toMatchObject([
+    { type: 'markdown', line: 5, end_line: 7, quote: during },
+    { type: 'markdown', line: 1, end_line: 1 },
+  ])
+  await page.getByRole('button', { name: '打开 index.html' }).click()
+  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.locator('.thread .excerpt').last().click()
+  await expect(page.locator('.margin-ink')).toBeVisible()
+  await expect(page.locator('.prose h1')).toBeInViewport()
+  await expect(page.locator('.pin')).toHaveCount(0)
+  await page.getByLabel('显示标记').click()
+  await expect(page.locator('.pin')).toHaveCount(2)
+})
+
+test('whole source lines, sidebar input, lost acknowledgment and editing without duplicated notes', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=style.css`)
+  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.locator('.capsule').click()
+  await drag(page, '[data-source="8"]', '[data-source="3"]')
+  await expect(page.locator('.line-ink')).toBeVisible()
+  const before = await page.locator('.line-ink').boundingBox()
+  await page.mouse.up()
+  const field = page.getByRole('textbox', { name: '标注意见' })
+  await expect(field).toBeFocused()
+  await expect(page.locator('.notes .inline-editor')).toBeVisible()
+  expect((await page.locator('.line-ink').boundingBox())!.height).toBeCloseTo(before!.height, 0)
+  await field.fill('源码选区')
+  await page.route(
+    '**/api/annotations',
+    async (route) => {
+      expect((await route.fetch()).ok()).toBeTruthy()
+      await route.fulfill({ status: 503, json: { error: { code: 'FAILED', message: '连接中断' } } })
+    },
+    { times: 1 },
+  )
+  await field.press('Enter')
+  await expect(page.getByText('连接中断')).toBeVisible()
+  await expect(field).toHaveValue('源码选区')
+  await expect(page.locator('.line-ink')).toBeVisible()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(field).toHaveCount(0)
+  const notes = sample.cli('annotate', sample.ref).annotations
+  expect(notes).toHaveLength(1)
+  expect(notes[0].positions).toMatchObject([
+    {
+      type: 'source',
+      line: 3,
+      end_line: 8,
+      quote: readFileSync(join(sample.dir, 'style.css'), 'utf8').split('\n').slice(2, 8).join('\n'),
+    },
+  ])
+  await page.getByLabel('修改标注').click()
+  const edit = page.getByPlaceholder('修改意见…')
+  await edit.fill('新意见')
+  await edit.press('Enter')
+  await expect(page.locator('.opinion')).toHaveText('新意见')
+  await page.getByLabel('删除标注').click()
+  await expect(page.locator('.thread')).toHaveCount(0)
+  expect(sample.cli('annotate', sample.ref).annotations).toHaveLength(0)
+})
+
+test('Markdown preserves local assets, rendered quotes, tables, math and diagrams', async ({ page, sample }) => {
+  writeFileSync(
+    join(sample.dir, 'table.md'),
+    '# 表格\n\n| 名称 | 结果 |\n|---|:---:|\n| 路线 | **正确** |\n\n$E=mc^2$\n\n```mermaid\ngraph LR\n A --> B\n```\n\n[验收](review.md)',
+  )
+  const delivered = sample.cli('deliver', sample.dir)
+  await page.goto(`${delivered.url}?file=table.md`)
+  await expect(page.locator('.math math')).toBeAttached()
+  await expect(page.locator('img[alt="Mermaid"]')).toBeVisible()
+  await page.locator('.capsule').click()
+  await page.locator('td strong').click()
+  const field = page.getByLabel('标注意见')
+  await field.fill('结果')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  expect(sample.cli('annotate', delivered.ref).annotations[0].positions).toMatchObject([
+    { type: 'markdown', quote: '正确', line: 5, cell: { row: 1, column: 1, column_name: '结果' } },
+  ])
+  await page.keyboard.press('Escape')
+  await page.getByText('验收', { exact: true }).click()
+  await expect(page.locator('.prose h1')).toContainText('湖畔快线')
+})
+
+test('Shift reaches the line under the editor and deleting a focused note keeps the source open', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(sample.url)
+  const radio = page.frameLocator('iframe').locator('input[value=revise]')
+  await radio.check()
+  await page.getByLabel('源码', { exact: true }).click()
+  const line = page.locator('[data-source="3"]')
+  await expect(line).toBeVisible()
+  await expect(page.locator('.source-lines')).not.toContainText('artiflux:mode')
+  await page.locator('.capsule').click()
+  await line.click()
+  const field = page.getByLabel('标注意见')
+  await field.fill('不要失去输入内容')
+  const box = (await page.locator('.floating-editor').boundingBox())!
+  const x = box.x + box.width / 2,
+    y = box.y + 52
+  await page.keyboard.down('Shift')
+  const nextLine = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-source]')?.dataset.source,
+    [x, y],
+  )
+  expect(Number(nextLine)).toBeGreaterThan(3)
+  await page.mouse.click(x, y)
+  await page.keyboard.up('Shift')
+  await expect(page.locator('.line-ink')).toHaveCount(2)
+  await expect(field).toHaveValue('不要失去输入内容')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await page.getByLabel('标注', { exact: true }).click()
+  await page.locator('.opinion').click()
+  await expect(page).toHaveURL(/comment=/)
+  await page.getByLabel('删除标注').click()
+  await expect(page.locator('.thread')).toHaveCount(0)
+  await expect(page).not.toHaveURL(/comment=/)
+  await expect(line).toBeVisible()
+  await expect(page.getByText('找不到这条标注')).toHaveCount(0)
+  await page.getByLabel('预览', { exact: true }).click()
+  await expect(radio).toBeChecked()
+})
+
+test('releasing outside the document commits the range and a single outside click just dismisses it', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  const li = page.locator('li').last()
+  const a = (await li.boundingBox())!
+  await page.mouse.move(a.x + 90, a.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(a.x + 130, 28, { steps: 7 })
+  await page.mouse.up()
+  await expect(page.locator('.live-guide')).toHaveCount(0)
+  const field = page.getByLabel('标注意见')
+  await expect(field).toBeFocused()
+  await expect(page.locator('.composer blockquote')).not.toContainText('Artiflux')
+  await page.getByRole('button', { name: '打开 style.css' }).click()
+  await expect(field).toHaveCount(0)
+  await expect(page.locator('.prose h1')).toBeVisible()
+  await expect(page.locator('.margin-ink')).toHaveCount(0)
+  await page.locator('.prose h1').click()
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
+  expect(sample.cli('annotate', sample.ref).annotations).toEqual([])
+})
+
+test('the drag highlight hands off to the editor without losing a frame or changing the selected text', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  await drag(page, 'li:nth-child(1)', 'li:nth-child(3)')
+  await expect.poll(() => page.evaluate(() => CSS.highlights.has('drag'))).toBeTruthy()
+  const samples = page.evaluate(
+    () =>
+      new Promise<boolean[]>((resolve) => {
+        const frames: boolean[] = []
+        function record() {
+          frames.push(CSS.highlights.has('drag') || CSS.highlights.has('review'))
+          if (frames.length < 16) requestAnimationFrame(record)
+          else resolve(frames)
+        }
+        record()
+      }),
+  )
+  const selection = await page.evaluate(() => getSelection()?.toString().trim())
+  await page.mouse.up()
+  await expect(page.getByLabel('标注意见')).toBeFocused()
+  await expect(page.locator('.composer blockquote')).toHaveText(selection!)
+  expect((await samples).every(Boolean)).toBeTruthy()
+  expect(await page.evaluate(() => [...CSS.highlights.keys()])).toEqual(['review'])
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => CSS.highlights.size)).toBe(0)
+})
+
+test('holding the pointer at the bottom continues whole-line selection to the last row', async ({
+  page,
+  sample,
+}) => {
+  writeFileSync(
+    join(sample.dir, 'routes.ts'),
+    Array.from({ length: 60 }, (_, i) => `export const station${i}=${i}`).join('\n'),
+  )
+  const { url } = sample.cli('deliver', sample.dir, '--file', 'routes.ts')
+  await page.goto(url)
+  await page.locator('.capsule').click()
+  const area = (await page.locator('.reader').boundingBox())!
+  const start = (await page.locator('[data-source="4"]').boundingBox())!
+  await page.mouse.move(start.x + 54, start.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 54, area.y + area.height - 1, { steps: 8 })
+  await expect
+    .poll(() => page.locator('.reader').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeLessThan(1)
+  await page.mouse.up()
+  await expect(page.locator('.composer code')).toHaveText('L4–L60')
+  await expect(page.getByLabel('标注意见')).toBeFocused()
+})

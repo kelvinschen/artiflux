@@ -1,0 +1,60 @@
+import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { cpSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { test as base, expect } from '@playwright/test'
+import type { annotate } from '../../src/app/annotations.ts'
+import { Library } from '../../src/app/library.ts'
+import type { Feedback } from '../../src/core/model.ts'
+import { createAppServer } from '../../src/server/server.ts'
+
+interface Sample {
+  dir: string
+  ref: string
+  url: string
+  cli: {
+    (command: 'annotate', ref: string): Feedback
+    (command: 'annotate', ref: string, ...args: string[]): ReturnType<typeof annotate>
+    (command: 'show', id: string): ReturnType<Library['show']>
+    (command: 'deliver', path: string, ...args: string[]): ReturnType<Library['deliver']>
+    (command: 'preview', path: string): ReturnType<Library['preview']>
+  }
+}
+
+export const test = base.extend<{ sample: Sample }>({
+  sample: async ({ page }, use, info) => {
+    const home = info.outputPath('library')
+    const dir = info.outputPath('night-review')
+    cpSync('examples/night-review', dir, { recursive: true })
+    const host = '127.0.0.1'
+    const port = 43900 + info.workerIndex
+    const lib = new Library({ home, origin: `http://${host}:${port}` })
+    const server = createAppServer(lib, resolve('dist/web'))
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => {
+      if (m.text().includes('Content Security Policy')) errors.push(m.text())
+    })
+    function cli(...args: string[]) {
+      return JSON.parse(
+        execFileSync(process.execPath, ['dist/cli.js', ...args, '--json'], {
+          encoding: 'utf8',
+          env: { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: host, ARTIFLUX_PORT: String(port) },
+        }),
+      )
+    }
+    try {
+      server.listen(port, host)
+      await once(server, 'listening')
+      const { ref, url } = cli('deliver', dir, '-m', '核对票价')
+      await use({ dir, ref, url, cli })
+      expect(errors).toEqual([])
+    } finally {
+      server.close()
+      server.closeAllConnections()
+      lib.close()
+    }
+  },
+})
+
+export { expect }

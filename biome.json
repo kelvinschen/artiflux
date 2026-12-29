@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": { "includes": ["src/**", "scripts/**", "tests/**", "playwright.config.ts"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 115 },
+  "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } },
+  "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+}

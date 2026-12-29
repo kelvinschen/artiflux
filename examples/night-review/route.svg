@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="416" viewBox="0 0 1120 416">
+  <title>湖畔快线 LH 028 夜间车票</title>
+  <defs>
+    <pattern id="water" width="84" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 6Q21 0 42 6T84 6" fill="none" stroke="#628784" stroke-width="1.4" opacity=".66"/>
+    </pattern>
+    <clipPath id="ticket"><rect width="1120" height="416" rx="19"/></clipPath>
+  </defs>
+  <g clip-path="url(#ticket)" font-family="system-ui, sans-serif" fill="#f8f5e7">
+    <rect width="1120" height="416" fill="#18373a"/>
+    <circle cx="764" cy="103" r="55" fill="#f5cc82"/>
+    <path d="m490 229 95-109 66 44 71-67 97 73 57-48 68 139H490" fill="#497a76"/>
+    <path d="m341 261 198-120 80 37 52-36 96 47 120-72v144" fill="#2d5959"/>
+    <path d="m0 199 108-49 95 56 142-45 181 47 72-31 125 50 141-46v93H0" fill="#204749"/>
+    <path d="M0 234h865v152H0z" fill="url(#water)"/>
+    <path d="M0 301h864v115H0z" fill="#112e31"/>
+    <path d="M64 235H800" stroke="#f5cc82" stroke-width="3"/>
+    <g stroke="#f5cc82" fill="#153234" stroke-width="5">
+      <circle cx="64" cy="235" r="10"/><circle cx="800" cy="235" r="10"/>
+    </g>
+    <path d="m420 230 26 5-26 5 5-5Z" fill="#f5cc82"/>
+    <text x="54" y="63" letter-spacing="6" font-size="21" fill="#f5cc82">湖畔快线</text>
+    <text x="54" y="141" font-weight="640" font-size="58">白桦湖  →  落松北</text>
+    <text x="54" y="188" font-size="20" letter-spacing="3" fill="#bdd4cf">直达 · 42 分钟</text>
+    <g font-size="32" font-weight="560">
+      <text x="54" y="370">20:15</text><text x="807" y="370" text-anchor="end">20:57</text>
+    </g>
+    <rect x="864" width="256" height="416" fill="#f2ecd9"/>
+    <g text-anchor="middle" fill="#173537">
+      <text x="992" y="69" font-size="28" font-weight="640">LH 028</text>
+      <text x="992" y="161" font-size="22">二等座</text>
+      <text x="992" y="239" font-size="62" font-weight="600">¥ 38</text>
+      <text x="992" y="345" font-size="17" letter-spacing="4">夜间班次</text>
+    </g>
+    <path d="M864 0v416" stroke="#c5bfac" stroke-width="3" stroke-dasharray="5 8"/>
+    <circle cx="864" r="15" fill="white"/><circle cx="864" cy="416" r="15" fill="white"/>
+  </g>
+</svg>
