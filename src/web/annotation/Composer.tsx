@@ -7,6 +7,7 @@ import { Button, expand } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf } from './note.ts'
 import type { Pick } from './surface.ts'
+import { useBeside } from './useBeside.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
@@ -26,49 +27,6 @@ interface Props {
   onFinish: (receipt?: DOMRect) => void
 }
 
-function placeEditor(node: HTMLElement, h: number, pick: Pick) {
-  const viewport = window.visualViewport
-  const x0 = (viewport?.offsetLeft ?? 0) + 10,
-    y0 = (viewport?.offsetTop ?? 0) + 10
-  const right = x0 + (viewport?.width ?? innerWidth) - 20
-  let bottom = y0 + (viewport?.height ?? innerHeight) - 20
-  const w = node.offsetWidth
-  const { x, y, box = new DOMRect(x, y, 0, 0) } = pick
-  if (pick.controls) bottom = Math.min(bottom, pick.controls.getBoundingClientRect().top - 6)
-  const above = box.top - h - 10,
-    below = box.bottom + 10
-  const backward = box.height > 32 && y < box.top + box.height / 2
-  let left = x - w / 2,
-    top = below
-  if (backward && above >= y0) top = above
-  else if (below + h > bottom) {
-    if (above >= y0) top = above
-    else if (box.right + w + 10 <= right) {
-      left = box.right + 10
-      top = y - 32
-    } else if (box.left - w - 10 >= x0) {
-      left = box.left - w - 10
-      top = y - 32
-    } else {
-      // If neither edge has a full editor's height, overlap as little of the selection as possible.
-      const roomAbove = box.top - y0,
-        roomBelow = bottom - box.bottom
-      top =
-        roomAbove <= 0 && roomBelow <= 0
-          ? y + h + 14 <= bottom
-            ? y + 14
-            : y - h - 14
-          : roomAbove > roomBelow
-            ? above
-            : below
-    }
-  }
-  left = Math.max(x0, Math.min(left, right - w))
-  top = Math.max(y0, Math.min(top, bottom - h))
-  node.style.left = `${left}px`
-  node.style.top = `${top}px`
-}
-
 /** Where a note on a selection is written: beside it, or inside the notes panel. */
 export function Composer({ pick, reference, file, inline, closing, onCancel, onFinish }: Props) {
   const [text, setText] = useState('')
@@ -76,6 +34,7 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
   const form = useRef<HTMLFormElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
+  const beside = useBeside(pick, body, closing)
   const { positions, png, box, extendable } = pick
   const aspectRatio = png && box?.height ? box.width / box.height : undefined
   const save = useReviewWrite(writeAnnotation)
@@ -134,35 +93,23 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
     if (!node || !content || closing) return
     if (inline) content.scrollIntoView({ block: 'nearest' })
     if (!document.activeElement?.matches('[data-adjusts="drag"]')) field.current?.focus({ preventScroll: true })
-    if (inline) return
-    // Anchor to the final content height while only the frame unfolds.
-    const place = () => placeEditor(node, content.offsetHeight, pick)
-    place()
-    const observer = new ResizeObserver(place)
-    observer.observe(content)
+    if (inline || !extendable) return
     const controller = new AbortController()
     const { signal } = controller
-    window.addEventListener('resize', place, { signal })
-    visualViewport?.addEventListener('resize', place, { signal })
-    if (extendable) {
-      // Shift temporarily uncovers the next position below a floating composer.
-      const extend = (e: KeyboardEvent | PointerEvent) => {
-        node.toggleAttribute(
-          'data-extending',
-          !field.current?.readOnly && e.shiftKey && (!(e instanceof KeyboardEvent) || e.key === 'Shift'),
-        )
-      }
-      window.addEventListener('keydown', extend, { signal })
-      window.addEventListener('keyup', extend, { signal })
-      window.addEventListener('pointermove', extend, { signal })
-      window.addEventListener('blur', () => node.removeAttribute('data-extending'), { signal })
+    // Shift temporarily uncovers the next position below a floating composer.
+    const extend = (e: KeyboardEvent | PointerEvent) => {
+      node.toggleAttribute(
+        'data-extending',
+        !field.current?.readOnly && e.shiftKey && (!(e instanceof KeyboardEvent) || e.key === 'Shift'),
+      )
     }
-    return () => {
-      observer.disconnect()
-      controller.abort()
-    }
+    window.addEventListener('keydown', extend, { signal })
+    window.addEventListener('keyup', extend, { signal })
+    window.addEventListener('pointermove', extend, { signal })
+    window.addEventListener('blur', () => node.removeAttribute('data-extending'), { signal })
+    return () => controller.abort()
   }, [inline, pick, closing])
-  return (
+  const editor = (
     <m.form
       ref={form}
       inert={closing}
@@ -192,9 +139,7 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
         <div className="between">
           <code className="truncate">{labelOf(positions) ?? file}</code>
         </div>
-        {pick.controls && !positions.some((p) => 'end_time' in p && p.end_time) && (
-          <small>拖动进度条上的把手，可标到之后的某一刻</small>
-        )}
+        {pick.hint && <small>{pick.hint}</small>}
         {png && (
           <img
             className="crop"
@@ -239,5 +184,11 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
         </div>
       </div>
     </m.form>
+  )
+  if (inline) return editor
+  return (
+    <div className="beside" {...beside}>
+      {editor}
+    </div>
   )
 }

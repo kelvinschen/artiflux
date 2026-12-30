@@ -1025,9 +1025,12 @@ pre {
 .composer-content > small {
   color: var(--quiet);
 }
-.floating-editor {
-  position: fixed;
+/* As tall as the unfolded editor, so only the editor itself takes the pointer. */
+.beside {
   z-index: 5;
+  pointer-events: none;
+}
+.floating-editor {
   transition: filter var(--quick) var(--ease);
   width: min(326px, 100vw - 20px);
   box-shadow: var(--shadow-lg);
@@ -1394,7 +1397,9 @@ details[open] > summary .tree-toggle {
 .diff-lines {
   transition: opacity var(--quick) var(--ease);
 }
+.floating-editor:not([data-extending], [inert]) {
+  pointer-events: auto;
+}
 .floating-editor[data-extending] {
-  pointer-events: none;
   filter: opacity(0.06);
 }

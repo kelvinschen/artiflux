@@ -9,8 +9,10 @@ export type Pick = {
   png?: string
   /** Shift adds more positions to this one. */
   extendable?: boolean
-  /** Controls that adjust this selection. The floating editor stays above them. */
-  controls?: Element
+  /** The floating editor stays above this element. */
+  above?: Element
+  /** What else can be done with this selection. */
+  hint?: string
 }
 /** A value the page proposes. Only the reviewer can confirm it. */
 export type Result = { key: string; payload: unknown; answer: (saved: boolean) => void }

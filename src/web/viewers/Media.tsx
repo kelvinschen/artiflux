@@ -218,6 +218,8 @@ function Timeline({ ref, surface: s, media, state, step, onEnter, onSpan, onExte
   )
 }
 
+const hint = '拖动进度条上的把手，可标到之后的某一刻'
+
 export function Video({ surface: s, src }: { surface: Surface; src: string }) {
   const media = useRef<HTMLVideoElement>(null)
   const timeline = useRef<HTMLDivElement>(null)
@@ -228,13 +230,18 @@ export function Video({ surface: s, src }: { surface: Surface; src: string }) {
     return span && state.time > span.start - 0.25 && state.time < span.end + 0.25
   })
   // The handle that extends the note is on the timeline.
-  const onPick = (pick: Pick) => s.onPick({ ...pick, controls: timeline.current! })
+  const onPick = (pick: Pick) => s.onPick({ ...pick, above: timeline.current!, hint })
   function extend(end: number) {
     const pick = s.selection!
     const spot = pick.positions[0]
     if (!('time' in spot) || spot.time === undefined) return
     state.seek(Math.max(spot.time, end))
-    s.onPick({ ...pick, positions: [{ ...spot, end_time: end > spot.time ? end : undefined }] })
+    const later = end > spot.time
+    s.onPick({
+      ...pick,
+      positions: [{ ...spot, end_time: later ? end : undefined }],
+      hint: later ? undefined : hint,
+    })
   }
   return (
     <>
