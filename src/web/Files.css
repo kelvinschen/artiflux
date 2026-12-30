@@ -129,6 +129,7 @@
 .rail nav {
   --chosen: color-mix(in srgb, var(--accent) 10%, var(--desk));
   overflow: auto;
+  scrollbar-width: none;
   flex: 1;
 }
 /* Seen only while they travel to another row. */
