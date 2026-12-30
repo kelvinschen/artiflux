@@ -1,8 +1,8 @@
-import { Button } from '@base-ui/react/button'
 import { MessageSquarePlus, X } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '../ui/index.tsx'
 
 export function MarkButton({
   html,

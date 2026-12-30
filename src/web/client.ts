@@ -1,13 +1,5 @@
-import {
-  focusManager,
-  notifyManager,
-  QueryClient,
-  queryOptions,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { focusManager, notifyManager, QueryClient, queryOptions } from '@tanstack/react-query'
 import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
-import { useState } from 'react'
 import type { Revision } from '../core/model.ts'
 import { link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
@@ -82,16 +74,12 @@ export function revision(ref: string, base = false) {
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
 
-export type ProposedResult = Pick<ResultInput, 'key' | 'payload'>
-
 export const writeAnnotation = (json: NoteInput, png?: string) =>
   png
     ? parseResponse(api.captures.$post({ json: { ...json, png } }))
     : parseResponse(api.annotations.$post({ json }))
 export const changeNote = (json: InferRequestType<typeof api.change.$post>['json']) =>
   parseResponse(api.change.$post({ json }))
-export const requestId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('')
 
 export const rawUrl = (view: Revision, file: string) => `${contentUrl(view, file)}?raw`
 export function original(view: Revision, file: string, oid: string) {
@@ -107,39 +95,6 @@ export function original(view: Revision, file: string, oid: string) {
   })
 }
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
-
-export function useReviewWrite<Input, Output>(mutationFn: (input: Input) => Promise<Output>) {
-  const client = useQueryClient()
-  const refresh = () => client.invalidateQueries({ queryKey: ['review'] })
-  const [retry, setRetry] = useState<Input>()
-  const write = useMutation({
-    mutationFn,
-    onSuccess: async () => {
-      await refresh()
-      setRetry(undefined)
-    },
-    onError(error, request) {
-      const status = error instanceof DetailedError && error.statusCode
-      if (status >= 400 && status < 500 && status !== 408) return
-      setRetry(request)
-    },
-  })
-  return {
-    ...write,
-    retry,
-    warning:
-      write.error instanceof DetailedError ? errorMessage(write.error) : retry && '提交结果未确认，可安全重试',
-    locked: write.isPending || !!retry,
-    cancel() {
-      // A missing receipt doesn't mean the server discarded the write.
-      if (retry) {
-        setRetry(undefined)
-        void refresh()
-      }
-      write.reset()
-    },
-  }
-}
 
 export function urlFor(ref: string, file?: string, note?: string, base?: number) {
   return link(location.origin, { ...parseRef(ref, location.origin), file, note }, base)

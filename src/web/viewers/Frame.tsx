@@ -1,25 +1,40 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import type { Result, Surface } from '../annotation/surface.ts'
 import { contentUrl } from '../client.ts'
-import type { Editor, Surface } from '../review.ts'
+import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
 
 const ink = getComputedStyle(document.documentElement).getPropertyValue('--focus-ink').trim()
 
+/** Cloning lets through values the window cannot show or send, such as cycles and big integers. */
+function plain(value: unknown) {
+  try {
+    JSON.stringify(value)
+    return true
+  } catch {
+    return false
+  }
+}
+function toRect(value: unknown) {
+  const { x, y, width, height } = Object(value)
+  return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : undefined
+}
+
 export function Frame({
   surface: s,
-  onEditor,
+  onResult,
   onFile,
 }: {
   surface: Surface
-  onEditor: (editor: Editor) => void
+  onResult: (result: Result) => void
   onFile: (file: string) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   // The file this frame already moved to by itself.
   const moved = useRef<string>(undefined)
   const [blocked, setBlocked] = useState<string[]>([])
-  function send(type: string, data: object) {
+  function send<Type extends keyof HostMessages>(type: Type, data: HostMessages[Type]) {
     frame.current?.contentWindow?.postMessage({ ...data, type: `artiflux:${type}` }, '*')
   }
   function mode() {
@@ -39,7 +54,7 @@ export function Frame({
   const message = useEffectEvent((e: MessageEvent) => {
     const node = frame.current
     if (!node || e.source !== node.contentWindow || !e.data) return
-    const data = e.data
+    const data = e.data as PageMessage
     if (data.type === 'artiflux:page') {
       setBlocked([])
       const path = decodeURIComponent(new URL(String(data.url)).pathname)
@@ -61,13 +76,9 @@ export function Frame({
       const answer = (saved: boolean) => send('answer', { saved })
       // Only a reviewer acting inside the page can raise the confirmation.
       const acting = navigator.userActivation.isActive && document.activeElement === node
-      if (busy || s.readonly || !acting || typeof data.key !== 'string') return answer(false)
-      try {
-        JSON.stringify(data.payload)
-      } catch {
+      if (busy || s.readonly || !acting || typeof data.key !== 'string' || !plain(data.payload))
         return answer(false)
-      }
-      return onEditor({ kind: 'result', key: data.key, payload: data.payload, answer })
+      return onResult({ kind: 'result', key: data.key, payload: data.payload, answer })
     }
     if (busy) return
     if (data.type === 'artiflux:miss') return notify('页面内容已变化，请核对原文')
@@ -78,27 +89,33 @@ export function Frame({
     }
     if (s.readonly) return
     if (data.type === 'artiflux:cancel') s.onCancel()
+    if (data.type !== 'artiflux:pick' || !s.mark) return
+    const { x, y, selector, quote } = data
+    const box = toRect(data.box),
+      area = toRect(data.rect)
     if (
-      data.type !== 'artiflux:pick' ||
-      !s.mark ||
-      !data.box ||
-      !Number.isFinite(data.x) ||
-      !Number.isFinite(data.y) ||
-      typeof data.selector !== 'string' ||
-      typeof data.quote !== 'string'
+      !box ||
+      (data.rect && !area) ||
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      !Number.isFinite(x + y) ||
+      typeof selector !== 'string' ||
+      typeof quote !== 'string' ||
+      !plain([data.context, data.viewport])
     )
       return
+    const { context, viewport } = data as PageMessages['pick']
     const rect = node.getBoundingClientRect()
-    const element = { quote: data.quote, selector: data.selector, context: data.context }
-    const spot = data.rect
-      ? { ...element, type: 'region' as const, rect: data.rect, viewport: data.viewport }
-      : { ...element, type: 'element' as const }
-    onEditor({
+    s.onPick({
       kind: 'note',
-      x: rect.left + data.x,
-      y: rect.top + data.y,
-      box: new DOMRect(rect.left + data.box.x, rect.top + data.box.y, data.box.width, data.box.height),
-      positions: [spot],
+      x: rect.left + x,
+      y: rect.top + y,
+      box: new DOMRect(rect.left + box.x, rect.top + box.y, box.width, box.height),
+      positions: [
+        area
+          ? { type: 'region', selector, quote, context, rect: area, viewport }
+          : { type: 'element', selector, quote, context },
+      ],
       png: typeof data.png === 'string' && data.png.startsWith('data:image/png;base64,') ? data.png : undefined,
     })
   })

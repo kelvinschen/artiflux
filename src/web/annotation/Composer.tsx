@@ -2,9 +2,12 @@ import { CornerDownLeft } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { requestId, useReviewWrite, writeAnnotation, writeResult } from './client.ts'
-import { contextOf, type Editor, type Pick, spotLabel } from './review.ts'
-import { Button, Dialog, expand } from './ui/index.tsx'
+import { writeAnnotation, writeResult } from '../client.ts'
+import { Button, Dialog, expand } from '../ui/index.tsx'
+import { NoteField } from './NoteField.tsx'
+import { contextOf, labelOf } from './note.ts'
+import type { Editor, Pick } from './surface.ts'
+import { requestId, useReviewWrite } from './useReviewWrite.ts'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
 const collapseTransition = {
@@ -31,9 +34,7 @@ function placeEditor(node: HTMLElement, h: number, pick: Pick) {
   let bottom = y0 + (viewport?.height ?? innerHeight) - 20
   const w = node.offsetWidth
   const { x, y, box = new DOMRect(x, y, 0, 0) } = pick
-  // The handle that extends a video note is on the timeline.
-  if ('time' in (pick.positions[0] ?? {}))
-    bottom = Math.min(bottom, document.querySelector('.timeline')!.getBoundingClientRect().top - 6)
+  if (pick.controls) bottom = Math.min(bottom, pick.controls.getBoundingClientRect().top - 6)
   const above = box.top - h - 10,
     below = box.bottom + 10
   const backward = box.height > 32 && y < box.top + box.height / 2
@@ -95,19 +96,18 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     const timer = setTimeout(() => arm(true), 600)
     return () => clearTimeout(timer)
   }, [])
-  const frame = result ? undefined : editor.positions[0]
   const context = result ? '' : contextOf(editor.positions)
   const disabled = closing || save.isPending || !armed || (!result && !text.trim())
-  const multi = !result && ['markdown', 'cell', 'source', 'json'].includes(editor.positions[0]?.type)
+  const extendable = !result && editor.extendable
   const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
     if (e instanceof KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       e.preventDefault()
     } else {
       if (!(e.target instanceof Element) || form.current?.contains(e.target)) return
-      if (e.target.closest('.time-handle') && !save.locked) return
-      const extend = e.shiftKey && multi && e.target.closest('.reader')
-      if (extend && !save.locked) return
+      const adjusts = e.target.closest<HTMLElement>('[data-adjusts]')?.dataset.adjusts
+      const adjusting = adjusts === 'drag' || (adjusts === 'shift' && e.shiftKey && extendable)
+      if (adjusting && !save.locked) return
       e.stopPropagation()
       e.preventDefault()
       // Cancelling pointerdown alone would let its click pick the next element.
@@ -120,7 +120,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
         capture: true,
         once: true,
       })
-      if (extend) return
+      if (adjusting) return
       // Reading elsewhere must not cost the reviewer a written opinion.
       if (text.trim()) return field.current?.focus()
     }
@@ -146,7 +146,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     const content = body.current
     if (!node || !content || result || closing) return
     if (inline) content.scrollIntoView({ block: 'nearest' })
-    if (!document.activeElement?.matches('.time-handle')) field.current?.focus({ preventScroll: true })
+    if (!document.activeElement?.matches('[data-adjusts="drag"]')) field.current?.focus({ preventScroll: true })
     if (inline) return
     // Anchor to the final content height while only the frame unfolds.
     const place = () => placeEditor(node, content.offsetHeight, editor)
@@ -157,7 +157,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     const { signal } = controller
     window.addEventListener('resize', place, { signal })
     visualViewport?.addEventListener('resize', place, { signal })
-    if (multi) {
+    if (extendable) {
       // Shift temporarily uncovers the next position below a floating composer.
       const extend = (e: KeyboardEvent | PointerEvent) => {
         node.toggleAttribute(
@@ -174,7 +174,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
       observer.disconnect()
       controller.abort()
     }
-  }, [inline, editor, result, multi, closing])
+  }, [inline, editor, result, extendable, closing])
   const content = (
     <m.form
       ref={form}
@@ -208,15 +208,11 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
         ) : (
           <>
             <div className="between">
-              <code className="truncate">
-                {editor.positions.length > 1
-                  ? `${editor.positions.length} 处选区`
-                  : editor.positions[0]
-                    ? spotLabel(editor.positions[0])
-                    : file}
-              </code>
+              <code className="truncate">{labelOf(editor.positions) ?? file}</code>
             </div>
-            {frame && 'time' in frame && !frame.end_time && <small>拖动进度条上的把手，可标到之后的某一刻</small>}
+            {editor.controls && !editor.positions.some((p) => 'end_time' in p && p.end_time) && (
+              <small>拖动进度条上的把手，可标到之后的某一刻</small>
+            )}
             {editor.png && (
               <img
                 className="crop"
@@ -237,24 +233,14 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
               </code>
             )}
             {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
-            <textarea
+            <NoteField
+              save={save}
+              onText={setText}
               ref={field}
               value={text}
               aria-label="标注意见"
               placeholder="写下想法或疑问…"
               rows={3}
-              readOnly={save.locked}
-              onChange={(e) => {
-                setText(e.target.value)
-                if (save.isError) save.reset()
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  e.currentTarget.form?.requestSubmit()
-                }
-              }}
             />
           </>
         )}

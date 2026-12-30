@@ -83,10 +83,10 @@ Git 分支由 Artiflux 维护，历史只追加。手动改写会改变编号，
 ## 4. 浏览器的职责
 
 - `src/web/client.ts` 用 [TanStack Query](https://tanstack.com/query/latest/docs/framework/react/overview) 管理读取、请求取消、回到前台时刷新，以及写入后的重读。评审窗口每 5 秒查询一次分支指针和反馈戳，CLI 写入的回复无需切换窗口就会出现。写入失败保留表单，等待用户重试。固定版本更新反馈时，预览里的交互状态保留。
-- `src/web/ui/` 是自有 Design System 的入口。[Base UI](https://base-ui.com/react/overview/quick-start) 处理按钮、弹层、对话框、标签切换和轻提示的交互。[Motion](https://motion.dev/docs/react-motion-config) 处理弹层进入、标注图标切换和提交回执。工作台遵循 [设计指引](DESIGN.md) 和系统的减少动态效果偏好。视觉变量集中在 [tokens.css](src/web/ui/tokens.css)，预览内容自行决定样式。
-- `src/web/app.tsx`、`Toolbar.tsx`、`Notes.tsx`、`Composer.tsx` 和 `Remark.tsx` 处理评审流程。通用组件不读 Artifact、Git、HTTP 或标注状态。
+- `src/web/ui/` 是自有 Design System 的入口。[Base UI](https://base-ui.com/react/overview/quick-start) 处理按钮、弹层、对话框、标签切换和轻提示的交互。[Motion](https://motion.dev/docs/react-motion-config) 处理弹层和标注的动效。工作台遵循 [设计指引](DESIGN.md) 和系统的减少动态效果偏好。视觉变量集中在 [tokens.css](src/web/ui/tokens.css)，预览内容自行决定样式。
+- `src/web/annotation/` 是标注能力的全部：输入框、讨论列表、标记、写入与重试。它不引用任何查看器，只在 `surface.ts` 里规定查看器如何参与：把操作变成位置，把位置画在内容上，说明选区能否扩展，用 `data-adjusts` 标出能调整选区的元素。标记和定位时的闪烁由 `Pin` 与 `useFlash` 提供。`app.tsx` 和 `Toolbar.tsx` 负责版本、文件和窗口布局。`ui/` 里的通用组件不读 Artifact、Git、HTTP 或标注状态。
 - `src/web/viewers/` 按文件类型渲染。React Markdown 与 GFM 语法树提供源码位置。KaTeX、beautiful-mermaid、csv-parse 和 `@pierre/diffs` 随对应视图按需加载。JSON、表格、Markdown 和源码共用 `TextReview` 的选区、定位和标记。
-- `src/web/bridge.ts` 单独构建，只注入 HTML 预览响应。它在沙箱中收发点选、定位和页面提交消息，上报当前页面和没有加载的内容，并提供内存中的 `localStorage`。页内链接切换页面时，宿主随之切换当前文件，离开本次交付则停止加载。原文件保持不变。普通 HTML 无需安装 SDK。
+- `src/web/bridge.ts` 单独构建，只注入 HTML 预览响应。它在沙箱中收发点选、定位和页面提交消息，上报当前页面和没有加载的内容，并提供内存中的 `localStorage`。页内链接切换页面时，宿主随之切换当前文件，离开本次交付则停止加载。双方的消息格式都定义在 `messages.ts`，页面可以伪造消息，所以宿主收到的字段一律按未知类型处理，检查后才使用。原文件保持不变。普通 HTML 无需安装 SDK。
 - `src/server/content.ts` 按固定交付复用文件清单，常驻 `git cat-file --batch` 进程读取内容。普通 Web 预览不展开快照目录。CLI 明确索取原件时才展开只读快照。文件改动列表由 `git diff-tree` 生成。
 
 版本菜单打开时才检查工作稿，先对比目录清单和文件大小，再批量计算没有命中时间戳缓存的文件内容标识。`git hash-object` 在检查时不写对象。文件过滤根据 Git 中该路径的 A、M、D 记录，引用图片变化不会增加 HTML 的改动记录。工作稿只在前台轮询。文本、表格和图片按各自文件更新，其他文件改动时保留筛选、滚动位置和缩放。Markdown 内嵌图片使用各自的文件戳刷新。HTML 可能动态引用任意文件，清单变化时重新载入预览框。固定版本只检查最新提交，发现新交付后由用户选择是否切换。

@@ -12,8 +12,8 @@ import { File, FileDiff, useVirtualizer, Virtualizer } from '@pierre/diffs/react
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FileEntry, Revision } from '../../core/model.ts'
+import type { Focus } from '../annotation/surface.ts'
 import { original } from '../client.ts'
-import type { Focus } from '../review.ts'
 
 type Renderer = VirtualizedFile<undefined, undefined> | VirtualizedFileDiff<undefined, undefined>
 

@@ -1,6 +1,7 @@
 import { dequal } from 'dequal/lite'
 import type { Position } from '../core/model.ts'
 import { capture } from './capture.ts'
+import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
 let enabled = false
@@ -11,7 +12,7 @@ let highlight: HTMLDivElement | undefined
 let pending: ((saved: boolean) => void) | undefined
 const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
-function send(type: string, data: object = {}) {
+function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type]) {
   parent.postMessage({ ...data, type: `artiflux:${type}` }, '*')
 }
 
@@ -129,9 +130,8 @@ function region(el: Element, spot: Position) {
   )
 }
 
-type Pin = { spot?: Position; number: number; id: string }
-let pins: Pin[] = []
-let visiblePins: Pin[] = []
+let pins: HostMessages['pins']['pins'] = []
+let visiblePins = pins
 function matchPins() {
   visiblePins = pins.filter(({ spot }) => spot && 'selector' in spot && dequal(spot.context, context))
   schedule()
@@ -169,7 +169,7 @@ function schedule() {
 
 window.addEventListener('message', (event) => {
   if (event.source !== parent || !event.data) return
-  const data = event.data
+  const data = event.data as HostMessage
   if (data.type === 'artiflux:mode') {
     ink = data.ink
     enabled = Boolean(data.enabled)
@@ -196,7 +196,7 @@ function focus(data: Position, attempt: number, deadline: number) {
   if (epoch !== attempt) return
   const el = dequal('context' in data ? data.context : undefined, context) ? find(data) : undefined
   if (!el) {
-    if (performance.now() > deadline) send('miss')
+    if (performance.now() > deadline) send('miss', {})
     else setTimeout(() => focus(data, attempt, deadline), 100)
     return
   }
@@ -305,9 +305,9 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
   if (!r.width || !r.height) return
   const area = crop ? box : r
   const clip = (v: number) => Math.min(1, Math.max(0, v))
-  const spot: Position = crop
+  const spot = crop
     ? {
-        type: 'region',
+        type: 'region' as const,
         selector: selectorFor(el),
         quote: quoteOf(el),
         context,
@@ -319,7 +319,7 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
         },
         viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
       }
-    : { type: 'element', selector: selectorFor(el), quote: quoteOf(el), context }
+    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el), context }
   selected = spot
   pinned = true
   pointAt(area)
@@ -353,7 +353,7 @@ window.addEventListener(
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
     if (e.key === 'Escape') {
       epoch++
-      send('cancel')
+      send('cancel', {})
     } else if (!pinned && by) step(by)
     else if (!pinned && e.key === 'Enter' && document.activeElement !== document.body) {
       const el = document.activeElement!

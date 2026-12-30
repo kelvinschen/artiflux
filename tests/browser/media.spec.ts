@@ -162,6 +162,8 @@ test('side panels can be widened over the page, by mouse or keyboard, and rememb
     [notes, -120],
     [files, 60],
   ] as const) {
+    // Waits until the panel has arrived.
+    await edge.hover()
     const box = (await edge.boundingBox())!
     await page.mouse.move(box.x + 4, 400)
     await page.mouse.down()

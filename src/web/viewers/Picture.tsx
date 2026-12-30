@@ -9,9 +9,11 @@ import {
   useState,
 } from 'react'
 import type { Position } from '../../core/model.ts'
+import { Pin } from '../annotation/Pin.tsx'
+import type { Pick, Surface } from '../annotation/surface.ts'
+import { useFlash } from '../annotation/useFlash.ts'
 import { cropImage, pixels, type Still } from '../capture.ts'
-import { type Pick, type Surface, scrollBehavior } from '../review.ts'
-import { Button, Tool } from '../ui/index.tsx'
+import { scrollBehavior, Tool } from '../ui/index.tsx'
 
 type Visual = Extract<Position, { type: 'point' | 'region' }>
 function visual(spot?: Position): spot is Visual {
@@ -75,7 +77,7 @@ export function Picture({ surface: s, src, video }: Props) {
   const [fit, setFit] = useState(0)
   const [error, setError] = useState(false)
   const [drag, setDrag] = useState<Visual>()
-  const [flash, setFlash] = useState<Visual>()
+  const [flash, showFlash] = useFlash<Visual>()
   const start = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const ratio = zoom ?? fit
   const size = img.current && pixels(img.current)
@@ -95,7 +97,6 @@ export function Picture({ surface: s, src, video }: Props) {
   useLayoutEffect(() => {
     if (!fit || !visual(s.focus?.spot)) return
     const spot = s.focus.spot
-    setFlash(spot)
     const el = root.current!,
       r = img.current!.getBoundingClientRect()
     el.scrollTo({
@@ -103,11 +104,7 @@ export function Picture({ surface: s, src, video }: Props) {
       top: (spot.rect.y + spot.rect.height / 2) * r.height - el.clientHeight / 2,
       behavior: scrollBehavior(),
     })
-    const timer = setTimeout(() => setFlash(undefined), 1700)
-    return () => {
-      clearTimeout(timer)
-      setFlash(undefined)
-    }
+    return showFlash(spot)
   }, [s.focus, fit])
   useLayoutEffect(() => {
     start.current = null
@@ -213,15 +210,12 @@ export function Picture({ surface: s, src, video }: Props) {
           const p = n.positions[0]
           return (
             visual(p) && (
-              <Button
+              <Pin
                 key={n.id}
-                className="pin"
-                aria-label={`标注 ${n.number}`}
+                note={n}
                 style={{ left: style(p).left, top: style(p).top }}
                 onClick={() => s.onFocus(n)}
-              >
-                {n.number}
-              </Button>
+              />
             )
           )
         })}

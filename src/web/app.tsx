@@ -4,8 +4,13 @@ import { AnimatePresence } from 'motion/react'
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
+import { Composer } from './annotation/Composer.tsx'
+import { MarkButton } from './annotation/MarkButton.tsx'
+import { Notes } from './annotation/Notes.tsx'
+import { type Note, numbered } from './annotation/note.ts'
+import { Receipt } from './annotation/Receipt.tsx'
+import { type Editor, extendPick, type Surface } from './annotation/surface.ts'
 import { Brand } from './Brand.tsx'
-import { Composer } from './Composer.tsx'
 import {
   besideUrl,
   errorMessage,
@@ -18,12 +23,10 @@ import {
   signOut,
   urlFor,
 } from './client.ts'
-import { Notes } from './Notes.tsx'
-import { Remark } from './Remark.tsx'
-import { type Editor, extendPick, format, hasSource, type Note, numbered, type Surface, when } from './review.ts'
+import { format, hasSource, when } from './format.ts'
 import { SignIn } from './SignIn.tsx'
 import { Toolbar } from './Toolbar.tsx'
-import { Button, MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
+import { Button, notify, UIProvider } from './ui/index.tsx'
 import { VersionMenu } from './Versions.tsx'
 import { Viewer } from './viewers/Viewer.tsx'
 import './app.css'
@@ -290,7 +293,9 @@ function Workspace() {
             (n) => n.target === file && n.ref === revision.ref && (n.positions[0]?.type === 'source') === source,
           )
         : [],
-      onPick: (pick, extend) => begin(extendPick(picked, pick, extend)),
+      onPick: (pick, extend) => {
+        if (editor?.kind !== 'result') begin(extendPick(picked, pick, extend))
+      },
       onFocus: focusNote,
       onCancel: () => setMark(undefined),
     }
@@ -311,9 +316,9 @@ function Workspace() {
           source={source}
           hash={selection.hash}
           onFile={selectFile}
-          onEditor={(next) => {
-            if (!editor) begin(next)
-            else if (next.kind === 'result') next.answer(false)
+          onResult={(result) => {
+            if (editor) result.answer(false)
+            else begin(result)
           }}
         />
         {!readonly && !(original && source) && files.has(file) && (
@@ -331,7 +336,7 @@ function Workspace() {
             }}
           />
         )}
-        {picked && !multi && <div aria-hidden className="pick-shield" />}
+        {picked && !picked.extendable && <div aria-hidden className="pick-shield" />}
       </div>
     )
   }
@@ -376,14 +381,8 @@ function Workspace() {
             reveal={reveal}
             comparing={!!original}
             file={file}
-            remark={(whole, onSaved) => (
-              <Remark
-                reference={view.ref}
-                file={!whole && files.has(file) ? file : undefined}
-                hidden={inline}
-                onSaved={onSaved}
-              />
-            )}
+            reference={view.ref}
+            files={files}
             editor={inline ? editorNode : null}
             showPins={showPins}
             onPins={() => setPins(!showPins)}

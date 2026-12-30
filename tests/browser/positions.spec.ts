@@ -381,3 +381,21 @@ test('holding the pointer at the bottom continues whole-line selection to the la
   await expect(page.locator('.composer code')).toHaveText('L4–L60')
   await expect(page.getByLabel('标注意见')).toBeFocused()
 })
+
+test('a page cannot break the review window with forged selections', async ({ page, sample }) => {
+  await page.goto(sample.url)
+  await page.locator('.capsule').click()
+  const frame = page.frames().find((f) => f.parentFrame())!
+  await frame.waitForLoadState()
+  await frame.evaluate(async () => {
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const pick = { type: 'artiflux:pick', x: 1, y: 1, box, selector: 'h1', quote: '伪造' }
+    for (const forged of [{ context: { n: 1n } }, { rect: { x: 1n } }, { rect: {} }, { box: 'x' }]) {
+      parent.postMessage({ ...pick, ...forged }, '*')
+      // Each one has its own chance to be shown.
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    }
+    parent.postMessage({ ...pick, quote: '有效' }, '*')
+  })
+  await expect(page.locator('.composer blockquote')).toHaveText('有效')
+})

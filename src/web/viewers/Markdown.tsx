@@ -8,8 +8,7 @@ import math from 'remark-math'
 import { visit } from 'unist-util-visit'
 import type { FileEntry } from '../../core/model.ts'
 import { contentUrl } from '../client.ts'
-import { scrollBehavior } from '../review.ts'
-import { Picker, PickerItem } from '../ui/index.tsx'
+import { Picker, PickerItem, scrollBehavior } from '../ui/index.tsx'
 
 // Source lines come from the syntax tree, never from a search through the rendered string.
 function sourceBlocks() {

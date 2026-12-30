@@ -1,7 +1,9 @@
 import { CornerDownLeft } from 'lucide-react'
 import { useState } from 'react'
-import { requestId, useReviewWrite, writeAnnotation } from './client.ts'
-import { Button } from './ui/index.tsx'
+import { writeAnnotation } from '../client.ts'
+import { Button } from '../ui/index.tsx'
+import { NoteField } from './NoteField.tsx'
+import { requestId, useReviewWrite } from './useReviewWrite.ts'
 
 interface Props {
   reference: string
@@ -40,22 +42,14 @@ export function Remark({ reference, file, hidden, onSaved }: Props) {
         })
       }}
     >
-      <textarea
+      <NoteField
+        save={save}
+        onText={write}
         aria-label="直接写一条"
         aria-describedby="remark-about"
         placeholder="写下想法或疑问…"
         rows={1}
         value={text}
-        readOnly={save.locked}
-        onChange={(e) => {
-          write(e.target.value)
-          if (save.isError) save.reset()
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-          e.preventDefault()
-          e.currentTarget.form?.requestSubmit()
-        }}
       />
       {save.warning && <p role="alert">{save.warning}</p>}
       <div className="between">

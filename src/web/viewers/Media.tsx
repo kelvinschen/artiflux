@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Position } from '../../core/model.ts'
-import { clock, type Surface } from '../review.ts'
-import { Button, Tool } from '../ui/index.tsx'
+import { Pin } from '../annotation/Pin.tsx'
+import type { Pick, Surface } from '../annotation/surface.ts'
+import { clock } from '../format.ts'
+import { Tool } from '../ui/index.tsx'
 import { Picture, toggle, wholeFrame } from './Picture.tsx'
 import './Media.css'
 
@@ -56,6 +58,7 @@ function useRecording(media: RefObject<HTMLMediaElement | null>, s: Surface) {
 }
 
 interface TimelineProps {
+  ref?: RefObject<HTMLDivElement | null>
   surface: Surface
   media: RefObject<HTMLMediaElement | null>
   state: ReturnType<typeof useRecording>
@@ -70,7 +73,7 @@ interface TimelineProps {
   children?: ReactNode
 }
 
-function Timeline({ surface: s, media, state, step, onEnter, onSpan, onExtend, children }: TimelineProps) {
+function Timeline({ ref, surface: s, media, state, step, onEnter, onSpan, onExtend, children }: TimelineProps) {
   const { time, duration, playing, muted } = state
   const track = useRef<HTMLDivElement>(null)
   const range = useRef<HTMLInputElement>(null)
@@ -96,7 +99,7 @@ function Timeline({ surface: s, media, state, step, onEnter, onSpan, onExtend, c
   const picked = spanOf(s.selection?.positions[0])
   const shown = drag ?? picked ?? spanOf(s.focus?.spot)
   return (
-    <div className="timeline">
+    <div className="timeline" ref={ref}>
       <Tool label={playing ? '暂停' : '播放'} onClick={() => toggle(media.current!)}>
         {playing ? <Pause /> : <Play />}
       </Tool>
@@ -152,6 +155,7 @@ function Timeline({ surface: s, media, state, step, onEnter, onSpan, onExtend, c
         {picked && onExtend && (
           <div
             className="time-handle"
+            data-adjusts="drag"
             role="slider"
             tabIndex={0}
             aria-label="结束时刻"
@@ -183,15 +187,13 @@ function Timeline({ surface: s, media, state, step, onEnter, onSpan, onExtend, c
           const p = spanOf(n.positions[0])
           return (
             p && (
-              <Button
+              <Pin
                 key={n.id}
-                className="pin"
-                aria-label={`标注 ${n.number} · ${clock(p.start)}`}
+                note={n}
+                at={clock(p.start)}
                 style={{ left: at(p.start) }}
                 onClick={() => s.onFocus(n)}
-              >
-                {n.number}
-              </Button>
+              />
             )
           )
         })}
@@ -218,12 +220,15 @@ function Timeline({ surface: s, media, state, step, onEnter, onSpan, onExtend, c
 
 export function Video({ surface: s, src }: { surface: Surface; src: string }) {
   const media = useRef<HTMLVideoElement>(null)
+  const timeline = useRef<HTMLDivElement>(null)
   const state = useRecording(media, s)
   // On the picture a mark belongs to its frame. The track keeps all of them.
   const pins = s.pins.filter((n) => {
     const span = spanOf(n.positions[0])
     return span && state.time > span.start - 0.25 && state.time < span.end + 0.25
   })
+  // The handle that extends the note is on the timeline.
+  const onPick = (pick: Pick) => s.onPick({ ...pick, controls: timeline.current! })
   function extend(end: number) {
     const pick = s.selection!
     const spot = pick.positions[0]
@@ -233,13 +238,14 @@ export function Video({ surface: s, src }: { surface: Surface; src: string }) {
   }
   return (
     <>
-      <Picture surface={{ ...s, pins }} src={src} video={media} />
+      <Picture surface={{ ...s, pins, onPick }} src={src} video={media} />
       <Timeline
+        ref={timeline}
         surface={s}
         media={media}
         state={state}
         step={1 / 30}
-        onEnter={() => s.onPick(wholeFrame(media.current!))}
+        onEnter={() => onPick(wholeFrame(media.current!))}
         onExtend={extend}
       />
     </>

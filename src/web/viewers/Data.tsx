@@ -1,7 +1,7 @@
 import { parse } from 'csv-parse/browser/esm/sync'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Search } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import type { Surface } from '../review.ts'
+import type { Surface } from '../annotation/surface.ts'
 import { Button } from '../ui/index.tsx'
 import { TextReview } from './TextReview.tsx'
 

@@ -9,9 +9,10 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import type { Position } from '../../core/model.ts'
-import type { Surface } from '../review.ts'
-import { scrollBehavior } from '../review.ts'
-import { Button } from '../ui/index.tsx'
+import { Pin } from '../annotation/Pin.tsx'
+import type { Surface } from '../annotation/surface.ts'
+import { useFlash } from '../annotation/useFlash.ts'
+import { scrollBehavior } from '../ui/index.tsx'
 import { locateSpot, pick, selectable, sourceSpan } from './anchors.ts'
 
 export const Source = memo(function Source({ text }: { text: string }) {
@@ -45,7 +46,7 @@ function position(root: HTMLElement, p: Position) {
 
 function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; drag?: Position }) {
   const { focus, selection, pins } = surface
-  const [flash, setFlash] = useState<Position>()
+  const [flash, showFlash] = useFlash<Position>()
   const [, resize] = useState(0)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => resize((n) => n + 1))
@@ -76,12 +77,7 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
     if (Math.abs(area.scrollTop - top) > area.clientHeight)
       area.scrollTop = top + Math.sign(area.scrollTop - top) * area.clientHeight * 0.4
     area.scrollTo({ top, behavior: scrollBehavior() })
-    setFlash(focus.spot)
-    const timer = window.setTimeout(() => setFlash(undefined), 1900)
-    return () => {
-      clearTimeout(timer)
-      setFlash(undefined)
-    }
+    return showFlash(focus.spot)
   }, [focus, root])
   const positions = drag
     ? [...(selection?.positions ?? []), drag]
@@ -112,15 +108,12 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
         note.positions.map((p, i) => {
           const h = position(root, p)
           return h ? (
-            <Button
-              className="pin"
+            <Pin
               key={`${note.id}-${i}`}
+              note={note}
               style={{ top: h.top, left: Math.max(1, h.left - 24) }}
-              aria-label={`标注 ${note.number}`}
               onClick={() => surface.onFocus(note, i)}
-            >
-              {note.number}
-            </Button>
+            />
           ) : null
         }),
       )}
@@ -207,7 +200,7 @@ export function TextReview({
       const hit = source ? sourceSpan(el, el, true) : pick(el)
       if (!hit) return
       const box = el.getBoundingClientRect()
-      onPick({ kind: 'note', positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
+      onPick({ kind: 'note', extendable: true, positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
     } else return
     e.preventDefault()
   }
@@ -271,6 +264,7 @@ export function TextReview({
         onPick(
           {
             kind: 'note',
+            extendable: true,
             positions: [hit],
             x: e.clientX,
             y: e.clientY,
@@ -284,6 +278,7 @@ export function TextReview({
   return (
     <section
       className="reader"
+      data-adjusts="shift"
       aria-label={surface.file}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs keyboard focus
       tabIndex={0}
