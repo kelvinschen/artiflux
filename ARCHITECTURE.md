@@ -86,7 +86,7 @@ Git 分支由 Artiflux 维护，历史只追加。手动改写会改变编号，
 - `src/web/ui/` 是自有 Design System 的入口。[Base UI](https://base-ui.com/react/overview/quick-start) 处理按钮、弹层、对话框、标签切换和轻提示的交互。[Motion](https://motion.dev/docs/react-motion-config) 处理弹层和标注的动效。工作台遵循 [设计指引](DESIGN.md) 和系统的减少动态效果偏好。视觉变量集中在 [tokens.css](src/web/ui/tokens.css)，预览内容自行决定样式。
 - `src/web/annotation/` 是标注能力的全部：输入框、讨论列表、标记、写入与重试。它不引用任何查看器，只在 `surface.ts` 里规定查看器如何参与：把操作变成位置，把位置画在内容上，说明选区能否扩展，用 `data-adjusts` 标出能调整选区的元素。标记和定位时的闪烁由 `Pin` 与 `useFlash` 提供。`useAnnotating` 管理标注模式、打开的编辑框和送达回执，同一时间只打开一条标注或一个页面结果。浮动输入框的位置由 `useBeside` 交给 [Floating UI](https://floating-ui.com/docs/useFloating) 计算，它也是 Base UI 弹层的底层。Base UI 居中对齐时先平移再翻转，空间不足时会盖住选区，所以这里直接使用 Floating UI。
 - `src/web/Workspace.tsx` 把版本、文件、内容和讨论拼成评审窗口。`useDelivery` 读取地址指定的版本并跟随新消息，`usePlace` 管理当前文件和标注，并写回地址。`ui/` 里的通用组件不读 Artifact、Git、HTTP 或标注状态。
-- `src/web/viewers/` 按文件类型渲染。React Markdown 与 GFM 语法树提供源码位置。KaTeX、beautiful-mermaid、csv-parse 和 `@pierre/diffs` 随对应视图按需加载。JSON、表格、Markdown 和源码共用 `TextReview` 的选区、定位和标记。
+- `src/web/viewers/` 按文件类型渲染。React Markdown 与 GFM 语法树提供源码位置。KaTeX、beautiful-mermaid、csv-parse 和 `@pierre/diffs` 随对应视图按需加载。JSON、表格、Markdown 和源码共用 `TextReview` 的选区、定位和标记。代码先以纯文本显示，再由 `highlight.ts` 上色：它沿用 `@pierre/diffs` 自带的高亮器，与源码 Diff 共用一套主题，用 CSS Custom Highlight 着色而不改动节点，标注的位置因此不受影响。超过 30 万字的文件和不认识的语言保持纯文本。
 - `src/web/bridge.ts` 单独构建，只注入 HTML 预览响应。它在沙箱中收发点选、定位和页面提交消息，上报当前页面和没有加载的内容，并提供内存中的 `localStorage`。页内链接切换页面时，宿主随之切换当前文件，离开本次交付则停止加载。双方的消息格式都定义在 `messages.ts`，页面可以伪造消息，所以宿主收到的字段一律按未知类型处理，检查后才使用。原文件保持不变。普通 HTML 无需安装 SDK。
 - `src/server/content.ts` 按固定交付复用文件清单，常驻 `git cat-file --batch` 进程读取内容。普通 Web 预览不展开快照目录。CLI 明确索取原件时才展开只读快照。文件改动列表由 `git diff-tree` 生成。
 

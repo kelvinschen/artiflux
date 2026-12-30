@@ -14,11 +14,14 @@ import type { Surface } from '../annotation/surface.ts'
 import { useFlash } from '../annotation/useFlash.ts'
 import { scrollBehavior } from '../ui/index.tsx'
 import { locateSpot, pick, selectable, sourceSpan } from './anchors.ts'
+import { useCodeColors } from './useCodeColors.ts'
 
-export const Source = memo(function Source({ text }: { text: string }) {
+export const Source = memo(function Source({ text, file }: { text: string; file: string }) {
+  const root = useRef<HTMLDivElement>(null)
+  useCodeColors(root, text, file)
   const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
   return (
-    <div className="source-lines">
+    <div ref={root} className="source-lines">
       {lines.map((s, i) => (
         <div key={i} data-source={i + 1}>
           {s}

@@ -9,6 +9,7 @@ import { visit } from 'unist-util-visit'
 import type { FileEntry } from '../../core/model.ts'
 import { contentUrl } from '../client.ts'
 import { Picker, PickerItem, scrollBehavior } from '../ui/index.tsx'
+import { useCodeColors } from './useCodeColors.ts'
 
 // Source lines come from the syntax tree, never from a search through the rendered string.
 function sourceBlocks() {
@@ -66,6 +67,16 @@ function Formula({ code, display }: { code: string; display: boolean }) {
       className="math"
       dangerouslySetInnerHTML={{ __html: html.replace(/<annotation[\s\S]*?<\/annotation>/, '') }}
     />
+  )
+}
+
+function Code({ className, text }: { className: string; text: string }) {
+  const node = useRef<HTMLElement>(null)
+  useCodeColors(node, text, /language-(\S+)/.exec(className)?.[1])
+  return (
+    <code ref={node} className={className}>
+      {text}
+    </code>
   )
 }
 
@@ -178,7 +189,7 @@ export default memo(function Document({ text, content, assets, file, onFile, has
               if (className.includes('language-mermaid')) return <Diagram code={code} />
               if (className.includes('language-math'))
                 return <Formula display={className.includes('math-display')} code={code} />
-              return <code className={className}>{children}</code>
+              return <Code className={className} text={code} />
             },
             table({ children }) {
               return (

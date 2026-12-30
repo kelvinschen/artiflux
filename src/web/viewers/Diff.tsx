@@ -14,6 +14,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FileEntry, Revision } from '../../core/model.ts'
 import type { Focus } from '../annotation/surface.ts'
 import { original } from '../client.ts'
+import { theme } from './highlight.ts'
 
 type Renderer = VirtualizedFile<undefined, undefined> | VirtualizedFileDiff<undefined, undefined>
 
@@ -78,7 +79,7 @@ function SourceLines({
       themeType: 'light' as const,
       overflow: narrow || /\.(?:md|markdown)$/i.test(data.name) ? ('wrap' as const) : ('scroll' as const),
       hunkSeparators: 'metadata' as const,
-      theme: 'github-light-default',
+      theme,
       diffIndicators: 'classic' as const,
       lineDiffType: 'word-alt' as const,
       disableFileHeader: true,

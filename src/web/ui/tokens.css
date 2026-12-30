@@ -31,6 +31,12 @@
   --mark-paper: rgb(249 192 76 / 38%);
   --mark-rule: #c87b23;
   --mark-over: rgb(249 192 76 / 12%);
+  --code-keyword: var(--accent);
+  --code-string: #296654;
+  --code-number: #8f5a12;
+  --code-name: #2f5482;
+  --code-type: #5f4b8b;
+  --code-quiet: var(--quiet);
 
   --sans: Geist, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   --mono: "Geist Mono", "SFMono-Regular", Consolas, "PingFang SC", "Noto Sans CJK SC", monospace;

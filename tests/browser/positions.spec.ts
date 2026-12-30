@@ -382,6 +382,58 @@ test('holding the pointer at the bottom continues whole-line selection to the la
   await expect(page.getByLabel('标注意见')).toBeFocused()
 })
 
+test('code gets its colors in source and in Markdown, while notes keep their place', async ({ page, sample }) => {
+  const colored = (kind: string) =>
+    page.evaluate(
+      (name) =>
+        [...(CSS.highlights.get(name) ?? [])].map(({ startContainer, startOffset, endOffset }) =>
+          startContainer.textContent!.slice(startOffset, endOffset).trim(),
+        ),
+      `code-${kind}`,
+    )
+  writeFileSync(join(sample.dir, 'fare.ts'), "// 票价\r\nconst fare = 28\r\nconst kind = '夜班'\r\n")
+  writeFileSync(
+    join(sample.dir, 'fare.md'),
+    "# 票价\n\n```ts\nconst fare = 28\nconst kind = '夜班'\n```\n\n```nonsense\nconst plain = 1\n```\n",
+  )
+  writeFileSync(join(sample.dir, 'fare.unknown'), 'const fare = 28\n')
+  const { ref, url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=fare.ts`)
+  await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
+  expect(await colored('quiet')).toEqual(['// 票价', '=', '='])
+  expect(await colored('number')).toEqual(['28'])
+  expect((await colored('string')).join('')).toBe("'夜班'")
+
+  await page.getByRole('button', { name: '打开 fare.unknown' }).click()
+  await expect(page.locator('[data-source]')).toHaveText('const fare = 28')
+  await expect.poll(() => colored('keyword')).toEqual([])
+
+  await page.goto(`${url}?file=fare.md`)
+  await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
+  await page.locator('.capsule').click()
+  const code = (await page.locator('pre code').first().boundingBox())!
+  const letter = await page
+    .locator('pre code')
+    .first()
+    .evaluate((el) => {
+      const range = document.createRange()
+      range.setStart(el.firstChild!, 6)
+      range.setEnd(el.firstChild!, 10)
+      return range.getBoundingClientRect().toJSON() as DOMRect
+    })
+  await page.mouse.move(letter.x + 1, code.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(letter.x + letter.width - 1, code.y + 10, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator('.composer blockquote')).toHaveText('fare')
+  await page.getByLabel('标注意见').fill('核对票价')
+  await page.getByLabel('标注意见').press('Enter')
+  await expect(page.getByLabel('标注意见')).toHaveCount(0)
+  expect(await colored('keyword')).toEqual(['const', 'const'])
+  const [note] = sample.cli('annotate', ref).annotations
+  expect(note.positions).toMatchObject([{ type: 'markdown', line: 4, end_line: 4, quote: 'fare' }])
+})
+
 test('a page cannot break the review window with forged selections', async ({ page, sample }) => {
   await page.goto(sample.url)
   await page.locator('.capsule').click()

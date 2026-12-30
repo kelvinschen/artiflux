@@ -192,6 +192,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+::highlight(code-keyword) {
+  color: var(--code-keyword);
+}
+::highlight(code-string) {
+  color: var(--code-string);
+}
+::highlight(code-number) {
+  color: var(--code-number);
+}
+::highlight(code-name) {
+  color: var(--code-name);
+}
+::highlight(code-type) {
+  color: var(--code-type);
+}
+::highlight(code-quiet) {
+  color: var(--code-quiet);
+}
 [data-source] {
   position: relative;
   padding-left: 56px;
@@ -458,10 +476,10 @@
   padding-left: 15px;
 }
 .json .string {
-  color: #296654;
+  color: var(--code-string);
 }
 .json .literal {
-  color: var(--accent);
+  color: var(--code-number);
 }
 .reader[data-mark] :is([data-pointer], [data-record] td) {
   user-select: none;

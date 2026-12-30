@@ -46,7 +46,7 @@ function TextFile({ surface: s, source, onFile, hash }: Props) {
   return (
     <TextReview surface={s} source={source}>
       {source ? (
-        <Source text={data} />
+        <Source text={data} file={file} />
       ) : (
         <Document
           text={data}
