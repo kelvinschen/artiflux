@@ -1,0 +1,25 @@
+.diff,
+.diff-scroller {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.diff {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.diff-scroller {
+  --diffs-bg-selection-override: #ffe9bd;
+  --diffs-bg-selection-number-override: #ffdead;
+  --diffs-font-family: var(--mono);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 9px 0;
+}
+.diff-lines {
+  transition: opacity var(--quick) var(--ease);
+}
+.diff-lines[data-positioning] {
+  opacity: 0;
+}

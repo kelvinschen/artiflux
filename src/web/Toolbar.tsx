@@ -10,6 +10,7 @@ import { Files, narrow } from './Files.tsx'
 import { format, hasSource } from './format.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
 import { About, Exit } from './Versions.tsx'
+import './Toolbar.css'
 
 interface Props {
   view: Revision

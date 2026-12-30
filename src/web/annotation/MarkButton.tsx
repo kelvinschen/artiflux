@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/index.tsx'
+import './MarkButton.css'
 
 export function MarkButton({
   html,

@@ -1,3 +1,14 @@
+.preview:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.stage .raw-text {
+  margin: 0;
+  overflow: auto;
+  flex: 1;
+}
 .reader {
   flex: 1;
   min-height: 0;

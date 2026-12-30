@@ -8,6 +8,7 @@ import { Button, Tabs, Tool } from '../ui/index.tsx'
 import { type Note, signature } from './note.ts'
 import { Remark } from './Remark.tsx'
 import { Thread } from './Thread.tsx'
+import './Notes.css'
 
 interface Props {
   /** The delivery that new remarks are about. */

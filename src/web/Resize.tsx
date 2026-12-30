@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import './Resize.css'
 
 interface Props {
   label: string
@@ -7,7 +8,7 @@ interface Props {
   /** The side of the panel this edge is on. */
   edge: 'left' | 'right'
   min: number
-  /** Largest share of the window, as in app.css. */
+  /** Largest share of the window, as in the panel's styles. */
   share: number
 }
 

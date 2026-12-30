@@ -4,6 +4,7 @@ import type { Result, Surface } from '../annotation/surface.ts'
 import { contentUrl } from '../client.ts'
 import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
+import './Frame.css'
 
 const ink = getComputedStyle(document.documentElement).getPropertyValue('--focus-ink').trim()
 

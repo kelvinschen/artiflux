@@ -1,3 +1,6 @@
+// The shared base comes before the styles of any component.
+import './ui/styles.css'
+import './app.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './Brand.tsx'
@@ -7,7 +10,6 @@ import { SignIn } from './SignIn.tsx'
 import { UIProvider } from './ui/index.tsx'
 import { id, useDelivery } from './useDelivery.ts'
 import { Workspace } from './Workspace.tsx'
-import './app.css'
 
 function DeliveryPage() {
   const { view, original, error } = useDelivery()

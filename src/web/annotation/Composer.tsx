@@ -9,6 +9,7 @@ import { contextOf, labelOf } from './note.ts'
 import type { Pick } from './surface.ts'
 import { useBeside } from './useBeside.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
+import './Composer.css'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
 const collapseTransition = {

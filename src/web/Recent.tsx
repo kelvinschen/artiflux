@@ -5,6 +5,7 @@ import { Brand } from './Brand.tsx'
 import { errorMessage, identity, recent, signOut, urlFor } from './client.ts'
 import { when } from './format.ts'
 import { Button, notify } from './ui/index.tsx'
+import './Recent.css'
 
 /** The deliveries of this store, newest first. */
 export function Recent() {

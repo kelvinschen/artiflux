@@ -4,6 +4,7 @@ import { writeAnnotation } from '../client.ts'
 import { Button } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
+import './Remark.css'
 
 interface Props {
   reference: string

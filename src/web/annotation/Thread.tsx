@@ -9,6 +9,7 @@ import { Button, expand, notify, Tool } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf, type Note, signature, spotLabel } from './note.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
+import './Thread.css'
 
 const folded = { opacity: 0, height: 0, paddingBottom: 0, overflow: 'hidden' }
 

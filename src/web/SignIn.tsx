@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { Brand } from './Brand.tsx'
 import { errorMessage, identity, signedOut, signIn } from './client.ts'
 import { Button } from './ui/index.tsx'
+import './SignIn.css'
 
 /** A shared server knows people by the token its administrator gave them. */
 export function SignIn() {

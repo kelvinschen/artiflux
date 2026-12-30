@@ -13,6 +13,9 @@ import { type Delivery, draft } from './useDelivery.ts'
 import { type Place, usePlace } from './usePlace.ts'
 import { VersionMenu } from './Versions.tsx'
 import { Viewer } from './viewers/Viewer.tsx'
+import './Workspace.css'
+// Here because the page never loads the styles a lazy module brings.
+import './viewers/Diff.css'
 
 const Diff = lazy(() => import('./viewers/Diff.tsx'))
 

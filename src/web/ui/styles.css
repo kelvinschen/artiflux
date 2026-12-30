@@ -34,6 +34,28 @@ small {
   font-size: var(--meta);
   font-variant-numeric: tabular-nums;
 }
+pre {
+  background: var(--desk);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  max-height: 38dvh;
+  overflow: auto;
+  border-radius: var(--radius);
+}
+blockquote {
+  margin-top: 7px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+  border-left: 2px solid var(--rule);
+  padding-left: 10px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
 strong,
 h3 {
   font-weight: 590;
@@ -79,6 +101,41 @@ button:disabled {
   outline: 2px solid var(--focus-ink);
   outline-offset: 2px;
 }
+[role="tabpanel"]:focus-visible,
+:is(.reader, .picture, .diff-scroller):focus-visible {
+  outline-offset: -2px;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--sub);
+}
+summary .disclosure {
+  width: 14px;
+  transition: transform var(--quick) var(--ease);
+}
+details[open] > summary .disclosure {
+  transform: rotate(90deg);
+}
+/* Not for the JSON tree, which has to measure its rows at once. */
+:is(.rail, .blocked, .discussion) details,
+details.blocked {
+  interpolate-size: allow-keywords;
+  &::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size var(--expand) var(--ease),
+      content-visibility var(--expand) allow-discrete;
+  }
+  &[open]::details-content {
+    block-size: auto;
+  }
+}
 /* For assistive technology only. */
 .sr {
   position: absolute;
@@ -92,6 +149,12 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .icon {
   flex: none;
@@ -246,6 +309,13 @@ textarea {
   animation: appear var(--quick) var(--ease) 0.3s backwards;
 }
 
+.empty {
+  color: var(--quiet);
+  padding: 25px 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
 :is(.options, .dialog, .backdrop, .version-tip) {
   transition:
     opacity var(--quick) var(--ease),
@@ -367,86 +437,6 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-/* Only the floating annotation control gets a deeper, rounded lower edge. */
-.capsule {
-  --tone: inset 0 -2px 4px -1px rgb(35 43 69 / 9%), inset 0 -6px 10px -4px rgb(35 43 69 / 6%);
-  --cast:
-    0 1px 2px rgb(22 29 54 / 8%), 0 3px 5px -1px rgb(22 29 54 / 10%), 0 6px 12px -3px rgb(22 29 54 / 11%),
-    0 12px 23px -5px rgb(22 29 54 / 10%);
-  height: 44px;
-  gap: 0;
-  padding-inline: 13px;
-  border-radius: var(--pill);
-  font-weight: 520;
-  color: var(--ink);
-  background-color: var(--paper);
-  box-shadow: var(--hairline), var(--tone), var(--cast);
-}
-.capsule:hover {
-  --cast:
-    0 1px 2px rgb(22 29 54 / 6%), 0 3px 5px -1px rgb(22 29 54 / 8%), 0 7px 14px -3px rgb(22 29 54 / 12%),
-    0 16px 30px -6px rgb(22 29 54 / 14%);
-}
-.capsule[aria-pressed="true"] {
-  --tone: var(--accent-tone);
-  --cast:
-    0 1px 2px rgb(73 27 11 / 14%), 0 3px 6px -2px rgb(86 30 15 / 15%),
-    0 8px 16px -4px rgb(105 38 14 / 19%), 0 15px 30px -7px rgb(91 28 13 / 14%);
-  color: var(--paper);
-  background-color: var(--accent);
-}
-.capsule:active {
-  box-shadow: var(--control-tone), var(--shadow-md);
-}
-.glyph {
-  display: grid;
-}
-.glyph > span {
-  grid-area: 1 / 1;
-  display: flex;
-}
-.glyph svg {
-  width: 18px;
-  height: 18px;
-}
-.mark-label,
-.capsule kbd {
-  overflow: hidden;
-  opacity: 0;
-  width: 0;
-  transition:
-    width var(--glide) var(--spring),
-    margin var(--glide) var(--spring),
-    opacity var(--quick) var(--ease);
-}
-.capsule kbd {
-  display: grid;
-  place-content: center;
-  border-radius: 6px;
-  height: 19px;
-  font-size: 10.5px;
-  color: var(--quiet);
-  background: var(--well);
-}
-.capsule[data-expanded="true"] .mark-label {
-  margin-left: 7px;
-  width: 2em;
-  opacity: 1;
-}
-.capsule[data-expanded="true"] kbd {
-  margin-left: 10px;
-  width: 19px;
-  opacity: 1;
-}
-.capsule[aria-pressed="true"] .mark-label {
-  width: 3em;
-}
-.capsule[aria-pressed="true"] kbd {
-  width: 30px;
-  color: var(--paper);
-  background: rgb(255 255 255 / 15%);
 }
 
 /* Forced colors drop every background and shadow, so draw the edges. */

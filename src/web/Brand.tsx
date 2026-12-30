@@ -1,3 +1,5 @@
+import './Brand.css'
+
 export function Brand() {
   return (
     <a className="brand" href="/" aria-label="Artiflux 最近交付">

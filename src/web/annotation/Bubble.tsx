@@ -3,6 +3,7 @@ import * as m from 'motion/react-m'
 import { useRef } from 'react'
 import { Tool } from '../ui/index.tsx'
 import type { Note } from './note.ts'
+import './Bubble.css'
 
 /** The one sign for open notes, whether for a file, a folder or everything. */
 export function Bubble({

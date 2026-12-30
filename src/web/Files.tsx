@@ -22,8 +22,9 @@ import { copyRef } from './client.ts'
 import { Resize } from './Resize.tsx'
 import { Button, notify, Tool } from './ui/index.tsx'
 import { About } from './Versions.tsx'
+import './Files.css'
 
-/** Where the files float over the window, as in app.css. */
+/** Where the files float over the window, as in Files.css. */
 export const narrow = matchMedia('(max-width: 1090px)')
 
 interface Props {

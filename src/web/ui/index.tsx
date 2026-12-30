@@ -2,7 +2,6 @@ import { Toast } from '@base-ui/react/toast'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import type { ReactNode } from 'react'
-import './styles.css'
 
 export { Button } from '@base-ui/react/button'
 export { Tabs } from '@base-ui/react/tabs'

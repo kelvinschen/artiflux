@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { Revision, Version } from '../core/model.ts'
 import { copyRef, errorMessage, historyFor, urlFor } from './client.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
+import './Versions.css'
 
 type Props = { view: Revision; file: string; left?: Revision; right?: Revision }
 type Entry = Version & { changes: { path: string; status: string }[] }
