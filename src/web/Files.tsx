@@ -1,17 +1,4 @@
-import {
-  Braces,
-  ChevronDown,
-  Copy,
-  File,
-  FileCode2,
-  FileText,
-  Folder,
-  GitCommitHorizontal,
-  Image,
-  PanelLeftClose,
-  Search,
-  X,
-} from 'lucide-react'
+import { ChevronDown, Copy, Folder, GitCommitHorizontal, PanelLeftClose, Search, X } from 'lucide-react'
 import { type KeyboardEvent, memo, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Revision } from '../core/model.ts'
@@ -19,6 +6,7 @@ import { Bubble } from './annotation/Bubble.tsx'
 import type { Note } from './annotation/note.ts'
 import { Brand } from './Brand.tsx'
 import { copyRef } from './client.ts'
+import { FileIcon } from './FileIcon.tsx'
 import { Resize } from './Resize.tsx'
 import { Button, notify, Tool } from './ui/index.tsx'
 import { About } from './Versions.tsx'
@@ -41,14 +29,6 @@ interface Props {
   onFile: (file: string) => void
   /** Show what was said about a file, or a folder when the path ends with a slash. */
   onDiscuss: (path: string) => void
-}
-
-function fileIcon(path: string) {
-  if (/\.(png|jpe?g|svg|gif|webp|avif)$/i.test(path)) return Image
-  if (/\.(md|txt)$/i.test(path)) return FileText
-  if (/\.json$/i.test(path)) return Braces
-  if (/\.(html?|css|[cm]?[jt]sx?)$/i.test(path)) return FileCode2
-  return File
 }
 
 const deltas: Record<string, string> = { A: '新增', M: '已修改', D: '已删除' }
@@ -144,26 +124,23 @@ const Tree = memo(function Tree({ prefix = '', ...props }: TreeProps) {
           </details>
         )
       })}
-      {leaves.map((path) => {
-        const Icon = fileIcon(path)
-        return (
-          <div className="leaf" key={path}>
-            <Button
-              className="item"
-              aria-current={path === file || undefined}
-              data-hit={hit(path) ? path : undefined}
-              data-found={path === found || undefined}
-              onClick={() => onFile(path)}
-            >
-              <Icon />
-              <span className="sr">打开 {path}</span>
-              <Name path={path} from={prefix.length} find={find} />
-              <Delta change={changes.get(path)} />
-            </Button>
-            <Bubble path={path} notes={threads.get(path)} onDiscuss={onDiscuss} />
-          </div>
-        )
-      })}
+      {leaves.map((path) => (
+        <div className="leaf" key={path}>
+          <Button
+            className="item"
+            aria-current={path === file || undefined}
+            data-hit={hit(path) ? path : undefined}
+            data-found={path === found || undefined}
+            onClick={() => onFile(path)}
+          >
+            <FileIcon path={path} />
+            <span className="sr">打开 {path}</span>
+            <Name path={path} from={prefix.length} find={find} />
+            <Delta change={changes.get(path)} />
+          </Button>
+          <Bubble path={path} notes={threads.get(path)} onDiscuss={onDiscuss} />
+        </div>
+      ))}
     </>
   )
 })

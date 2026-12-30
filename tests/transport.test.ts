@@ -112,7 +112,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     )
   try {
     const url = `/a/${ref.replace('@', '/')}`
-    for (const path of ['/', url, `${url}/`, '/app.js', '/app.css'])
+    for (const path of ['/', url, `${url}/`, '/app.js', '/app.css', '/file-icons.svg'])
       assert.equal((await call(path)).status, 200, path)
     assert.equal((await call('/a/id/0')).status, 404)
     assert.equal((await call('/bridge.js')).status, 404)

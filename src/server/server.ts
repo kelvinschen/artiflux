@@ -44,7 +44,7 @@ export function createAppServer(lib: Library, web: string) {
   app.use('*', async (c, next) => {
     const guest = c.req.path.match(/^\/content\/[\w@.-]+\//)?.[0]
     // Chunk names carry a content hash. The other assets are checked again on every load.
-    const asset = c.req.path.match(/^\/(chunks\/|fonts\/|app\.)/)?.[1]
+    const asset = c.req.path.match(/^\/(chunks\/|fonts\/|app\.|file-icons\.)/)?.[1]
     c.header(
       'Cache-Control',
       asset === 'chunks/' ? 'max-age=31536000, immutable' : asset ? 'no-cache' : 'no-store',
@@ -121,7 +121,12 @@ export function createAppServer(lib: Library, web: string) {
     return c.body(raw.slice(0, boundary) + bridge + raw.slice(boundary))
   })
 
-  app.on('GET', ['/app.js', '/app.css', '/fonts/*', '/chunks/*'], etag(), serveStatic({ root: web }))
+  app.on(
+    'GET',
+    ['/app.js', '/app.css', '/file-icons.svg', '/fonts/*', '/chunks/*'],
+    etag(),
+    serveStatic({ root: web }),
+  )
   // Links from before an artifact was published keep working on this machine.
   app.get('/a/:id{[a-z0-9]+}/:version?', async (c, next) => {
     const moved = lib.catalog.known(c.req.param('id'))?.remote

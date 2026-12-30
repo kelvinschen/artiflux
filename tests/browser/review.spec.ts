@@ -537,3 +537,18 @@ test('live HTML and Markdown retain resource refresh when only the dependency ch
   )
   await expect(image).toHaveJSProperty('naturalWidth', 305)
 })
+
+test('each file shows the icon of its type', async ({ page, sample }) => {
+  for (const name of ['Report.TSX', 'Dockerfile', 'tides.unknown']) writeFileSync(join(sample.dir, name), 'text')
+  await page.goto(sample.cli('deliver', sample.dir).url)
+  for (const [name, icon] of Object.entries({
+    'index.html': 'html',
+    'Report.TSX': 'typescript-react',
+    Dockerfile: 'docker',
+    'tides.unknown': 'file',
+  })) {
+    const use = page.getByRole('button', { name: `打开 ${name}` }).locator('use')
+    await expect(use).toHaveAttribute('href', `/file-icons.svg#${icon}`)
+    await expect.poll(() => use.evaluate((el: SVGUseElement) => el.getBBox().width)).toBeGreaterThan(0)
+  }
+})

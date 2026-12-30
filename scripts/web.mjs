@@ -33,5 +33,6 @@ export async function buildWeb(outdir, development = false) {
     if (!outputs.has(path)) await unlink(path)
   }
   await copyFile('src/web/ui/fonts/OFL.txt', join(outdir, 'fonts/OFL.txt'))
+  await copyFile('src/web/file-icons.svg', join(outdir, 'file-icons.svg'))
   await copyFile('src/web/index.html', join(outdir, 'index.html'))
 }
