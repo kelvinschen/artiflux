@@ -1,0 +1,167 @@
+/* Every comment is a card, barely raised from the panel. */
+.card {
+  padding: 10px 13px 7px;
+  border-radius: var(--corner);
+  background: var(--paper);
+  box-shadow: var(--raise);
+  transition: box-shadow var(--quick) var(--ease);
+  /* A little wider than a control's shadow, or white on white would not show. */
+  --raise: var(--hairline), 0 1px 2px rgb(28 32 52 / 4%), 0 5px 12px -5px rgb(28 32 52 / 10%);
+}
+.closed .card {
+  --raise: var(--hairline);
+}
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+.thread[data-active] .card {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 38%, white),
+    var(--raise);
+}
+.note-tools {
+  display: inline-flex;
+  align-items: center;
+}
+@media (hover: hover) {
+  .note-tools {
+    transition: opacity var(--quick) var(--ease);
+  }
+  .thread:not(:hover, :focus-within, [data-active]) .note-tools {
+    opacity: 0;
+  }
+}
+.thread .icon {
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.thread .icon svg {
+  width: 14px;
+  height: 14px;
+}
+.location {
+  min-width: 0;
+  padding-block: 3px;
+  color: var(--sub);
+  font-size: var(--meta);
+  gap: 8px;
+}
+.badge {
+  flex: none;
+  text-align: center;
+  min-width: 20px;
+  border-radius: var(--pill);
+  background: var(--well);
+  color: var(--sub);
+  padding: 1px 6px;
+  font-weight: 550;
+  transition:
+    color var(--quick) var(--ease),
+    background-color var(--quick) var(--ease);
+}
+.location:is(:hover, [aria-current]) {
+  color: var(--accent);
+}
+.location:is(:hover, [aria-current]) .badge {
+  background: var(--accent);
+  color: var(--paper);
+}
+.thread p {
+  margin-top: 7px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.card > p {
+  font-size: var(--body);
+}
+.crop {
+  --crop-height: 134px;
+  display: block;
+  max-width: 100%;
+  max-height: var(--crop-height);
+  margin: 6px 0;
+  border-radius: 6px;
+  object-fit: contain;
+  box-shadow: var(--hairline);
+}
+.opinion,
+.excerpt {
+  display: block;
+  min-height: 24px;
+  white-space: pre-wrap;
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  line-height: 1.65;
+}
+.opinion {
+  font-size: var(--body);
+}
+.excerpt {
+  font-size: var(--ui);
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+  border-radius: 1px;
+  color: var(--sub);
+}
+.excerpt span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.excerpt code {
+  color: var(--quiet);
+}
+.excerpt:hover {
+  border-color: var(--focus-ink);
+}
+.thread .shot {
+  max-width: 100%;
+  display: block;
+}
+.context,
+.signature {
+  display: block;
+  margin-top: 7px;
+  color: var(--quiet);
+  font-size: var(--meta);
+}
+.reply,
+.thread textarea {
+  margin-top: 10px;
+}
+.reply {
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+  color: var(--sub);
+}
+.reply small {
+  color: var(--quiet);
+}
+.reply p {
+  margin-top: 2px;
+}
+.thread .actions {
+  margin: 6px -5px 0;
+  font-size: var(--meta);
+}
+.thread .actions button {
+  color: var(--quiet);
+  min-height: 26px;
+  padding: 0 5px;
+  gap: 4px;
+  font-weight: 450;
+}
+.thread .actions button:hover {
+  background: var(--hover);
+}
+.thread .actions button:last-child {
+  margin-left: auto;
+}
+.thread .actions .accent:hover {
+  color: var(--accent);
+  background: var(--tint);
+}

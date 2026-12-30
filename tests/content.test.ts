@@ -19,8 +19,10 @@ test('a page with 120 concurrent resource requests uses one manifest without ext
   const content = new Content(lib)
   try {
     const view = content.view(ref)
+    const key = view.content.split('/')[2]
     assert.equal(view.files.length, 121)
-    const response = await Promise.all(assets.map((f) => content.file(ref, f.path)))
+    ls.mock.resetCalls()
+    const response = await Promise.all(assets.map((f) => content.file(key, f.path)))
     for (const [i, { bytes }] of assets.entries()) assert.deepEqual(response[i], bytes)
     assert.equal(ls.mock.calls.length, 1)
     assert.ok(!existsSync(join(home, 'cache')))
@@ -51,12 +53,13 @@ test('a working file can change without changing the pinned version or exposing 
   writeFileSync(outside, 'private')
   symlinkSync(outside, join(dir, 'link'))
   const { ref } = lib.deliver(dir)
-  const draft = `draft-${ref.split('@')[0]}`
   const content = new Content(lib)
+  const key = (ref: string) => content.view(ref).content.split('/')[2]
+  const draft = key(`draft-${ref.split('@')[0]}`)
   try {
     put('index.html', 'v2')
     assert.equal((await content.file(draft, 'index.html')).toString(), 'v2')
-    assert.equal((await content.file(ref, 'index.html')).toString(), 'v1')
+    assert.equal((await content.file(key(ref), 'index.html')).toString(), 'v1')
     for (const path of ['../outside', '.env', 'link', '', '/outside', 'folder/../../outside']) {
       await assert.rejects(content.file(draft, path), { code: 'FILE_NOT_FOUND' })
     }

@@ -1,0 +1,207 @@
+.timeline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--rule);
+}
+.timeline code {
+  flex: none;
+  color: var(--quiet);
+  font-size: var(--meta);
+}
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  touch-action: none;
+}
+.track::before,
+.played {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  translate: 0 -50%;
+  border-radius: var(--pill);
+  background: var(--rule);
+}
+.track::before {
+  width: 100%;
+}
+.played {
+  background: var(--accent);
+}
+/* The playhead. */
+.played::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  translate: 50% -50%;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.track input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* As thin as possible, so a click lands on the time under the pointer. */
+.track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+}
+.track input::-moz-range-thumb {
+  width: 1px;
+  border: 0;
+}
+.track[data-mark] {
+  cursor: crosshair;
+}
+.track[data-mark] input {
+  pointer-events: none;
+}
+.track .pin {
+  top: 50%;
+  translate: -50% -50%;
+}
+.time-ink {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  translate: 0 -50%;
+  border-radius: var(--pill);
+  background: var(--accent);
+}
+/* The span stands out from what was only played. */
+.track:has(.time-ink) .played {
+  background: color-mix(in srgb, var(--accent) 30%, var(--rule));
+}
+/* Above the shield that covers the stage while a note is written. */
+.time-handle {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  width: 24px;
+  translate: -50%;
+  outline: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* The playhead, stretched into a grip. */
+.time-handle::before,
+.time-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: var(--pill);
+  transition: scale var(--quick) var(--ease);
+}
+.time-handle::before {
+  width: 10px;
+  height: 24px;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 1px 5px 2px rgb(0 0 0 / 16%);
+}
+.time-handle::after {
+  width: 2px;
+  height: 10px;
+  background: rgb(255 255 255 / 75%);
+}
+.time-handle:is(:hover, :active)::before {
+  scale: 1.15;
+}
+.time-handle:focus-visible::before {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 3px;
+}
+.sound {
+  margin: auto;
+  width: min(860px, 100%);
+  padding: 20px;
+}
+.sound .timeline {
+  flex-wrap: wrap;
+  border: 0;
+}
+.sound .track {
+  order: -1;
+  flex-basis: 100%;
+  height: 132px;
+  margin-bottom: 8px;
+}
+.sound code {
+  margin-right: auto;
+}
+.sound .track::before {
+  content: none;
+}
+.sound .track svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.track path {
+  stroke: color-mix(in srgb, var(--quiet) 62%, white);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.sound .track .played {
+  top: 0;
+  height: 100%;
+  translate: 0;
+  border-radius: 0;
+  border-right: 2px solid var(--accent);
+  background: rgb(144 57 45 / 8%);
+}
+.sound .played::after {
+  content: none;
+}
+.sound .time-ink {
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  translate: 0;
+  border-radius: 0;
+  background: var(--mark-paper);
+  box-shadow:
+    -1px 0 var(--focus-ink),
+    1px 0 var(--focus-ink);
+}
+.sound .track .pin {
+  top: 0;
+}
+.track:has(input:focus-visible) {
+  border-radius: var(--radius);
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 3px;
+}
+@media (max-width: 500px) {
+  .timeline {
+    flex-wrap: wrap;
+  }
+  .timeline .track {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .timeline code {
+    margin-right: auto;
+  }
+}

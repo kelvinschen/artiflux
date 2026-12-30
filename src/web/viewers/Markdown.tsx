@@ -1,6 +1,6 @@
 import type { Root } from 'hast'
 import { ChevronDown, ListTree } from 'lucide-react'
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, use, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import slug from 'rehype-slug'
 import gfm from 'remark-gfm'
@@ -8,8 +8,8 @@ import math from 'remark-math'
 import { visit } from 'unist-util-visit'
 import type { FileEntry } from '../../core/model.ts'
 import { contentUrl } from '../client.ts'
-import { scrollBehavior } from '../review.ts'
-import { Picker, PickerItem } from '../ui/index.tsx'
+import { Picker, PickerItem, scrollBehavior } from '../ui/index.tsx'
+import { useCodeColors } from './useCodeColors.ts'
 
 // Source lines come from the syntax tree, never from a search through the rendered string.
 function sourceBlocks() {
@@ -52,33 +52,52 @@ function Diagram({ code }: { code: string }) {
   )
 }
 
+let katex: Promise<typeof import('katex')> | undefined
+// Text offsets count the rendered formula, so the document waits for it instead of filling it in later.
 function Formula({ code, display }: { code: string; display: boolean }) {
-  const el = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const node = el.current!
-    import('katex').then(({ default: katex }) => {
-      if (node.isConnected)
-        katex.render(code, node, { displayMode: display, output: 'mathml', throwOnError: false })
-    })
-  }, [code, display])
-  return <span className="math" ref={el} />
+  katex ??= import('katex')
+  const html = use(katex).default.renderToString(code, {
+    displayMode: display,
+    output: 'mathml',
+    throwOnError: false,
+  })
+  // The TeX annotation is invisible but would double every quotation.
+  return (
+    <span
+      className="math"
+      dangerouslySetInnerHTML={{ __html: html.replace(/<annotation[\s\S]*?<\/annotation>/, '') }}
+    />
+  )
 }
+
+function Code({ className, text }: { className: string; text: string }) {
+  const node = useRef<HTMLElement>(null)
+  useCodeColors(node, text, /language-(\S+)/.exec(className)?.[1])
+  return (
+    <code ref={node} className={className}>
+      {text}
+    </code>
+  )
+}
+
+// Show front matter as the code it is. Both fences stay on their own lines, so line numbers hold.
+const fenced = (text: string) => text.replace(/^---[ \t]*(\r?\n[\s\S]*?\r?\n)---[ \t]*(?=\r?\n|$)/, '```yaml$1```')
 
 type Props = {
   text: string
-  reference: string
+  /** Where this delivery's files are served. */
+  content: string
   assets?: FileEntry[]
   file: string
-  onFile: (path: string, hash?: string) => void
+  onFile: (path: string, place?: { hash?: string }) => void
   hash?: string
 }
 
-export default memo(function Document({ text, reference, assets, file, onFile, hash }: Props) {
+export default memo(function Document({ text, content, assets, file, onFile, hash }: Props) {
   const prose = useRef<HTMLElement>(null)
   const [headings, set] = useState<HTMLElement[]>([])
   const stamps = useMemo(() => assets && new Map(assets.map((f) => [f.path, f.oid])), [assets])
-  const scope = `/content/${reference}/`
-  const url = new URL(contentUrl(reference, file), location.origin)
+  const url = new URL(contentUrl({ content }, file), location.origin)
   function navigate(key: string) {
     const node = prose.current?.querySelector(`#${CSS.escape(`md-${key}`)}`)
     node?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
@@ -92,10 +111,10 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
   function local(src: string) {
     try {
       const to = new URL(src, url)
-      if (to.origin === url.origin && to.pathname.startsWith(scope))
+      if (to.origin === url.origin && to.pathname.startsWith(content))
         return {
           url: to,
-          path: decodeURIComponent(to.pathname.slice(scope.length)),
+          path: decodeURIComponent(to.pathname.slice(content.length)),
           hash: decodeURIComponent(to.hash.slice(1)),
         }
     } catch {}
@@ -107,11 +126,12 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
         <div className="outline">
           <Picker
             label="目录"
+            value={String(headings.length)}
             className="toc"
             trigger={
               <>
                 <ListTree />
-                目录<small>{headings.length}</small>
+                目录 <small>{headings.length}</small>
                 <ChevronDown />
               </>
             }
@@ -150,7 +170,7 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
                     onClick={(event) => {
                       event.preventDefault()
                       if (target.path === file) navigate(target.hash)
-                      else onFile(target.path, target.hash)
+                      else onFile(target.path, { hash: target.hash })
                     }}
                   >
                     {children}
@@ -169,18 +189,19 @@ export default memo(function Document({ text, reference, assets, file, onFile, h
               if (className.includes('language-mermaid')) return <Diagram code={code} />
               if (className.includes('language-math'))
                 return <Formula display={className.includes('math-display')} code={code} />
-              return <code className={className}>{children}</code>
+              return <Code className={className} text={code} />
             },
             table({ children }) {
               return (
-                <div className="md-table">
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a wide table scrolls, so it needs keyboard focus
+                <div className="md-table" tabIndex={0}>
                   <table>{children}</table>
                 </div>
               )
             },
           }}
         >
-          {text}
+          {fenced(text)}
         </Markdown>
       </article>
     </>

@@ -15,7 +15,7 @@ interface Sample {
   cli: {
     (command: 'annotate', ref: string): Feedback
     (command: 'annotate', ref: string, ...args: string[]): ReturnType<typeof annotate>
-    (command: 'show', id: string): ReturnType<Library['show']>
+    (command: 'show', id: string): Awaited<ReturnType<Library['show']>>
     (command: 'deliver', path: string, ...args: string[]): ReturnType<Library['deliver']>
     (command: 'preview', path: string): ReturnType<Library['preview']>
   }

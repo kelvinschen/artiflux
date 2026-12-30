@@ -1,0 +1,27 @@
+.remark {
+  flex: none;
+  margin: 0 14px 14px;
+  border-radius: var(--corner);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--field);
+}
+.remark textarea {
+  field-sizing: content;
+  resize: none;
+  padding: 11px 13px 4px;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.remark p {
+  padding-inline: 13px;
+}
+.remark .between {
+  padding: 0 8px 8px 13px;
+  gap: 10px;
+  color: var(--quiet);
+}
+.remark .actions {
+  flex: none;
+  margin: 0;
+}

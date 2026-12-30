@@ -1,17 +1,27 @@
 import { parse } from 'csv-parse/browser/esm/sync'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Search } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import type { Surface } from '../review.ts'
+import type { Surface } from '../annotation/surface.ts'
 import { Button } from '../ui/index.tsx'
 import { TextReview } from './TextReview.tsx'
 
 type RecordInfo = { record: string[]; raw: string; info: { lines: number } }
+/** A number whose JavaScript value would no longer read like the delivered file. */
+class Literal {
+  readonly source: string
+  constructor(source: string) {
+    this.source = source
+  }
+}
+const exact = (_: string, value: unknown, context?: { source: string }) =>
+  typeof value === 'number' && context && String(value) !== context.source ? new Literal(context.source) : value
 type Row = { values: string[]; record: number; line: number; end: number }
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 function rows(text: string, delimiter: string): Row[] {
   // csv-parse's sync overload omits its {info,raw} envelope for columnless input.
-  const data = parse(text, {
+  // The parser counts a CRLF inside a quoted cell twice.
+  const data = parse(text.replaceAll('\r\n', '\n'), {
     delimiter,
     bom: true,
     info: true,
@@ -22,7 +32,7 @@ function rows(text: string, delimiter: string): Row[] {
   return data.map(({ record, raw, info }, i) => ({
     values: record,
     record: i,
-    line: info.lines - raw.trim().split(/\r\n|\r|\n/).length + 1,
+    line: info.lines - raw.trim().split(/\r|\n/).length + 1,
     end: info.lines,
   }))
 }
@@ -68,9 +78,9 @@ function DataTable({ data, term }: { data: Row[]; term: string }) {
 function jsonNode(value: unknown, term: string, name = '', pointer = ''): ReactNode {
   const label = pointer && <span className="json-key">{name}: </span>
   const query = name.toLowerCase().includes(term) ? '' : term
-  if (value === null || typeof value !== 'object') {
-    if (query && !String(value).toLowerCase().includes(query)) return null
-    const literal = JSON.stringify(value)
+  if (value === null || typeof value !== 'object' || value instanceof Literal) {
+    const literal = value instanceof Literal ? value.source : JSON.stringify(value)
+    if (query && !literal.toLowerCase().includes(query)) return null
     return (
       <div key={pointer} data-pointer={pointer} data-value={literal.slice(0, 2048)}>
         {label}
@@ -104,7 +114,7 @@ export default function Data({ surface: s, text }: { surface: Surface; text: str
   }
   const data = useMemo(() => {
     try {
-      if (/\.json$/i.test(s.file)) return { json: JSON.parse(text) as unknown }
+      if (/\.json$/i.test(s.file)) return { json: JSON.parse(text, exact) as unknown }
       return { rows: rows(text, /\.tsv$/i.test(s.file) ? '\t' : ',') }
     } catch (error) {
       return { error: (error as Error).message }

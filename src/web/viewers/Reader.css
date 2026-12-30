@@ -1,3 +1,14 @@
+.preview:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.stage .raw-text {
+  margin: 0;
+  overflow: auto;
+  flex: 1;
+}
 .reader {
   flex: 1;
   min-height: 0;
@@ -6,8 +17,15 @@
   --pad: clamp(30px, 4vw, 68px);
   background: var(--paper);
 }
+.reader :is([data-block], [data-source], [data-pointer], td):focus {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 1px;
+  border-radius: 4px;
+  background: var(--mark-over);
+}
 .sheet {
   position: relative;
+  animation: appear var(--expand) var(--ease);
   min-height: 100%;
   padding: 28px var(--pad) 96px;
 }
@@ -111,8 +129,13 @@
   border: none;
   border-top: 1px solid var(--rule);
 }
+.md-table th {
+  white-space: nowrap;
+}
 .md-table {
   overflow: auto;
+  /* Scroll a wide table instead of breaking its numbers. */
+  overflow-wrap: normal;
 }
 .sheet table {
   border-collapse: collapse;
@@ -168,6 +191,24 @@
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+::highlight(code-keyword) {
+  color: var(--code-keyword);
+}
+::highlight(code-string) {
+  color: var(--code-string);
+}
+::highlight(code-number) {
+  color: var(--code-number);
+}
+::highlight(code-name) {
+  color: var(--code-name);
+}
+::highlight(code-type) {
+  color: var(--code-type);
+}
+::highlight(code-quiet) {
+  color: var(--code-quiet);
 }
 [data-source] {
   position: relative;
@@ -235,9 +276,10 @@
 .pin {
   position: absolute;
   z-index: 1;
-  min-width: 20px;
-  height: 20px;
+  min-width: 24px;
+  height: 24px;
   border-radius: 999px;
+  animation: pin-in var(--glide) var(--spring);
   background: var(--accent);
   color: white;
   box-shadow:
@@ -247,6 +289,12 @@
   justify-content: center;
   line-height: 1;
   font-weight: 590;
+}
+@keyframes pin-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
 }
 .pin:hover {
   background: var(--accent-strong);
@@ -316,7 +364,7 @@
 .picture[data-mark] .image-bounds {
   cursor: crosshair;
 }
-.image-bounds > img {
+.image-bounds > :is(img, video) {
   width: 100%;
   height: 100%;
   display: block;
@@ -380,9 +428,6 @@
   color: var(--accent);
   box-shadow: 0 1px var(--accent);
 }
-.data-tools input::placeholder {
-  color: var(--quiet);
-}
 .sheet:has(.grid-data, .json) {
   padding: 14px 23px 96px;
   width: max-content;
@@ -392,6 +437,9 @@
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.sheet .grid-data button {
+  min-height: 24px;
 }
 .sheet .grid-data button svg {
   color: var(--quiet);
@@ -428,10 +476,10 @@
   padding-left: 15px;
 }
 .json .string {
-  color: #296654;
+  color: var(--code-string);
 }
 .json .literal {
-  color: var(--accent);
+  color: var(--code-number);
 }
 .reader[data-mark] :is([data-pointer], [data-record] td) {
   user-select: none;

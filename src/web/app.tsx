@@ -1,324 +1,60 @@
-import { QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ArrowUpRight } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
-import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
-import { Composer } from './Composer.tsx'
-import { errorMessage, latest, queries, recent, revision, urlFor } from './client.ts'
-import { Notes } from './Notes.tsx'
-import { type Editor, extendPick, format, hasSource, type Note, numbered, type Surface } from './review.ts'
-import { Brand, Toolbar } from './Toolbar.tsx'
-import { MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
-import { VersionMenu } from './Versions.tsx'
-import { Viewer } from './viewers/Viewer.tsx'
+// The shared base comes before the styles of any component.
+import './ui/styles.css'
 import './app.css'
+import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { createRoot } from 'react-dom/client'
+import { Brand } from './Brand.tsx'
+import { errorMessage, identity, queries, signedOut } from './client.ts'
+import { Recent } from './Recent.tsx'
+import { SignIn } from './SignIn.tsx'
+import { UIProvider } from './ui/index.tsx'
+import { id, useDelivery } from './useDelivery.ts'
+import { Workspace } from './Workspace.tsx'
 
-const Diff = lazy(() => import('./viewers/Diff.tsx'))
-const params = new URLSearchParams(location.search)
-const [, route, id, ver] = location.pathname.split('/')
-const draft = route === 'preview'
-const target = draft ? `draft-${id}` : ver ? `${id}@${ver}` : id
-const base = !draft && params.get('base')
-
-function RecentList() {
-  const { data, error } = useQuery(recent)
-  return (
-    <main className="recent">
-      <Brand />
-      <h1>最近交付</h1>
-      {error && <p role="alert">{errorMessage(error)}</p>}
-      {data?.artifacts.map((item) => (
-        <a className="recent-item" key={item.latest_ref} href={urlFor(item.latest_ref)}>
-          <strong className="truncate" title={item.name}>
-            {item.name}
-          </strong>
-          <code>{item.latest_ref}</code>
-          <ArrowUpRight />
-          {item.working_directory && (
-            <span className="truncate" dir="rtl" title={item.working_directory}>
-              <bdi dir="ltr">{item.working_directory}</bdi>
-            </span>
-          )}
-        </a>
-      ))}
-      {data?.artifacts.length === 0 && (
-        <p>
-          使用 <code>artiflux deliver &lt;目录&gt;</code> 交付第一版。
-        </p>
-      )}
-    </main>
-  )
-}
-
-function CompareLabel({
-  view,
-  file,
-  left,
-  right,
-}: {
-  view: Revision
-  file: string
-  left?: Revision
-  right?: Revision
-}) {
-  return (
-    <div className="compare-label">
-      <VersionMenu view={view} file={file} left={left} right={right} />
-      <span className="truncate" title={view.message}>
-        {view.message}
-      </span>
-    </div>
-  )
-}
-
-function Workspace() {
-  const current = useQuery(revision(target))
-  const head = useQuery({ ...latest(id), enabled: !draft })
-  useEffect(() => {
-    if (
-      head.data?.commit &&
-      current.data &&
-      head.dataUpdatedAt > current.dataUpdatedAt &&
-      head.data.commit !== current.data.versions.at(-1)?.commit
-    )
-      void queries.invalidateQueries({ queryKey: ['review'] })
-  }, [head.dataUpdatedAt, current.dataUpdatedAt])
-  const comparison = useQuery(revision(base ? `${id}@${base}` : '', true))
-  const view = current.data,
-    original = comparison.data
-  const [selection, setSelection] = useState({ params, index: 0, hash: '' })
-  const [side, setSide] = useState(Boolean(params.get('comment')))
-  const [mark, setMark] = useState(false)
-  const [showPins, setPins] = useState(false)
-  const [composer, setComposer] = useState<Editor & { closing?: boolean }>()
-  const editor = composer?.closing ? undefined : composer
-  const [receipt, setReceipt] = useState<DOMRect>()
-  const comment = selection.params.get('comment')
-  const files = useMemo(() => new Set(view?.files.map((f) => f.path)), [view?.files])
-  const notes = useMemo(
-    () => [...numbered(view?.annotations), ...numbered(original?.annotations)],
-    [view?.annotations, original?.annotations],
-  )
-  const pending = useMemo(() => numbered(view?.pending), [view?.pending])
-  const linked = notes.find((n) => n.id === comment)
-  const focus = useMemo(
-    () => (linked ? { note: linked, spot: linked.positions[selection.index] } : undefined),
-    // A refreshed thread still points at the same immutable position.
-    [linked?.id, selection],
-  )
-  const requested = linked?.target || selection.params.get('file')
-  const file =
-    requested && (files.has(requested) || original?.files.some((f) => f.path === requested))
-      ? requested
-      : view?.entry || ''
-  const kind = format(file)
-  const source =
-    kind === 'text' || ((selection.params.has('source') || focus?.spot?.type === 'source') && hasSource(file))
-  const size = view?.files.find((f) => f.path === file)?.size ?? 0
-  const fileOnly =
-    kind === 'binary' ||
-    size > webFileLimit ||
-    ((source || kind === 'markdown' || kind === 'data') && size > lineFileLimit)
-  const inline = composer?.kind === 'note' && side
-  const picked = editor?.kind === 'note' ? editor : undefined
-  const multi = source || kind === 'markdown' || kind === 'data'
-
-  useEffect(() => {
-    if (!view) return
-    if (!draft && !ver)
-      location.replace(urlFor(view.ref, selection.params.get('file') ?? undefined, comment ?? undefined))
-    document.title = `${view.name} · Artiflux`
-  }, [view, selection, comment])
-  useEffect(() => {
-    if (current.isRefetchError) notify(errorMessage(current.error))
-  }, [current.isRefetchError, current.error])
-
-  function begin(next?: Editor) {
-    setReceipt(undefined)
-    setComposer(next)
-  }
-  function finish(rect?: DOMRect) {
-    if (editor?.kind === 'result') {
-      if (!rect) editor.answer(false)
-      else notify('已提交页面结果')
-    } else if (rect) setReceipt(rect)
-    setComposer(undefined)
-  }
-  useEffect(() => {
-    if (editor || !mark) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) setMark(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [editor, mark])
-  function toggleSide() {
-    if (editor) return
-    setComposer(undefined)
-    setSide(!side)
-  }
-  const selectFile = useCallback(
-    (path: string, hash = '', note?: Note, index = 0, code = false) => {
-      if (!files.has(path) && !original?.files.some((f) => f.path === path))
-        return notify('本次交付里找不到该文件')
-      setMark(false)
-      setComposer(undefined)
-      const url = new URL(location.href)
-      url.searchParams.set('file', path)
-      if (note) url.searchParams.set('comment', note.id)
-      else url.searchParams.delete('comment')
-      if (original && (note ? note.ref === original.ref : !files.has(path))) url.searchParams.set('side', 'base')
-      else url.searchParams.delete('side')
-      if (code || note?.positions[index]?.type === 'source') url.searchParams.set('source', '1')
-      else url.searchParams.delete('source')
-      history.replaceState(null, '', url)
-      setSelection({ params: url.searchParams, index, hash })
-    },
-    [files, original?.files, original?.ref],
-  )
-  const last = useRef<{ id: string; file: string; source: boolean }>(undefined)
-  useEffect(() => {
-    if (!view || (base && !original)) return
-    if (comment && !linked) {
-      if (last.current?.id === comment) selectFile(last.current.file, '', undefined, 0, last.current.source)
-      else notify('找不到这条标注')
-    }
-    last.current = linked ? { id: linked.id, file, source } : undefined
-  }, [comment, !!view, !!original, linked?.id, file, source, selectFile])
-  function focusNote(n: Note, i = 0) {
-    if (n.ref !== view?.ref && n.ref !== original?.ref) return location.assign(urlFor(n.ref, undefined, n.id))
-    setSide(!matchMedia('(max-width:899px)').matches)
-    selectFile(n.target ?? file, '', n, i)
-  }
-  if (!view || (base && !original) || (!draft && !ver)) {
-    const error = current.error ?? comparison.error
+function DeliveryPage() {
+  const { view, original, error } = useDelivery()
+  if (view) return <Workspace view={view} original={original} />
+  if (error)
     return (
       <main className="recent">
         <Brand />
-        <p>{error ? errorMessage(error) : '加载中…'}</p>
+        <h1>无法打开这次交付</h1>
+        <p role="alert">{errorMessage(error)}</p>
       </main>
     )
-  }
-  const editorNode = composer && (
-    <Composer
-      editor={composer}
-      reference={view.ref}
-      file={file}
-      inline={inline}
-      closing={composer.closing}
-      onCancel={() => setComposer({ ...composer, closing: true })}
-      onFinish={finish}
-    />
-  )
-  function stage(revision: Revision, readonly: boolean) {
-    const surface: Surface = {
-      view: revision,
-      file,
-      mark: mark && !readonly,
-      readonly,
-      focus: focus?.note.ref === revision.ref ? focus : undefined,
-      selection: readonly ? undefined : picked,
-      pins: showPins
-        ? notes.filter(
-            (n) => n.target === file && n.ref === revision.ref && (n.positions[0]?.type === 'source') === source,
-          )
-        : [],
-      onPick: (pick, extend) => begin(extendPick(picked, pick, extend)),
-      onFocus: focusNote,
-      onCancel: () => setMark(false),
-    }
-    return (
-      <div className="stage" key={revision.ref} hidden={!!original && source}>
-        {original && !source && (
-          <CompareLabel
-            view={revision}
-            file={file}
-            left={readonly ? undefined : original}
-            right={readonly ? view : undefined}
-          />
-        )}
-        <Viewer
-          key={file}
-          surface={surface}
-          comparing={!!original}
-          source={source}
-          hash={selection.hash}
-          onFile={selectFile}
-          onEditor={(next) => {
-            if (!editor) begin(next)
-            else if (next.kind === 'result') next.answer(false)
-          }}
-        />
-        {!readonly && !(original && source) && files.has(file) && (
-          <MarkButton
-            multi={multi}
-            html={kind === 'html' && !source}
-            selectable={!fileOnly}
-            active={mark}
-            onClick={(rect) => {
-              if (fileOnly)
-                return begin({ kind: 'note', x: rect.left + rect.width / 2, y: rect.top, positions: [] })
-              if (matchMedia('(max-width:899px)').matches) setSide(false)
-              setMark(!mark)
-            }}
-          />
-        )}
-        {picked && !multi && <div aria-hidden className="pick-shield" />}
-      </div>
-    )
-  }
+  // The same frame as the loaded window, so nothing jumps when the content arrives.
   return (
     <div className="app">
-      <Toolbar
-        view={view}
-        original={original}
-        file={file}
-        files={files}
-        notes={draft ? undefined : notes}
-        side={side}
-        onToggle={toggleSide}
-        onFile={selectFile}
-        source={source}
-        onSource={(enabled) => selectFile(file, '', undefined, 0, enabled)}
-      />
-      <div className="body">
-        {original && stage(original, true)}
-        {stage(view, draft)}
-        {original && source && (
-          <div className="stage">
-            <div className="diff-captions">
-              <CompareLabel file={file} view={original} right={view} />
-              <CompareLabel file={file} view={view} left={original} />
-            </div>
-            <Suspense fallback={<div className="empty">正在比较…</div>}>
-              <Diff key={file} file={file} left={original} right={view} focus={focus} />
-            </Suspense>
-          </div>
-        )}
-      </div>
-      {side && !draft && (
-        <Notes
-          notes={notes}
-          pending={pending}
-          results={view.results}
-          selected={comment ?? undefined}
-          comparing={!!original}
-          file={file}
-          editor={inline ? editorNode : null}
-          showPins={showPins}
-          onPins={() => setPins(!showPins)}
-          onClose={toggleSide}
-          onFocus={focusNote}
-        />
-      )}
-      {!inline && editorNode}
-      {receipt && !editor && <Receipt from={receipt} onDone={() => setReceipt(undefined)} />}
+      <main className="body">
+        <p className="empty waiting">加载中…</p>
+      </main>
     </div>
   )
 }
 
+function App() {
+  const me = useQuery(identity)
+  const locked = signedOut(me.error)
+  if (!me.data && !locked) return me.error && <p className="empty">{errorMessage(me.error)}</p>
+  return (
+    <>
+      {/* A session that ends must not take a half-written note with it. */}
+      {me.data && <div inert={locked}>{id ? <DeliveryPage /> : <Recent />}</div>}
+      {locked && <SignIn />}
+    </>
+  )
+}
+
+// A session can end while a window stays open.
+queries.getQueryCache().subscribe(({ query }) => {
+  if (query.queryKey[0] !== identity.queryKey[0] && signedOut(query.state.error))
+    void queries.invalidateQueries({ queryKey: identity.queryKey })
+})
+
 createRoot(document.getElementById('app')!).render(
   <QueryClientProvider client={queries}>
-    <UIProvider>{id ? <Workspace /> : <RecentList />}</UIProvider>
+    <UIProvider>
+      <App />
+    </UIProvider>
   </QueryClientProvider>,
 )

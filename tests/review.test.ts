@@ -86,12 +86,16 @@ test('repeated creates, replies and result confirmations survive lost receipts; 
   change(lib, note.note_ref, null)
   const [remaining] = feedback(lib, ref).annotations
   assert.equal(remaining.text, '')
-  assert.deepEqual(remaining.replies, [{ action: 'reply', text: 'answer' }])
+  assert.equal(remaining.status, 'resolved')
+  assert.deepEqual(
+    remaining.replies.map((r) => [r.action, r.text]),
+    [['reply', 'answer']],
+  )
   for (let i = 0; i < 2; i++) confirmResult(lib, ref, 'index.html', 'size', { px: 14 }, request_id)
   assert.equal(feedback(lib, ref).results?.length, 1)
 })
 
-test('a screenshot survives cache eviction and disappears from review when its note is deleted', (t) => {
+test('a screenshot survives cache eviction and disappears from review when its note is deleted', async (t) => {
   const { dir, lib, put, home } = workspace(t)
   const image = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -110,10 +114,10 @@ test('a screenshot survives cache eviction and disappears from review when its n
   const note = annotate(lib, input, image)
   assert.deepEqual(annotate(lib, input, image), note)
   assert.throws(() => annotate(lib, input, Buffer.concat([image, Buffer.from('extra')])), { code: 'CONFLICT' })
-  const path = lib.show(note.note_ref, []).screenshot_file!
+  const path = (await lib.show(note.note_ref, [])).screenshot_file!
   assert.deepEqual(readFileSync(path), image)
   rmSync(join(home, 'cache'), { recursive: true })
-  assert.deepEqual(readFileSync(lib.show(note.note_ref, []).screenshot_file!), image)
+  assert.deepEqual(readFileSync((await lib.show(note.note_ref, [])).screenshot_file!), image)
   change(lib, note.note_ref, null)
   assert.throws(() => lib.catalog.screenshot(note.id), { code: 'IMAGE_NOT_FOUND' })
   assert.throws(() => feedback(lib, note.note_ref), { code: 'NOTE_NOT_FOUND' })
@@ -132,7 +136,10 @@ test('an idempotency key protects one write, never a different action or value',
   assert.throws(() => annotate(lib, { ...reply, action: 'resolve' }), { code: 'CONFLICT' })
   assert.throws(() => annotate(lib, { ...reply, message: 'different' }), { code: 'CONFLICT' })
   assert.equal(files.mock.calls.length, 0)
-  assert.deepEqual(feedback(lib, ref).annotations[0].replies, [{ action: 'reply', text: 'reply' }])
+  assert.deepEqual(
+    feedback(lib, ref).annotations[0].replies.map((r) => [r.action, r.text]),
+    [['reply', 'reply']],
+  )
   const save = (file: string, payload: unknown) => confirmResult(lib, ref, file, 'choice', payload, request_id)
   save('one.html', { stars: 1, mode: 'dark' })
   save('one.html', { mode: 'dark', stars: 1 })

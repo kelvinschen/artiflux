@@ -1,19 +1,20 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
-import * as m from 'motion/react-m'
 import type { ReactNode } from 'react'
 
-const enter = { initial: { opacity: 0, y: 4, scale: 0.985 }, animate: { opacity: 1, y: 0, scale: 1 } }
-
-export function Tool({ label, ...props }: Tooltip.Trigger.Props & { label: string }) {
+export function Tool({
+  label,
+  hint = label,
+  ...props
+}: Tooltip.Trigger.Props & { label: string; hint?: ReactNode }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger type={props.render ? undefined : 'button'} className="icon" aria-label={label} {...props} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6} collisionPadding={8}>
           <Tooltip.Popup role="tooltip" className="hint">
-            {label}
+            {hint}
           </Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>
@@ -23,23 +24,26 @@ export function Tool({ label, ...props }: Tooltip.Trigger.Props & { label: strin
 
 export function Picker({
   label,
+  value,
   className,
   trigger,
   children,
 }: {
   label: string
+  /** What the trigger shows, so its accessible name can include it. */
+  value?: string
   className: string
   trigger: ReactNode
   children: ReactNode
 }) {
   return (
     <Popover.Root>
-      <Popover.Trigger aria-label={label} className={className}>
+      <Popover.Trigger aria-label={value ? `${label} ${value}` : label} className={className}>
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={7} collisionPadding={10}>
-          <Popover.Popup aria-label={label} className="options" render={<m.div {...enter} />}>
+          <Popover.Popup aria-label={label} className="options">
             {children}
           </Popover.Popup>
         </Popover.Positioner>
@@ -72,7 +76,7 @@ export function Dialog({
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="backdrop" />
         <BaseDialog.Viewport className="overlay">
-          <BaseDialog.Popup className="dialog" aria-label={label} render={<m.div {...enter} />}>
+          <BaseDialog.Popup className="dialog" aria-label={label}>
             {children}
           </BaseDialog.Popup>
         </BaseDialog.Viewport>

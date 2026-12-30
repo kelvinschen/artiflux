@@ -1,11 +1,9 @@
 import {
-  closeSync,
   existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -25,7 +23,8 @@ export interface WorkFile {
 export function directory(path: string, home: string) {
   let dir: string
   try {
-    dir = realpathSync(path)
+    // The native call also returns the on-disk case, so one directory has one identity.
+    dir = realpathSync.native(path)
   } catch {
     throw new Problem('NO_DIRECTORY', `Directory unavailable: ${path}`)
   }
@@ -39,7 +38,8 @@ export function directory(path: string, home: string) {
   return dir
 }
 
-function included(name: string) {
+/** Whether a file or directory of this name is delivered. */
+export function included(name: string) {
   if (!name || name.startsWith('.') || name === 'node_modules') return false
   requireValue(!/[\\\p{Cc}]/u.test(name), 'INVALID_PATH', `Unsupported filename: ${name}`)
   return true
@@ -61,22 +61,22 @@ export async function workingFile(root: string, path: string) {
   throw new Problem('FILE_NOT_FOUND', 'No such working file.')
 }
 
-/** One inclusion policy for the draft and every delivery. */
-export function inventory(root: string): WorkFile[] {
+/** One inclusion policy for the draft and every delivery. Names what it leaves out in `skipped`. */
+export function inventory(root: string, skipped: string[] = []): WorkFile[] {
   const files: WorkFile[] = []
   function visit(dir: string) {
     for (const name of readdirSync(dir).sort()) {
-      if (!included(name)) continue
-      const path = join(dir, name)
-      const stat = lstatSync(path)
-      if (stat.isDirectory()) visit(path)
-      else if (stat.isFile()) {
+      const file = join(dir, name)
+      const path = relative(root, file).split(sep).join('/')
+      const stat = included(name) ? lstatSync(file) : undefined
+      if (stat?.isDirectory()) visit(file)
+      else if (stat?.isFile())
         files.push({
-          path: relative(root, path).split(sep).join('/'),
+          path,
           size: stat.size,
           stamp: [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':'),
         })
-      }
+      else skipped.push(path)
     }
   }
   visit(root)
@@ -111,15 +111,4 @@ export function createOnce(path: string, prepare: (pending: string) => void) {
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
-}
-
-export function cachedFile(path: string, write: (fd: number) => void) {
-  return createOnce(path, (pending) => {
-    const fd = openSync(pending, 'wx', 0o400)
-    try {
-      write(fd)
-    } finally {
-      closeSync(fd)
-    }
-  })
 }

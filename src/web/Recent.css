@@ -1,0 +1,84 @@
+.recent {
+  width: min(760px, 100vw - 36px);
+  margin: 0 auto;
+  padding-block: clamp(28px, 7vh, 64px) 48px;
+}
+.recent h1 {
+  font-size: 25px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  margin: clamp(28px, 5vh, 44px) 0 16px;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sub);
+}
+.deliveries {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+.deliveries li {
+  animation: rise var(--glide) var(--ease) backwards;
+  animation-delay: calc(var(--quick) * var(--i) / 5);
+}
+.deliveries li + li::before {
+  content: "";
+  display: block;
+  margin: 0 14px;
+  border-top: 1px solid var(--rule);
+}
+.recent-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 14px;
+  border-radius: 11px;
+  font-size: var(--meta);
+  color: var(--quiet);
+}
+.recent-item:hover {
+  background: var(--desk);
+}
+.recent-item strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.recent-item .message {
+  font-size: var(--ui);
+  color: var(--sub);
+}
+.recent-item :is(.recent-state, .path) {
+  grid-column: 1 / -1;
+}
+/* A long path loses its beginning, because its end tells two artifacts apart. */
+.recent-item .path {
+  text-align: left;
+}
+.recent-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.recent-state b {
+  font-weight: 550;
+  color: var(--accent);
+}
+.recent-item .go {
+  grid-area: 1 / 2 / span 2;
+  opacity: 0;
+  translate: -6px;
+  transition:
+    opacity var(--quick) var(--ease),
+    translate var(--glide) var(--spring);
+}
+.recent-item:is(:hover, :focus-visible) .go {
+  opacity: 1;
+  translate: 0;
+}

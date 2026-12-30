@@ -1,6 +1,7 @@
 import { dequal } from 'dequal/lite'
 import type { Position } from '../core/model.ts'
 import { capture } from './capture.ts'
+import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
 let enabled = false
@@ -9,10 +10,58 @@ let ink: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
 let pending: ((saved: boolean) => void) | undefined
+const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
-function send(type: string, data: object = {}) {
+function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type]) {
   parent.postMessage({ ...data, type: `artiflux:${type}` }, '*')
 }
+
+// An opaque origin has no storage, and touching it throws. Pages commonly read a theme before anything else.
+for (const name of ['localStorage', 'sessionStorage']) {
+  const store: Record<string, string> = Object.create({
+    getItem: (key: string) => (Object.hasOwn(store, key) ? store[key] : null),
+    setItem(key: string, value: unknown) {
+      store[key] = String(value)
+    },
+    removeItem(key: string) {
+      delete store[key]
+    },
+    clear() {
+      for (const key of Object.keys(store)) delete store[key]
+    },
+    key: (index: number) => Object.keys(store)[index] ?? null,
+    get length() {
+      return Object.keys(store).length
+    },
+  })
+  Object.defineProperty(window, name, { value: store })
+}
+
+// The reviewer cannot see the console, so say what the page is missing.
+document.addEventListener('securitypolicyviolation', (e) => send('blocked', { url: e.blockedURI }))
+window.addEventListener(
+  'error',
+  (e) => {
+    const el = e.target
+    if (el instanceof HTMLLinkElement) send('blocked', { url: el.href })
+    else if (el instanceof HTMLScriptElement || el instanceof HTMLImageElement || el instanceof HTMLMediaElement)
+      send('blocked', { url: el.src })
+  },
+  true,
+)
+// Links can move this frame to another page of the delivery. Notes must name the page on screen.
+send('page', { url: location.href })
+window.addEventListener('click', (e) => {
+  const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
+  if (!link || enabled || e.defaultPrevented || !/^(https?|mailto):/.test(link.protocol)) return
+  if (!link.href.startsWith(delivery)) {
+    e.preventDefault()
+    send('blocked', { url: link.href })
+  } else if (link.target && link.target !== '_self') {
+    e.preventDefault()
+    location.href = link.href
+  }
+})
 
 function pointAt(box?: DOMRect) {
   if (!box) {
@@ -48,14 +97,23 @@ function selectorFor(node: Element): string {
 }
 
 function quoteOf(el: Element) {
-  return (el.textContent?.replace(/\s+/g, ' ').trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) =>
+    node.parentElement?.closest('script,style,template,[data-artiflux-overlay]')
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  )
+  let text = ''
+  while (text.length <= 256 && walker.nextNode())
+    text = (text + walker.currentNode.nodeValue).replace(/\s+/g, ' ').trimStart()
+  return (text.trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
 }
 
 function find(spot: Position) {
   if (!('selector' in spot) || !spot.selector) return
   try {
     const el = document.querySelector(spot.selector)
-    if (el && quoteOf(el) === spot.quote) return el
+    // A region is placed by its container's box, whose text may include a clock or a counter.
+    if (el && (spot.type === 'region' || quoteOf(el) === spot.quote)) return el
   } catch {}
   return undefined
 }
@@ -72,9 +130,8 @@ function region(el: Element, spot: Position) {
   )
 }
 
-type Pin = { spot?: Position; number: number; id: string }
-let pins: Pin[] = []
-let visiblePins: Pin[] = []
+let pins: HostMessages['pins']['pins'] = []
+let visiblePins = pins
 function matchPins() {
   visiblePins = pins.filter(({ spot }) => spot && 'selector' in spot && dequal(spot.context, context))
   schedule()
@@ -101,7 +158,7 @@ function draw() {
     button.dataset.artifluxOverlay = ''
     button.dataset.artifluxPin = pin.id
     button.textContent = String(pin.number)
-    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:21px;height:21px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
+    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
     button.onclick = () => send('pin', { id: pin.id })
     document.documentElement.append(button)
   }
@@ -112,32 +169,19 @@ function schedule() {
 
 window.addEventListener('message', (event) => {
   if (event.source !== parent || !event.data) return
-  const data = event.data
+  const data = event.data as HostMessage
   if (data.type === 'artiflux:mode') {
     ink = data.ink
     enabled = Boolean(data.enabled)
+    if (!enabled) cursor = undefined
     epoch++
     pinned = false
     selected = undefined
     drag = undefined
     pointAt()
+    if (data.keys) step(0)
   } else if (data.type === 'artiflux:focus') {
-    const el = dequal(data.context, context) && find(data)
-    if (!el) return send('miss')
-    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    if (data.rect) {
-      const r = region(el, { ...data, type: 'region' })
-      window.scrollBy({ top: r.y + r.height / 2 - innerHeight / 2, behavior })
-    } else el.scrollIntoView({ block: 'center', behavior })
-    selected = { ...data, type: data.rect ? 'region' : 'element' }
-    const attempt = ++epoch
-    schedule()
-    setTimeout(() => {
-      if (epoch === attempt) {
-        selected = undefined
-        pointAt()
-      }
-    }, 1650)
+    focus(data.spot, ++epoch, performance.now() + 2000)
   } else if (data.type === 'artiflux:pins') {
     pins = data.pins
     ink = data.ink
@@ -147,10 +191,60 @@ window.addEventListener('message', (event) => {
     pending = undefined
   }
 })
+// The page may still be rendering when the reviewer returns to a note.
+function focus(data: Position, attempt: number, deadline: number) {
+  if (epoch !== attempt) return
+  const el = dequal('context' in data ? data.context : undefined, context) ? find(data) : undefined
+  if (!el) {
+    if (performance.now() > deadline) send('miss', {})
+    else setTimeout(() => focus(data, attempt, deadline), 100)
+    return
+  }
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  if (data.type === 'region') {
+    const r = region(el, data)
+    window.scrollBy({ top: r.y + r.height / 2 - innerHeight / 2, behavior })
+  } else el.scrollIntoView({ block: 'center', behavior })
+  selected = data
+  schedule()
+  setTimeout(() => {
+    if (epoch === attempt) {
+      selected = undefined
+      pointAt()
+    }
+  }, 1650)
+}
 function target(e: MouseEvent) {
   return enabled && !pinned && e.target instanceof Element && !e.target.closest('[data-artiflux-pin]')
     ? e.target
     : undefined
+}
+// The page forgets its focused element while the reviewer writes the note.
+let cursor: HTMLElement | SVGElement | undefined
+let lent: HTMLElement | SVGElement | undefined
+/** Move the keyboard through everything visible on the page, whether or not it takes focus by itself. */
+function step(by: number) {
+  const items = [...document.body.querySelectorAll<HTMLElement | SVGElement>('*')].filter(
+    (el) =>
+      !el.closest('[data-artiflux-overlay]') &&
+      el.checkVisibility() &&
+      (el.matches('img,svg,canvas,video,input,select,textarea') ||
+        (!el.closest('svg') && [...el.childNodes].some((n) => n instanceof Text && n.data.trim()))),
+  )
+  const active = document.activeElement as HTMLElement
+  const at = items.indexOf(active === document.body && cursor ? cursor : active)
+  const next =
+    at < 0
+      ? items.find((el) => el.getBoundingClientRect().bottom > 0)
+      : items[Math.max(0, Math.min(items.length - 1, at + by))]
+  if (!next) return
+  cursor = next
+  lent?.removeAttribute('tabindex')
+  lent = next.tabIndex < 0 && !next.hasAttribute('tabindex') ? next : undefined
+  if (lent) lent.tabIndex = -1
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
+  pointAt(next.getBoundingClientRect())
 }
 function rect(e: PointerEvent) {
   const x = Math.max(0, Math.min(innerWidth, e.clientX)),
@@ -188,55 +282,58 @@ window.addEventListener('pointerout', (e) => {
 })
 window.addEventListener(
   'pointerup',
-  async (e) => {
+  (e) => {
     if (!enabled || !drag || pinned) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    let el = drag.el
+    const { el } = drag
     const box = rect(e)
     drag = undefined
-    const crop = box.width >= 5 && box.height >= 5
-    if (crop)
-      while (el.parentElement) {
-        const b = el.getBoundingClientRect()
-        if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
-        el = el.parentElement
-      }
-    const r = el.getBoundingClientRect()
-    if (!r.width || !r.height) return
-    const area = crop ? box : r
-    const clip = (v: number) => Math.min(1, Math.max(0, v))
-    const spot: Position = crop
-      ? {
-          type: 'region',
-          selector: selectorFor(el),
-          quote: quoteOf(el),
-          context,
-          rect: {
-            x: clip((box.x - r.x) / r.width),
-            y: clip((box.y - r.y) / r.height),
-            width: clip(box.width / r.width),
-            height: clip(box.height / r.height),
-          },
-          viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
-        }
-      : { type: 'element', selector: selectorFor(el), quote: quoteOf(el), context }
-    selected = spot
-    pinned = true
-    pointAt(area)
-    const attempt = ++epoch
-    const png = crop ? await capture(box).catch(() => undefined) : undefined
-    if (attempt === epoch)
-      send('pick', {
-        ...spot,
-        x: e.clientX,
-        y: e.clientY,
-        box: area.toJSON(),
-        png,
-      })
+    void choose(el, e.clientX, e.clientY, box)
   },
   true,
 )
+async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
+  const crop = box.width >= 5 && box.height >= 5
+  if (crop)
+    while (el.parentElement) {
+      const b = el.getBoundingClientRect()
+      if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
+      el = el.parentElement
+    }
+  const r = el.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  const area = crop ? box : r
+  const clip = (v: number) => Math.min(1, Math.max(0, v))
+  const spot = crop
+    ? {
+        type: 'region' as const,
+        selector: selectorFor(el),
+        quote: quoteOf(el),
+        context,
+        rect: {
+          x: clip((box.x - r.x) / r.width),
+          y: clip((box.y - r.y) / r.height),
+          width: clip(box.width / r.width),
+          height: clip(box.height / r.height),
+        },
+        viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
+      }
+    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el), context }
+  selected = spot
+  pinned = true
+  pointAt(area)
+  const attempt = ++epoch
+  const png = crop ? await capture(box).catch(() => undefined) : undefined
+  if (attempt === epoch)
+    send('pick', {
+      ...spot,
+      x,
+      y,
+      box: area.toJSON(),
+      png,
+    })
+}
 window.addEventListener(
   'click',
   (e) => {
@@ -252,10 +349,19 @@ window.addEventListener('resize', schedule)
 window.addEventListener(
   'keydown',
   (e) => {
-    if (enabled && e.key === 'Escape') {
+    if (!enabled) return
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (e.key === 'Escape') {
       epoch++
-      send('cancel')
-    }
+      send('cancel', {})
+    } else if (!pinned && by) step(by)
+    else if (!pinned && e.key === 'Enter' && document.activeElement !== document.body) {
+      const el = document.activeElement!
+      const { x, y, width, height } = el.getBoundingClientRect()
+      void choose(el, x + width / 2, y + height)
+    } else return
+    e.preventDefault()
+    e.stopImmediatePropagation()
   },
   true,
 )

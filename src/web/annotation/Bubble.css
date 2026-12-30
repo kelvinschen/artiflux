@@ -1,0 +1,71 @@
+.bubble {
+  --size: 18px;
+  --fill: color-mix(in srgb, var(--accent) 20%, white);
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+  font-size: calc(var(--size) / 2);
+  font-weight: 600;
+  line-height: 1;
+  /* It swings from its tail. */
+  transform-origin: 12% 88%;
+  transition:
+    scale var(--glide) var(--spring),
+    rotate var(--glide) var(--spring),
+    color var(--quick) var(--ease);
+}
+:where(.talk[aria-pressed="true"], .item[aria-current] + .talk) .bubble {
+  --fill: color-mix(in srgb, var(--accent) 32%, white);
+}
+.bubble:not(:has(span)) {
+  --line: var(--quiet);
+  --fill: transparent;
+}
+.bubble > * {
+  grid-area: 1 / 1;
+}
+/* The tail puts the middle of the bubble above that of the icon. */
+.bubble > span {
+  margin-bottom: calc(var(--size) / 12);
+}
+.talk .bubble > svg {
+  width: var(--size);
+  height: var(--size);
+  stroke: var(--line, var(--fill));
+  stroke-width: 1.5;
+  fill: var(--fill);
+  transition:
+    stroke var(--quick) var(--ease),
+    fill var(--quick) var(--ease);
+}
+.talk {
+  flex: none;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+}
+.talk:hover .bubble {
+  scale: 1.12;
+  rotate: -7deg;
+}
+.talk:active .bubble {
+  scale: 0.92;
+  rotate: 0deg;
+}
+.talk:is(:hover, :focus-visible) .bubble {
+  --line: var(--accent);
+  --fill: var(--accent);
+  color: var(--paper);
+}
+@media (forced-colors: active) {
+  .talk .bubble > svg {
+    stroke: ButtonText;
+    fill: ButtonFace;
+  }
+}
+.hint:has(.truncate) {
+  display: grid;
+  gap: 3px;
+  max-width: 260px;
+}

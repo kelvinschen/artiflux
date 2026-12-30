@@ -1,0 +1,47 @@
+.composer .truncate {
+  display: block;
+  color: var(--sub);
+}
+.composer textarea {
+  margin-top: 10px;
+  resize: none;
+}
+.composer p {
+  overflow-wrap: anywhere;
+  margin: 4px 0 10px;
+}
+.composer:is(.floating-editor, .inline-editor) {
+  background: var(--paper);
+  border-radius: var(--corner);
+  overflow: clip;
+}
+:is(.floating-editor, .inline-editor) > .composer-content {
+  padding: 10px 13px 12px;
+  max-height: min(75dvh, 510px);
+  overflow: auto;
+}
+.composer-content > small {
+  color: var(--quiet);
+}
+/* As tall as the unfolded editor, so only the editor itself takes the pointer. */
+.beside {
+  z-index: 5;
+  pointer-events: none;
+}
+.floating-editor {
+  transition: filter var(--quick) var(--ease);
+  width: min(326px, 100vw - 20px);
+  box-shadow: var(--shadow-lg);
+}
+.floating-editor:not([data-extending], [inert]) {
+  pointer-events: auto;
+}
+.floating-editor[data-extending] {
+  filter: opacity(0.06);
+}
+.inline-editor {
+  box-shadow: var(--shadow-sm);
+}
+.composer blockquote {
+  font-size: var(--meta);
+}

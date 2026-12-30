@@ -37,7 +37,8 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
     { type: 'markdown', line: 1, end_line: 1 },
   ])
   await page.getByRole('button', { name: '打开 index.html' }).click()
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await page.getByRole('tab', { name: '全部文件 1' }).click()
   await page.locator('.thread .excerpt').last().click()
   await expect(page.locator('.margin-ink')).toBeVisible()
   await expect(page.locator('.prose h1')).toBeInViewport()
@@ -82,7 +83,7 @@ test('Markdown accepts drags from between blocks and link text with the sidebar 
   sample,
 }) => {
   await page.goto(`${sample.url}?file=review.md`)
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.capsule').click()
   const first = (await page.locator('.prose li').first().boundingBox())!
   const last = (await page.locator('.prose li').last().boundingBox())!
@@ -115,7 +116,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   sample,
 }) => {
   await page.goto(`${sample.url}?file=style.css`)
-  await page.getByRole('button', { name: '标注', exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.capsule').click()
   await drag(page, '[data-source="8"]', '[data-source="3"]')
   await expect(page.locator('.line-ink')).toBeVisible()
@@ -213,7 +214,7 @@ test('Shift reaches the line under the editor and deleting a focused note keeps 
   await expect(field).toHaveValue('不要失去输入内容')
   await field.press('Enter')
   await expect(field).toHaveCount(0)
-  await page.getByLabel('标注', { exact: true }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
   await expect(page).toHaveURL(/comment=/)
   await page.getByLabel('删除标注').click()
@@ -301,7 +302,7 @@ test('Escape and outside clicks fold the editor up without shifting its top edge
   await page.locator('.capsule').click()
   const editor = page.locator('.composer')
   for (const inline of [false, true]) {
-    if (inline) await page.getByRole('button', { name: '标注', exact: true }).click()
+    if (inline) await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
     await page.locator('.prose h1').click()
     await page.getByLabel('标注意见').fill('取消这条')
     await expect.poll(() => editor.evaluate((node) => node.style.height)).toBe('auto')
@@ -315,8 +316,13 @@ test('Escape and outside clicks fold the editor up without shifting its top edge
       }
       return frames
     })
-    if (inline) await page.locator('.prose li').first().click()
-    else await page.keyboard.press('Escape')
+    if (inline) {
+      // A written opinion survives a stray click. An empty editor does not need to.
+      await page.locator('.prose li').first().click()
+      await expect(page.getByLabel('标注意见')).toHaveValue('取消这条')
+      await page.getByLabel('标注意见').fill('')
+      await page.locator('.prose li').first().click()
+    } else await page.keyboard.press('Escape')
     await expect(editor).toHaveCount(0)
     const frames = await samples
     const [first] = frames
@@ -374,4 +380,74 @@ test('holding the pointer at the bottom continues whole-line selection to the la
   await page.mouse.up()
   await expect(page.locator('.composer code')).toHaveText('L4–L60')
   await expect(page.getByLabel('标注意见')).toBeFocused()
+})
+
+test('code gets its colors in source and in Markdown, while notes keep their place', async ({ page, sample }) => {
+  const colored = (kind: string) =>
+    page.evaluate(
+      (name) =>
+        [...(CSS.highlights.get(name) ?? [])].map(({ startContainer, startOffset, endOffset }) =>
+          startContainer.textContent!.slice(startOffset, endOffset).trim(),
+        ),
+      `code-${kind}`,
+    )
+  writeFileSync(join(sample.dir, 'fare.ts'), "// 票价\r\nconst fare = 28\r\nconst kind = '夜班'\r\n")
+  writeFileSync(
+    join(sample.dir, 'fare.md'),
+    "# 票价\n\n```ts\nconst fare = 28\nconst kind = '夜班'\n```\n\n```nonsense\nconst plain = 1\n```\n",
+  )
+  writeFileSync(join(sample.dir, 'fare.unknown'), 'const fare = 28\n')
+  const { ref, url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=fare.ts`)
+  await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
+  expect(await colored('quiet')).toEqual(['// 票价', '=', '='])
+  expect(await colored('number')).toEqual(['28'])
+  expect((await colored('string')).join('')).toBe("'夜班'")
+
+  await page.getByRole('button', { name: '打开 fare.unknown' }).click()
+  await expect(page.locator('[data-source]')).toHaveText('const fare = 28')
+  await expect.poll(() => colored('keyword')).toEqual([])
+
+  await page.goto(`${url}?file=fare.md`)
+  await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
+  await page.locator('.capsule').click()
+  const code = (await page.locator('pre code').first().boundingBox())!
+  const letter = await page
+    .locator('pre code')
+    .first()
+    .evaluate((el) => {
+      const range = document.createRange()
+      range.setStart(el.firstChild!, 6)
+      range.setEnd(el.firstChild!, 10)
+      return range.getBoundingClientRect().toJSON() as DOMRect
+    })
+  await page.mouse.move(letter.x + 1, code.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(letter.x + letter.width - 1, code.y + 10, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator('.composer blockquote')).toHaveText('fare')
+  await page.getByLabel('标注意见').fill('核对票价')
+  await page.getByLabel('标注意见').press('Enter')
+  await expect(page.getByLabel('标注意见')).toHaveCount(0)
+  expect(await colored('keyword')).toEqual(['const', 'const'])
+  const [note] = sample.cli('annotate', ref).annotations
+  expect(note.positions).toMatchObject([{ type: 'markdown', line: 4, end_line: 4, quote: 'fare' }])
+})
+
+test('a page cannot break the review window with forged selections', async ({ page, sample }) => {
+  await page.goto(sample.url)
+  await page.locator('.capsule').click()
+  const frame = page.frames().find((f) => f.parentFrame())!
+  await frame.waitForLoadState()
+  await frame.evaluate(async () => {
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const pick = { type: 'artiflux:pick', x: 1, y: 1, box, selector: 'h1', quote: '伪造' }
+    for (const forged of [{ context: { n: 1n } }, { rect: { x: 1n } }, { rect: {} }, { box: 'x' }]) {
+      parent.postMessage({ ...pick, ...forged }, '*')
+      // Each one has its own chance to be shown.
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    }
+    parent.postMessage({ ...pick, quote: '有效' }, '*')
+  })
+  await expect(page.locator('.composer blockquote')).toHaveText('有效')
 })

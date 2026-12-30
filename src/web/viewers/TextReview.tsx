@@ -1,15 +1,27 @@
-import { memo, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  memo,
+  type PointerEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import type { Position } from '../../core/model.ts'
-import type { Surface } from '../review.ts'
-import { scrollBehavior } from '../review.ts'
-import { Button } from '../ui/index.tsx'
+import { Pin } from '../annotation/Pin.tsx'
+import type { Surface } from '../annotation/surface.ts'
+import { useFlash } from '../annotation/useFlash.ts'
+import { scrollBehavior } from '../ui/index.tsx'
 import { locateSpot, pick, selectable, sourceSpan } from './anchors.ts'
+import { useCodeColors } from './useCodeColors.ts'
 
-export const Source = memo(function Source({ text }: { text: string }) {
+export const Source = memo(function Source({ text, file }: { text: string; file: string }) {
+  const root = useRef<HTMLDivElement>(null)
+  useCodeColors(root, text, file)
   const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
   return (
-    <div className="source-lines">
+    <div ref={root} className="source-lines">
       {lines.map((s, i) => (
         <div key={i} data-source={i + 1}>
           {s}
@@ -37,7 +49,7 @@ function position(root: HTMLElement, p: Position) {
 
 function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; drag?: Position }) {
   const { focus, selection, pins } = surface
-  const [flash, setFlash] = useState<Position>()
+  const [flash, showFlash] = useFlash<Position>()
   const [, resize] = useState(0)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => resize((n) => n + 1))
@@ -68,12 +80,7 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
     if (Math.abs(area.scrollTop - top) > area.clientHeight)
       area.scrollTop = top + Math.sign(area.scrollTop - top) * area.clientHeight * 0.4
     area.scrollTo({ top, behavior: scrollBehavior() })
-    setFlash(focus.spot)
-    const timer = window.setTimeout(() => setFlash(undefined), 1900)
-    return () => {
-      clearTimeout(timer)
-      setFlash(undefined)
-    }
+    return showFlash(focus.spot)
   }, [focus, root])
   const positions = drag
     ? [...(selection?.positions ?? []), drag]
@@ -104,15 +111,12 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
         note.positions.map((p, i) => {
           const h = position(root, p)
           return h ? (
-            <Button
-              className="pin"
+            <Pin
               key={`${note.id}-${i}`}
+              note={note}
               style={{ top: h.top, left: Math.max(1, h.left - 24) }}
-              aria-label={`标注 ${note.number}`}
               onClick={() => surface.onFocus(note, i)}
-            >
-              {note.number}
-            </Button>
+            />
           ) : null
         }),
       )}
@@ -129,13 +133,14 @@ export function TextReview({
   children: ReactNode
   source: boolean
 }) {
-  const { mark, onPick, selection } = surface
+  const { mark, keys, onPick, selection } = surface
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const start = useRef<HTMLElement | null>(null)
   const [drag, setDrag] = useState<Position>()
   const [native, setNative] = useState(false)
   const live = useRef<HTMLDivElement>(null)
   const scrollFrame = useRef(0)
+  const cursor = useRef<HTMLElement>(undefined)
   useLayoutEffect(() => {
     const guide = live.current
     if (!native || !root || !guide) return
@@ -168,6 +173,40 @@ export function TextReview({
     }
     return () => cancelAnimationFrame(scrollFrame.current)
   }, [mark])
+  /** Move the keyboard to the next piece of content that can carry a note. */
+  function step(by: number) {
+    const items = [...root!.querySelectorAll<HTMLElement>(selectable)]
+    const { top } = root!.parentElement!.getBoundingClientRect()
+    let at = items.indexOf(cursor.current!)
+    if (at < 0) {
+      at = items.findIndex((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > top)
+      by = 0
+    }
+    do at += by
+    while (items[at] && !items[at].checkVisibility())
+    if (!items[at]) return
+    cursor.current = items[at]
+    items[at].tabIndex = -1
+    items[at].focus()
+  }
+  useLayoutEffect(() => {
+    if (!keys) cursor.current = undefined
+    else if (root && !selection) step(0)
+  }, [root, keys, !selection])
+  function key(e: KeyboardEvent<HTMLElement>) {
+    if (!mark || selection) return
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (by) step(by)
+    else if (e.key === 'Enter' && e.target === cursor.current) {
+      getSelection()?.removeAllRanges()
+      const el = cursor.current!
+      const hit = source ? sourceSpan(el, el, true) : pick(el)
+      if (!hit) return
+      const box = el.getBoundingClientRect()
+      onPick({ extendable: true, positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
+    } else return
+    e.preventDefault()
+  }
   function row(area: HTMLElement, y: number) {
     const r = area.getBoundingClientRect()
     const hit = document
@@ -227,7 +266,7 @@ export function TextReview({
       if (hit)
         onPick(
           {
-            kind: 'note',
+            extendable: true,
             positions: [hit],
             x: e.clientX,
             y: e.clientY,
@@ -241,7 +280,11 @@ export function TextReview({
   return (
     <section
       className="reader"
+      data-adjusts="shift"
       aria-label={surface.file}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs keyboard focus
+      tabIndex={0}
+      onKeyDown={key}
       data-mark={mark || undefined}
       data-selecting={native || undefined}
       onPointerDown={down}

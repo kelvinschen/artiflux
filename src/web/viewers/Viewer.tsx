@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { lineFileLimit, webFileLimit } from '../../core/model.ts'
+import type { Result, Surface } from '../annotation/surface.ts'
 import { contentUrl, original, rawUrl } from '../client.ts'
-import { type Editor, format, type Surface } from '../review.ts'
+import { format } from '../format.ts'
 import { Frame } from './Frame.tsx'
+import { Sound, Video } from './Media.tsx'
 import { Picture } from './Picture.tsx'
 import { Source, TextReview } from './TextReview.tsx'
 import './Reader.css'
@@ -17,14 +19,14 @@ interface Props {
   source: boolean
   comparing: boolean
   hash?: string
-  onFile: (file: string, hash?: string) => void
-  onEditor: (editor: Editor) => void
+  onFile: (file: string, place?: { hash?: string }) => void
+  onResult: (result: Result) => void
 }
 function Unavailable({ surface: s, label }: { surface: Surface; label: string }) {
   return (
     <div className="empty">
       {label}
-      <a className="download" download href={rawUrl(s.view.ref, s.file)}>
+      <a className="download" download href={rawUrl(s.view, s.file)}>
         <Download />
         下载原文件
       </a>
@@ -35,21 +37,21 @@ function Unavailable({ surface: s, label }: { surface: Surface; label: string })
 function TextFile({ surface: s, source, onFile, hash }: Props) {
   const { file, view } = s
   const record = view.files.find((f) => f.path === file)!
-  const { data, error } = useQuery(original(view.ref, file, record.oid))
+  const { data, error } = useQuery(original(view, file, record.oid))
   if (error) return <Unavailable surface={s} label={error.message} />
-  if (data === undefined) return <p className="empty">读取中…</p>
+  if (data === undefined) return <p className="empty waiting">读取中…</p>
   if (data.includes('\0')) return <Unavailable surface={s} label="二进制文件" />
   if (record.size > lineFileLimit) return <pre className="raw-text">{data}</pre>
   if (!source && format(file) === 'data') return <Data surface={s} text={data} />
   return (
     <TextReview surface={s} source={source}>
       {source ? (
-        <Source text={data} />
+        <Source text={data} file={file} />
       ) : (
         <Document
           text={data}
           file={file}
-          reference={view.ref}
+          content={view.content}
           assets={view.ref.startsWith('draft-') ? view.files : undefined}
           onFile={onFile}
           hash={hash}
@@ -93,21 +95,18 @@ export function Viewer(props: Props) {
         )}
       </div>
     )
-  const mediaUrl = () =>
-    contentUrl(s.view.ref, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
-  if (/\.(mp4|webm|mov|mp3|wav)$/i.test(s.file)) {
-    const Player = /\.(mp3|wav)$/i.test(s.file) ? 'audio' : 'video'
-    return <Player className="media" controls preload="metadata" src={mediaUrl()} />
-  }
+  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
+  if (kind === 'video') return <Video key={record.oid} surface={s} src={mediaUrl()} />
+  if (kind === 'audio') return <Sound key={record.oid} surface={s} src={mediaUrl()} size={record.size} />
   if (kind === 'binary') return <Unavailable surface={s} label="暂不支持预览此格式" />
   if (kind === 'text') return props.comparing ? null : <TextFile {...props} source />
   const hidden = { ...s, mark: false, selection: undefined, pins: [], focus: undefined }
   const preview = source ? hidden : s
   return (
-    <Suspense fallback={<div className="empty">读取中…</div>}>
+    <Suspense fallback={<div className="empty waiting">读取中…</div>}>
       <Tab active={!source}>
         {kind === 'html' ? (
-          <Frame surface={preview} onEditor={props.onEditor} />
+          <Frame surface={preview} onResult={props.onResult} onFile={props.onFile} />
         ) : kind === 'image' ? (
           <Picture key={record.oid} surface={preview} src={mediaUrl()} />
         ) : (
@@ -116,7 +115,7 @@ export function Viewer(props: Props) {
       </Tab>
       {!props.comparing && (
         <Tab active={source}>
-          <TextFile {...props} source surface={source ? s : hidden} />
+          <TextFile key={s.file} {...props} source surface={source ? s : hidden} />
         </Tab>
       )}
     </Suspense>

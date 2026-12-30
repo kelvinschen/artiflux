@@ -12,8 +12,9 @@ import { File, FileDiff, useVirtualizer, Virtualizer } from '@pierre/diffs/react
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FileEntry, Revision } from '../../core/model.ts'
+import type { Focus } from '../annotation/surface.ts'
 import { original } from '../client.ts'
-import type { Focus } from '../review.ts'
+import { theme } from './highlight.ts'
 
 type Renderer = VirtualizedFile<undefined, undefined> | VirtualizedFileDiff<undefined, undefined>
 
@@ -78,7 +79,7 @@ function SourceLines({
       themeType: 'light' as const,
       overflow: narrow || /\.(?:md|markdown)$/i.test(data.name) ? ('wrap' as const) : ('scroll' as const),
       hunkSeparators: 'metadata' as const,
-      theme: 'github-light-default',
+      theme,
       diffIndicators: 'classic' as const,
       lineDiffType: 'word-alt' as const,
       disableFileHeader: true,
@@ -193,15 +194,15 @@ export default function Diff({
     queryKey: ['diff', left.ref, right.ref, file],
     staleTime: Infinity,
     queryFn: async ({ client }) => {
-      async function read(ref: string, f?: FileEntry) {
+      async function read(view: Revision, f?: FileEntry) {
         if (!f) return null
         if (f.size > 2_000_000) throw Error('文件较大，请分别查看两版源码')
-        const contents = await client.fetchQuery(original(ref, file, f.oid))
+        const contents = await client.fetchQuery(original(view, file, f.oid))
         if (contents.includes('\0')) throw Error('此文件无法按文本对比')
         return { name: file, contents }
       }
-      if (same) return read(right.ref, afterFile)
-      const [before, after] = await Promise.all([read(left.ref, beforeFile), read(right.ref, afterFile)])
+      if (same) return read(right, afterFile)
+      const [before, after] = await Promise.all([read(left, beforeFile), read(right, afterFile)])
       return parseDiffFromFile(before, after)
     },
   })
@@ -214,7 +215,7 @@ export default function Diff({
           {error.message}
         </div>
       ) : !data ? (
-        <div className="empty">正在比较…</div>
+        <div className="empty waiting">正在比较…</div>
       ) : (
         <Virtualizer className="diff-scroller">
           <SourceLines data={data} narrow={narrow} target={target} settle={settle} side={side} />

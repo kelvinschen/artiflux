@@ -52,6 +52,17 @@ export function sourceSpan(start: HTMLElement, end: HTMLElement, commit = false)
   return { type: 'source' as const, line: Math.min(a, b), end_line: Math.max(a, b), quote }
 }
 
+// Code keeps its line breaks, so a selection inside it has exact source lines.
+function sourceLine(block: HTMLElement, at: number, last: boolean) {
+  const from = Number(block.dataset.block),
+    to = Number(block.dataset.end)
+  if (block.localName !== 'pre' || block.querySelector('details')) return last ? to : from
+  const text = block.textContent
+  const breaks = (s: string) => s.split('\n').length - 1
+  const fence = to - from > breaks(text.replace(/\n$/, '')) ? 1 : 0
+  return from + fence + breaks(last ? text.slice(0, at).replace(/\n$/, '') : text.slice(0, at))
+}
+
 export function pick(start: HTMLElement): Position | undefined {
   if (start.dataset.pointer !== undefined) {
     return { type: 'json', pointer: start.dataset.pointer, quote: start.dataset.value ?? trim(start.textContent) }
@@ -85,8 +96,8 @@ export function pick(start: HTMLElement): Position | undefined {
   if (a < 0 || b < 0) return
   return {
     type: 'markdown',
-    line: Number(first.block.dataset.block),
-    end_line: Number(last.block.dataset.end),
+    line: sourceLine(first.block, first.at, false),
+    end_line: sourceLine(last.block, last.at, true),
     block: a,
     start: first.at,
     end_block: b,

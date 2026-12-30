@@ -1,0 +1,140 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  grid-column: 2;
+  grid-row: 1;
+  padding: 0 11px 0 18px;
+  gap: 10px;
+}
+.compact-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.compact-brand .icon {
+  margin-left: -7px;
+}
+.compact-brand :where(.brand) span {
+  display: none;
+}
+.place {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 8px;
+}
+.place .message {
+  display: none;
+}
+.separator {
+  color: var(--quiet);
+  opacity: 0.45;
+}
+.file {
+  color: var(--ink);
+  font-weight: 500;
+}
+.file span {
+  color: var(--quiet);
+  font-weight: 430;
+}
+.place .exit svg {
+  width: 13px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 2px;
+}
+/* The discussion is not one of the tools for the file. */
+.toolbar .tools > [aria-pressed] {
+  margin-left: 12px;
+}
+.toolbar .bubble {
+  --size: 22px;
+}
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--well);
+  border-radius: var(--pill);
+  padding: 3px;
+  margin-right: 5px;
+  --chosen: var(--paper);
+}
+.view-switch::before {
+  border-radius: var(--pill);
+  box-shadow: var(--shadow-sm), var(--control-tone);
+}
+.view-switch .icon {
+  min-width: 30px;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: var(--pill);
+}
+.view-switch .icon[aria-pressed="true"] {
+  color: var(--ink);
+}
+@supports not (anchor-scope: --chosen) {
+  .view-switch .icon[aria-pressed="true"] {
+    background: var(--paper);
+  }
+}
+@media (max-width: 1090px) {
+  .compact-brand:has(.icon) .brand {
+    display: none;
+  }
+}
+@media (max-width: 730px) {
+  .toolbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .tools {
+    gap: 0;
+  }
+  .toolbar .tools > [aria-pressed] {
+    margin-left: 6px;
+  }
+  .view-switch {
+    margin-right: 2px;
+  }
+  .view-switch .icon {
+    min-width: 25px;
+  }
+}
+@media (max-width: 500px) {
+  .place {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+  }
+  .place > * {
+    max-width: 100%;
+  }
+  .place .separator {
+    display: none;
+  }
+  .place :is(.name, .version) {
+    font-size: var(--meta);
+  }
+  .place .version {
+    padding-block: 2px;
+  }
+  .tools > .icon {
+    min-width: 30px;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 360px) {
+  .toolbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 2px;
+  }
+  .place {
+    flex-basis: calc(100% - 60px);
+  }
+}

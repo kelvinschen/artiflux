@@ -1,15 +1,23 @@
 import { z } from 'zod'
+import { labelPattern, Problem } from './model.ts'
+
+export function validate(result: { success: boolean }) {
+  if (!result.success) throw new Problem('INVALID_REQUEST', 'Check the fields in the request.')
+}
 
 const quote = z.string().max(2048)
 const offset = z.int().nonnegative()
 const line = z.int().positive()
 const fraction = z.number().min(0).max(1)
+const seconds = z.number().nonnegative()
 const rect = z.object({ x: fraction, y: fraction, width: fraction, height: fraction })
 const viewport = z.object({ width: line, height: line, scroll_x: z.number(), scroll_y: z.number() })
 const context = z.record(z.string(), z.unknown()).optional()
 const selector = z.string().min(1).max(2048)
 
 const lines = { line, end_line: line, quote }
+/** In a video: the frame, and the end when the remark covers what follows. */
+const frame = { time: seconds.optional(), end_time: seconds.optional() }
 const cell = { row: offset, column: offset, column_name: quote }
 const position = z.discriminatedUnion('type', [
   z.object({ type: z.literal('element'), selector, quote, context }),
@@ -27,10 +35,12 @@ const position = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('cell'), ...lines, ...cell }),
   z.object({ type: z.literal('json'), pointer: z.string(), quote }),
-  z.object({ type: z.literal('point'), rect }),
+  z.object({ type: z.literal('time'), start: seconds, end: seconds }),
+  z.object({ type: z.literal('point'), rect, ...frame }),
   z.object({
     type: z.literal('region'),
     rect,
+    ...frame,
     quote: quote.optional(),
     selector: selector.optional(),
     viewport: viewport.optional(),
@@ -54,10 +64,44 @@ export const changeInput = z.object({ ref: z.string(), message: z.string().trim(
 export const resultInput = z.object({
   ref: z.string(),
   target: z.string(),
-  key: z.string(),
+  key: z
+    .string()
+    .max(128)
+    .regex(/^(?=.*\S)\P{Cc}+$/u),
   payload: z.unknown().nonoptional(),
   request_id,
 })
 
+const signature = { author: z.string().regex(labelPattern), created_at: z.iso.datetime() }
+const id = z.string().regex(/^(?:[0-9a-f]{10}|[0-9a-f]{24})$/)
+/** Feedback that moves to a server together with its Artifact. */
+export const importInput = z.strictObject({
+  ref: z.string(),
+  notes: z.array(
+    z
+      .strictObject({
+        id,
+        target: z.string().optional(),
+        positions: z.array(position).max(48),
+        screenshot: z.object({ width: line, height: line }).optional(),
+        png: z.base64().optional(),
+        text: z.string(),
+        status: z.enum(['open', 'resolved']),
+        replies: z.array(
+          z.strictObject({
+            action: z.enum(['reply', 'resolve', 'reopen']),
+            text: z.string().optional(),
+            request_id,
+            ...signature,
+          }),
+        ),
+        ...signature,
+      })
+      .refine((note) => !note.screenshot === !note.png),
+  ),
+  results: z.array(resultInput.pick({ target: true, key: true, payload: true }).extend({ id, ...signature })),
+})
+
 export type Position = z.infer<typeof position>
 export type AnnotationInput = z.infer<typeof annotationInput>
+export type ImportInput = z.infer<typeof importInput>

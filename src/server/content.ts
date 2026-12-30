@@ -23,35 +23,73 @@ export class Content {
     this.reader = new BlobReader(lib.history)
   }
 
+  /**
+   * The sandbox sends no cookies, so the address itself has to carry the permission to read.
+   * It opens this one revision, whose content its holder could already copy.
+   */
+  private address = (key: string) => `/content/${key}.${this.lib.catalog.seal(`content:${key}`)}/`
+
+  private draft(key: string) {
+    const { name, directory } = this.lib.catalog.find(key.slice(6))
+    requireValue(directory && !this.lib.shared, 'NOT_FOUND', 'No working directory for this artifact.')
+    return { name, directory }
+  }
+
   view(key: string): Revision {
     if (key.startsWith('draft-')) {
-      const artifact = this.lib.catalog.find(key.slice(6))
+      const artifact = this.draft(key)
       const root = directory(artifact.directory, this.lib.home)
       requireValue(root === artifact.directory, 'NO_DIRECTORY', 'The working directory has moved.')
       const files = inventory(root).map(({ path, size, stamp }) => ({ path, size, oid: stamp }))
-      return { ref: key, name: artifact.name, entry: entry(files), message: '', files, versions: [] }
+      return {
+        ref: key,
+        content: this.address(key),
+        name: artifact.name,
+        entry: entry(files),
+        message: '',
+        files,
+        versions: [],
+      }
     }
-    const { artifact, current, versions, files } = this.lib.revision(parseRef(key, this.lib.origin))
-    const ref = fixed({ id: artifact.id, version: current.version })
-    // Cache file indexes by immutable ref. The version menu can still discover new deliveries.
-    if (!this.manifests.has(ref)) {
-      if (this.manifests.size >= 8) this.manifests.delete(this.manifests.keys().next().value!)
-      this.manifests.set(ref, new Map(files.map((f) => [f.path, f])))
+    const target = parseRef(key, this.lib.origin)
+    this.lib.catalog.hosted(target.id)
+    const { artifact, current, versions, files } = this.lib.revision(target)
+    return {
+      ref: fixed({ id: artifact.id, version: current.version }),
+      content: this.address(`${artifact.id}@${current.commit}`),
+      name: artifact.name,
+      message: current.message,
+      entry: entry(files),
+      files,
+      versions,
     }
-    return { ref, name: artifact.name, message: current.message, entry: entry(files), files, versions }
   }
 
-  async file(key: string, path: string) {
+  async file(sealed: string, path: string) {
+    const [key, seal = ''] = sealed.split('.')
+    requireValue(
+      this.lib.catalog.sealed(`content:${key}`, seal),
+      'DENIED',
+      'Open this file from its review window.',
+    )
     if (key.startsWith('draft-')) {
-      const { directory } = this.lib.catalog.find(key.slice(6))
+      const { directory } = this.draft(key)
       const current = await workingFile(directory, path)
       checkSize(current.size)
       return readFile(current.file)
     }
-    if (!this.manifests.has(key)) {
-      requireValue(this.view(key).ref === key, 'VERSION_REQUIRED', 'Use a fixed delivery or a preview URL.')
+    // A removed artifact stays readable neither from this cache nor from Git.
+    const [id, commit] = key.split('@')
+    this.lib.catalog.hosted(id)
+    let files = this.manifests.get(key)
+    if (!files) {
+      const { history } = this.lib
+      requireValue(history.contains(history.head(id), commit), 'NOT_FOUND', 'This delivery was removed.')
+      files = new Map(history.files(commit).map((f) => [f.path, f]))
+      if (this.manifests.size >= 8) this.manifests.delete(this.manifests.keys().next().value!)
+      this.manifests.set(key, files)
     }
-    const file = this.manifests.get(key)?.get(path)
+    const file = files.get(path)
     requireValue(file, 'FILE_NOT_FOUND', 'The file is not in this version.')
     checkSize(file.size)
     return this.reader.read(file)

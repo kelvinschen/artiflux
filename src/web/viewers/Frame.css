@@ -1,0 +1,25 @@
+iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+/* A sandboxed page would take the pointer as soon as a drag crosses it. */
+.app:has(.resize[data-dragging]) iframe {
+  pointer-events: none;
+}
+.blocked {
+  flex: none;
+  color: var(--sub);
+  background: var(--mark-over);
+  font-size: var(--meta);
+}
+.blocked summary {
+  border: 0;
+  padding: 7px 14px;
+}
+.blocked code {
+  display: block;
+  padding: 0 14px 6px;
+  overflow-wrap: anywhere;
+}
