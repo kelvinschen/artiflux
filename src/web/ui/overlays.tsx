@@ -3,14 +3,18 @@ import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ReactNode } from 'react'
 
-export function Tool({ label, ...props }: Tooltip.Trigger.Props & { label: string }) {
+export function Tool({
+  label,
+  hint = label,
+  ...props
+}: Tooltip.Trigger.Props & { label: string; hint?: ReactNode }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger type={props.render ? undefined : 'button'} className="icon" aria-label={label} {...props} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6} collisionPadding={8}>
           <Tooltip.Popup role="tooltip" className="hint">
-            {label}
+            {hint}
           </Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>

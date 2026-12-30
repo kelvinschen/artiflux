@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { type ClientResponse, DetailedError, hc, parseResponse } from 'hono/client'
-import { type AnnotationInput, type ImportInput, Problem, type ReviewInput, requireValue } from '../core/model.ts'
+import { type AnnotationInput, type ImportInput, Problem, requireValue } from '../core/model.ts'
 import type { Api } from '../server/api.ts'
 import type { RemoteApi } from '../server/remote.ts'
 
@@ -66,7 +66,6 @@ export class Remote {
   feedback = (ref: string, target?: string) =>
     answer(this.url, parseResponse(this.api.feedback.$get({ query: { ref, target } })))
   annotate = (json: AnnotationInput) => answer(this.url, parseResponse(this.api.annotations.$post({ json })))
-  review = (json: ReviewInput) => answer(this.url, parseResponse(this.api.reviews.$post({ json })))
   import = (json: ImportInput) => answer(this.url, parseResponse(this.sync.import.$post({ json })))
   remove = (id: string) => answer(this.url, parseResponse(this.sync.remove.$post({ json: { id } })))
 

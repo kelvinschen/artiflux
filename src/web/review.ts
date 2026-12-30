@@ -24,7 +24,14 @@ export type Surface = {
 export function numbered(notes: Annotation[] = []): Note[] {
   return notes.map((note, i) => ({ ...note, number: i + 1 }))
 }
+/** 3.2 seconds read as 0:03.20. */
+export function clock(seconds: number) {
+  const hundredths = Math.round(seconds * 100)
+  return `${Math.floor(hundredths / 6000)}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`
+}
+const period = (start: number, end = start) => (end > start ? `${clock(start)}–${clock(end)}` : clock(start))
 export function spotLabel(p: Position) {
+  if (p.type === 'time') return period(p.start, p.end)
   if (p.type === 'element') return p.selector.split(' > ').at(-1)!
   if (p.type === 'json') return p.pointer || '/'
   if ('line' in p) {
@@ -34,12 +41,11 @@ export function spotLabel(p: Position) {
   }
   const pct = (n: number) => `${Math.round(n * 100)}%`
   return (
+    (p.time === undefined ? '' : `${period(p.time, p.end_time)} · `) +
     `${pct(p.rect.x)}, ${pct(p.rect.y)}` +
     (p.type === 'region' ? ` · ${pct(p.rect.width)} × ${pct(p.rect.height)}` : '')
   )
 }
-
-export const verdicts = { approved: '已通过', changes_requested: '需修改' }
 
 export const when = (time: string) =>
   new Date(time).toLocaleString('zh-CN', {
@@ -63,16 +69,15 @@ export function format(file: string) {
   if (/\.(md|markdown)$/i.test(file)) return 'markdown'
   if (/\.(png|webp|jpe?g|avif|gif|svg|ico|bmp)$/i.test(file)) return 'image'
   if (/\.(json|csv|tsv)$/i.test(file)) return 'data'
-  if (
-    /\.(pdf|zip|tar|gz|xls[x]?|doc[x]?|ppt[x]?|mp4|webm|mov|woff2?|otf|ttf|wasm|bin|mp3|wav|7z|rar)$/i.test(file)
-  )
-    return 'binary'
+  if (/\.(mp4|webm|mov)$/i.test(file)) return 'video'
+  if (/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file)) return 'audio'
+  if (/\.(pdf|zip|tar|gz|xls[x]?|doc[x]?|ppt[x]?|woff2?|otf|ttf|wasm|bin|7z|rar)$/i.test(file)) return 'binary'
   return 'text'
 }
 
 export function hasSource(file: string) {
   const kind = format(file)
-  return kind !== 'binary' && (kind !== 'image' || /\.svg$/i.test(file))
+  return !['binary', 'audio', 'video'].includes(kind) && (kind !== 'image' || /\.svg$/i.test(file))
 }
 
 export function scrollBehavior(): ScrollBehavior {

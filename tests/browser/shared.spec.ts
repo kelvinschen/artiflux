@@ -63,13 +63,8 @@ test('a team signs in, reviews a published page and answers its agent', async ({
     await expect(theirs.getByRole('button', { name: '删除标注' })).toHaveCount(0)
     expect((await cli(['annotate', id])).annotations[0]).toMatchObject({ text: '再亮一点', author: 'lin' })
 
-    await page.getByRole('button', { name: '评审结论' }).click()
-    await page.getByRole('button', { name: '需修改', exact: true }).last().click()
-    await expect(page.getByRole('button', { name: '评审结论' })).toHaveText('需修改')
-    expect((await cli(['review', ref, '--wait', '5'])).review).toMatchObject({
-      verdict: 'changes_requested',
-      author: 'lin',
-    })
+    const { annotations } = await cli(['annotate', ref, '--wait', '5'])
+    expect(annotations.map((n: { text: string }) => n.text)).toEqual(['再亮一点'])
 
     // A session that ends does not cost the reviewer a half-written note.
     await page.locator('.capsule').click()

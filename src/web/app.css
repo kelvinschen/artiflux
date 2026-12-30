@@ -3,7 +3,7 @@
   --bar: 56px;
   --gutter: 13px;
   --files: 0px;
-  --panel: clamp(308px, 23.4vw, 372px);
+  --panel: min(var(--notes-width, clamp(308px, 23.4vw, 372px)), 45vw);
   --notes: 0px;
   height: 100dvh;
   display: grid;
@@ -12,6 +12,41 @@
   padding: 9px;
   overflow: hidden;
   transition: grid-template-columns var(--expand) var(--ease);
+}
+.app:has(.resize[data-dragging]) {
+  transition: none;
+}
+.resize {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resize[data-edge="left"] {
+  left: 0;
+}
+.resize[data-edge="right"] {
+  right: 0;
+}
+.resize::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--focus-ink);
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.resize[data-edge="right"]::after {
+  right: 0;
+}
+.resize:is(:hover, :focus-visible, [data-dragging])::after {
+  opacity: 1;
+}
+.resize:focus-visible {
+  outline: none;
 }
 .app > :is(.toolbar, .rail, .body) {
   animation: appear var(--expand) var(--ease);
@@ -50,54 +85,195 @@
   width: 22px;
   height: 22px;
 }
-.rail,
 .compact-brand .icon {
-  display: none;
+  margin-left: -7px;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    opacity var(--quick) var(--ease),
+    translate var(--expand) var(--ease);
+}
+.rail[inert] {
+  opacity: 0;
+  visibility: hidden;
+  /* Visible at once when it opens, or it could not take the focus. */
+  transition-property: opacity, translate, visibility;
 }
 @media (min-width: 1091px) {
   .app:has(.rail:not([inert])) {
-    --files: calc(clamp(202px, 15.2vw, 252px) - 9px);
+    --files: min(var(--files-width, calc(clamp(202px, 15.2vw, 252px) - 9px)), 30vw);
   }
   .rail {
-    display: flex;
-    flex-direction: column;
+    position: relative;
     grid-column: 1;
     grid-row: 1 / -1;
-    overflow: hidden;
     padding: 0 11px 0 1px;
-    transition:
-      opacity var(--quick) var(--ease),
-      visibility var(--quick);
   }
-  .rail[inert] {
-    opacity: 0;
-    visibility: hidden;
-  }
-  .rail:not([inert]) + .toolbar .compact-brand {
+  .rail:not([inert]) + .toolbar .brand,
+  .rail-head .between > .icon {
     display: none;
   }
-  .compact-brand .icon {
-    display: inline-flex;
-    margin-left: -7px;
+  .shade {
+    display: none;
   }
 }
-.rail > .between {
+/* A small window lends the files its left side for a moment. */
+@media (max-width: 1090px) {
+  .rail {
+    position: fixed;
+    z-index: 3;
+    inset: 7px auto 7px 7px;
+    width: min(300px, 100vw - 54px);
+    padding: 0 9px 6px;
+    border-radius: var(--corner);
+    background: var(--desk);
+    box-shadow: var(--shadow-lg);
+    --close: 32px;
+  }
+  .rail[inert] {
+    translate: -14px;
+  }
+  .rail .resize {
+    display: none;
+  }
+  .shade:not([hidden]) {
+    position: fixed;
+    z-index: 3;
+    inset: 0;
+    background: rgb(27 31 44 / 14%);
+    animation: appear var(--quick) var(--ease);
+  }
+  .compact-brand:has(.icon) .brand {
+    display: none;
+  }
+  .rail:not([inert]) + .toolbar .compact-brand {
+    visibility: hidden;
+  }
+}
+.rail-head {
+  position: relative;
+  display: flex;
+  align-items: center;
   height: var(--bar);
-  padding-left: 9px;
   flex: none;
 }
-.rail-title {
-  margin: 6px 10px 10px;
+.rail-head > .between {
+  flex: 1;
+  min-width: 0;
+  padding-left: 10px;
+  transition: opacity var(--quick) var(--ease);
+}
+.rail-head [inert] {
+  opacity: 0;
+}
+/* An icon, until it grows over the whole line. */
+.find {
+  position: absolute;
+  right: var(--close, 0px);
+  display: flex;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  transition:
+    right var(--glide) var(--spring),
+    width var(--glide) var(--spring),
+    background-color var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease);
+}
+.find[data-open] {
+  right: 0;
+  width: 100%;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.find > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  caret-color: var(--accent);
+}
+.find ::-webkit-search-cancel-button {
+  display: none;
+}
+.find output {
   color: var(--quiet);
   font-size: var(--meta);
-}
-.rail-title small {
-  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .rail nav {
   --chosen: color-mix(in srgb, var(--accent) 10%, var(--desk));
   overflow: auto;
   flex: 1;
+}
+/* Seen only while they travel to another row. */
+.rail nav::before,
+.rail nav::after {
+  opacity: 0;
+  transition-property: none;
+}
+@supports (anchor-scope: --chosen) {
+  .rail nav {
+    anchor-scope: --chosen, --found;
+  }
+  .rail nav::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    position-anchor: --found;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: var(--radius);
+    box-shadow: var(--found-ring);
+    transition-duration: var(--glide);
+    transition-timing-function: var(--spring);
+  }
+  .rail [data-found] {
+    anchor-name: --found;
+  }
+  .rail [data-found][aria-current] {
+    anchor-name: --chosen, --found;
+  }
+}
+.rail {
+  --found-ring: inset 0 0 0 1.5px var(--mark-rule);
+}
+.rail .item[data-found] {
+  box-shadow: var(--found-ring);
+}
+.rail :is(summary, .leaf) {
+  transition: opacity var(--quick) var(--ease);
+}
+/* A search dims what it did not find, and keeps the shape of the tree. */
+[data-finding] :is(details:not(:has([data-hit])) > summary, .leaf:not(:has([data-hit]))) {
+  opacity: 0.42;
+}
+.rail mark {
+  border-radius: 3px;
+  background: linear-gradient(var(--mark-paper) 0 0) no-repeat;
+  color: inherit;
+  animation: sweep var(--expand) var(--ease);
+}
+@keyframes sweep {
+  from {
+    background-size: 0 100%;
+  }
 }
 .rail .item {
   margin-bottom: 3px;
@@ -107,7 +283,7 @@
 :is(.reader, .picture, .diff-scroller):focus-visible {
   outline-offset: -2px;
 }
-.item:where(:not([aria-current])) :is(svg, small) {
+.item:where(:not([aria-current])) svg {
   color: var(--quiet);
 }
 .rail .item[aria-current] {
@@ -145,110 +321,98 @@
 .compact-brand :where(.brand) span {
   display: none;
 }
+.place,
+.about,
+.edition {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.place {
+  flex: 1;
+  gap: 8px;
+}
+.about {
+  gap: 3px;
+}
 .name {
-  max-width: 36%;
-  font-size: var(--body);
-  font-weight: 590;
+  color: var(--sub);
+  font-size: var(--ui);
+  font-weight: 500;
 }
 .version {
+  min-width: 0;
+  padding: 4px 6px;
+  gap: 6px;
+  color: var(--quiet);
+  font-size: var(--meta);
+}
+.version code {
   flex: none;
-  padding: 4px 9px;
-  border-radius: var(--pill);
-  font: 520 var(--meta) / 1.4 var(--mono);
-  gap: 5px;
-  color: var(--sub);
-  background: var(--desk);
-  box-shadow: var(--control-tone), var(--shadow-sm);
+  font-weight: 540;
 }
 button.version:is(:hover, [data-popup-open]) {
   color: var(--ink);
-  background: var(--well);
+  background: var(--hover);
 }
-.delivery {
-  min-width: 0;
-  flex: 0 1 auto;
-  max-width: 32%;
-  color: var(--sub);
+:where(.edition:has(.latest)) .message,
+.place .message {
+  display: none;
 }
-/* Until someone concludes a delivery, that is the one thing left to do. */
-.verdict {
+/* As tall as the toolbar, so the files start level with the content. */
+.rail .about {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin-right: 32px;
+}
+.rail .name {
+  color: var(--ink);
+  font-weight: 590;
+}
+.rail .version {
+  margin-left: -6px;
+  padding-block: 2px;
+}
+.rail > .brand {
   flex: none;
-  margin-left: 6px;
-  padding: 5px 13px;
-  border-radius: var(--pill);
-  font-weight: 550;
-  color: var(--paper);
-  background: var(--accent);
-  box-shadow: var(--accent-tone), var(--shadow-sm);
-}
-.verdict:is(:hover, [data-popup-open]) {
-  background: var(--accent-strong);
-}
-.verdict[data-verdict] {
-  padding-left: 9px;
-  background: var(--desk);
-  box-shadow: var(--control-tone), var(--shadow-sm);
-}
-.verdict[data-verdict]:is(:hover, [data-popup-open]) {
-  background: var(--well);
-}
-[data-verdict="approved"] {
-  color: var(--good);
-}
-[data-verdict="changes_requested"] {
-  color: var(--accent);
-}
-.verdict-form {
-  width: min(320px, 100vw - 20px);
-  padding: 13px 14px;
-}
-.verdict-form > :not(:first-child) {
-  margin-top: 9px;
-}
-.verdict-form :is(small, .verdict-now small) {
-  color: var(--quiet);
-}
-.verdict-form > :is(strong, small, .verdict-now) {
-  display: block;
-}
-.verdict-now p {
-  margin-top: 4px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  align-self: start;
+  margin: 6px 9px 7px;
 }
 .separator {
   color: var(--quiet);
   opacity: 0.45;
 }
 .file {
-  min-width: 0;
-  max-width: 36%;
-  padding: 5px 7px;
-  color: var(--sub);
+  color: var(--ink);
+  font-weight: 500;
 }
-.rail-copy:hover,
-button.file:is(:hover, [data-popup-open]) {
+.file span {
+  color: var(--quiet);
+  font-weight: 430;
+}
+.rail-copy:hover {
   color: var(--ink);
   background: var(--hover);
 }
-:is(.version, .file) .caret {
+.version .caret {
   width: 13px;
   height: 13px;
   transition:
     transform var(--quick) var(--ease),
     opacity var(--quick) var(--ease);
 }
-:is(.version, .file)[data-popup-open] .caret {
+.version[data-popup-open] .caret {
   transform: rotate(180deg);
-}
-@media (min-width: 1091px) {
-  .rail:not([inert]) + .toolbar .file:not(:hover, :focus-visible, [data-popup-open]) .caret {
-    opacity: 0;
-  }
 }
 .tools {
   margin-left: auto;
   gap: 2px;
+}
+/* The discussion is not one of the tools for the file. */
+.toolbar .tools > [aria-pressed] {
+  margin-left: 12px;
 }
 .body {
   grid-column: 2;
@@ -285,6 +449,10 @@ iframe {
   width: 100%;
   border: 0;
 }
+/* A sandboxed page would take the pointer as soon as a drag crosses it. */
+.app:has(.resize[data-dragging]) iframe {
+  pointer-events: none;
+}
 
 .capsule {
   position: absolute;
@@ -292,8 +460,11 @@ iframe {
   left: 50%;
   transform: translateX(-50%);
 }
+.stage:has(.picture + .timeline) .capsule {
+  bottom: 62px;
+}
 
-/* Comments are one reading column, separated by rules. */
+/* Every comment is a card, barely raised from the panel. */
 @media (min-width: 900px) {
   .app:has(.notes:not([inert])) {
     --notes: var(--panel);
@@ -307,6 +478,7 @@ iframe {
   overflow-wrap: anywhere;
 }
 .scope {
+  position: relative;
   height: 100%;
   width: var(--panel);
   display: flex;
@@ -318,29 +490,70 @@ iframe {
   flex: none;
 }
 .discussion {
-  padding: 0 19px 12px;
+  flex: 1;
+  padding: 4px 14px 14px;
+  /* Cards fade out before they reach the field below. */
+  mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
   overflow: auto;
   overscroll-behavior: contain;
+  animation: arrive var(--expand) var(--ease);
 }
-.thread {
-  position: relative;
-  border-top: 1px solid var(--rule);
+/* The two scopes sit side by side, as their tabs do. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--from, 14px);
+  }
 }
-.thread > .between {
-  padding-top: 13px;
+.scope:has([aria-selected="true"]:first-child) .discussion {
+  --from: -14px;
 }
-.thread::before {
-  content: "";
-  position: absolute;
-  inset: 14px auto 12px -12px;
-  width: 3px;
-  border-radius: var(--pill);
-  background: var(--accent);
-  scale: 1 0;
-  transition: scale var(--glide) var(--spring);
+.remark {
+  flex: none;
+  margin: 0 14px 14px;
+  border-radius: var(--corner);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--field);
 }
-.thread[data-active]::before {
-  scale: 1;
+.remark textarea {
+  field-sizing: content;
+  resize: none;
+  padding: 11px 13px 4px;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.remark p {
+  padding-inline: 13px;
+}
+.remark .between {
+  padding: 0 8px 8px 13px;
+  gap: 10px;
+  color: var(--quiet);
+}
+.remark .actions {
+  flex: none;
+  margin: 0;
+}
+.card {
+  padding: 10px 13px 7px;
+  border-radius: var(--corner);
+  background: var(--paper);
+  box-shadow: var(--raise);
+  transition: box-shadow var(--quick) var(--ease);
+  /* A little wider than a control's shadow, or white on white would not show. */
+  --raise: var(--hairline), 0 1px 2px rgb(28 32 52 / 4%), 0 5px 12px -5px rgb(28 32 52 / 10%);
+}
+.closed .card {
+  --raise: var(--hairline);
+}
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+.thread[data-active] .card {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 38%, white),
+    var(--raise);
 }
 .thread .icon {
   min-width: 26px;
@@ -384,7 +597,7 @@ blockquote {
   white-space: pre-wrap;
   line-height: 1.65;
 }
-.thread > p {
+.card > p {
   font-size: var(--body);
 }
 blockquote {
@@ -409,17 +622,9 @@ blockquote {
   margin-top: 10px;
 }
 .reply {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
   color: var(--sub);
-}
-.thread .reply svg {
-  width: 13px;
-  height: 13px;
-  align-self: flex-start;
-  margin-top: 5px;
-  color: var(--quiet);
 }
 .reply small {
   color: var(--quiet);
@@ -428,8 +633,7 @@ blockquote {
   margin-top: 2px;
 }
 .thread .actions {
-  margin-top: 8px;
-  padding-bottom: 11px;
+  margin: 6px -5px 0;
   font-size: var(--meta);
 }
 .thread .actions button {
@@ -466,6 +670,11 @@ blockquote {
   display: block;
   margin-top: 5px;
 }
+.elsewhere {
+  margin-top: 14px;
+  color: var(--accent);
+  font-weight: 520;
+}
 summary {
   display: flex;
   align-items: center;
@@ -498,7 +707,7 @@ details[open] > summary .disclosure {
   transform: rotate(90deg);
 }
 /* Not for the JSON tree, which has to measure its rows at once. */
-:is(.rail, .blocked) details,
+:is(.rail, .blocked, .discussion) details,
 details.blocked {
   interpolate-size: allow-keywords;
   &::details-content {
@@ -569,12 +778,12 @@ pre {
 .deliveries li + li::before {
   content: "";
   display: block;
-  margin: 0 14px 0 60px;
+  margin: 0 14px;
   border-top: 1px solid var(--rule);
 }
 .recent-item {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 14px;
   padding: 14px;
@@ -594,7 +803,7 @@ pre {
   color: var(--sub);
 }
 .recent-item :is(.recent-state, .path) {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
 }
 /* A long path loses its beginning, because its end tells two artifacts apart. */
 .recent-item .path {
@@ -609,21 +818,8 @@ pre {
   font-weight: 550;
   color: var(--accent);
 }
-.recent-item .mark {
-  grid-row: 1 / span 2;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 10%, var(--paper));
-  transition: scale var(--glide) var(--spring);
-}
-.recent-item:hover .mark {
-  scale: 1.09;
-}
 .recent-item .go {
-  grid-area: 1 / 3 / span 2;
+  grid-area: 1 / 2 / span 2;
   opacity: 0;
   translate: -6px;
   transition:
@@ -692,6 +888,9 @@ pre {
     background: var(--paper);
     box-shadow: var(--shadow-lg);
   }
+  .notes .resize {
+    display: none;
+  }
 }
 @media (max-width: 730px) {
   .app {
@@ -703,19 +902,8 @@ pre {
     border-radius: 0;
   }
   .toolbar {
-    gap: 4px;
+    gap: 6px;
     padding: 0 8px;
-  }
-  .name {
-    max-width: 25vw;
-  }
-  .file {
-    max-width: none;
-    gap: 2px;
-    padding-inline: 4px;
-  }
-  .separator {
-    display: none;
   }
   .body {
     flex-direction: column;
@@ -723,41 +911,30 @@ pre {
   .capsule {
     bottom: 14px;
   }
-  .recent-item {
-    column-gap: 11px;
-  }
 }
 @media (max-width: 500px) {
   .app {
     --bar: 56px;
   }
-  .toolbar {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    grid-template-rows: 1fr 1fr;
-    gap: 0 7px;
+  .stage:has(.picture + .timeline) .capsule {
+    bottom: 98px;
   }
-  .toolbar > :is(.compact-brand, .version, .tools) {
-    grid-row: 1 / -1;
+  .place {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
   }
-  .toolbar .name,
-  .toolbar .file {
-    grid-column: 3;
-    max-width: none;
-    padding: 0;
+  .place > * {
+    max-width: 100%;
+  }
+  .place .separator {
+    display: none;
+  }
+  .place :is(.name, .version) {
     font-size: var(--meta);
   }
-  .toolbar .name {
-    align-self: end;
-  }
-  .toolbar .file {
-    align-self: start;
-    justify-self: start;
-    max-width: 100%;
-    min-height: 24px;
-  }
-  .tools {
-    grid-column: 4;
+  .place .version {
+    padding-block: 2px;
   }
   .tools .icon {
     min-width: 30px;
@@ -770,24 +947,15 @@ pre {
     --bar: 92px;
   }
   .toolbar {
-    grid-template-rows: 22px 24px 36px;
+    flex-wrap: wrap;
     align-content: center;
+    row-gap: 2px;
   }
-  .toolbar > :is(.compact-brand, .version) {
-    grid-row: 1 / 3;
-  }
-  .toolbar > .tools {
-    grid-area: 3 / 1 / auto / -1;
-    justify-self: end;
+  .place {
+    flex-basis: calc(100% - 60px);
   }
 }
 
-.stage .media {
-  display: block;
-  max-width: 100%;
-  min-height: 0;
-  margin: auto;
-}
 .stage .raw-text {
   margin: 0;
   overflow: auto;
@@ -854,6 +1022,9 @@ pre {
   max-height: min(75dvh, 510px);
   overflow: auto;
 }
+.composer-content > small {
+  color: var(--quiet);
+}
 .floating-editor {
   position: fixed;
   z-index: 5;
@@ -910,26 +1081,33 @@ pre {
 .excerpt:hover {
   border-color: var(--focus-ink);
 }
+.discussion summary {
+  border: 0;
+  padding-block: 9px;
+}
+/* Folding clips here, so leave room for the edge of the first card. */
+.discussion details::details-content {
+  padding-top: 2px;
+}
 .note-group > summary {
-  font-weight: 580;
+  position: sticky;
+  z-index: 1;
+  top: -4px;
   color: var(--ink);
+  background: var(--paper);
+  /* Covers the edges of the cards passing under it. */
+  box-shadow:
+    -2px 0 var(--paper),
+    2px 0 var(--paper);
+  font-weight: 580;
 }
 .note-group > summary small {
   margin-left: auto;
   font-weight: 450;
   color: var(--quiet);
 }
-.note-group:first-child > summary {
-  border: 0;
-}
-.note-group > .thread:first-of-type {
-  border: 0;
-}
-.note-group > .thread:first-of-type > .between {
-  padding-top: 3px;
-}
 .thread .actions button:hover {
-  background: var(--well);
+  background: var(--hover);
 }
 .thread .shot {
   max-width: 100%;
@@ -943,17 +1121,12 @@ pre {
     opacity: 0;
   }
 }
-@media (min-width: 731px) {
-  .option.compact-copy {
-    display: none;
-  }
-}
 @media (max-width: 730px) {
-  .tools > .icon[aria-label="复制交付引用"] {
-    display: none;
-  }
   .tools {
     gap: 0;
+  }
+  .toolbar .tools > [aria-pressed] {
+    margin-left: 6px;
   }
   .view-switch {
     margin-right: 2px;
@@ -961,6 +1134,95 @@ pre {
   .view-switch .icon {
     min-width: 25px;
   }
+}
+.bubble {
+  --size: 18px;
+  --fill: color-mix(in srgb, var(--accent) 20%, white);
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+  font-size: calc(var(--size) / 2);
+  font-weight: 600;
+  line-height: 1;
+  /* It swings from its tail. */
+  transform-origin: 12% 88%;
+  transition:
+    scale var(--glide) var(--spring),
+    rotate var(--glide) var(--spring),
+    color var(--quick) var(--ease);
+}
+:where(.talk[aria-pressed="true"], .item[aria-current] + .talk) .bubble {
+  --fill: color-mix(in srgb, var(--accent) 32%, white);
+}
+.bubble:not(:has(span)) {
+  --line: var(--quiet);
+  --fill: transparent;
+}
+.toolbar .bubble {
+  --size: 22px;
+}
+.bubble > * {
+  grid-area: 1 / 1;
+}
+/* The tail puts the middle of the bubble above that of the icon. */
+.bubble > span {
+  margin-bottom: calc(var(--size) / 12);
+}
+.talk .bubble > svg {
+  width: var(--size);
+  height: var(--size);
+  stroke: var(--line, var(--fill));
+  stroke-width: 1.5;
+  fill: var(--fill);
+  transition:
+    stroke var(--quick) var(--ease),
+    fill var(--quick) var(--ease);
+}
+.talk {
+  flex: none;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+}
+.leaf {
+  position: relative;
+}
+.leaf > .talk {
+  position: absolute;
+  top: 0;
+  right: 2px;
+}
+.leaf:has(.talk) > .item {
+  padding-right: 38px;
+}
+.talk:hover .bubble {
+  scale: 1.12;
+  rotate: -7deg;
+}
+.talk:active .bubble {
+  scale: 0.92;
+  rotate: 0deg;
+}
+.talk:is(:hover, :focus-visible) .bubble {
+  --line: var(--accent);
+  --fill: var(--accent);
+  color: var(--paper);
+}
+@media (forced-colors: active) {
+  .talk .bubble > svg {
+    stroke: ButtonText;
+    fill: ButtonFace;
+  }
+}
+.hint:has(.truncate) {
+  display: grid;
+  gap: 3px;
+  max-width: 260px;
+}
+/* An open folder leaves the notes to its files. */
+details[open] > .item > .talk {
+  display: none;
 }
 .rail summary.item {
   border: 0;
@@ -991,20 +1253,25 @@ details[open] > summary .tree-toggle {
 .delta[data-change="D"] {
   color: var(--accent);
 }
-.filter {
-  margin-bottom: 6px;
-  padding-block: 5px;
-  font-size: var(--ui);
-}
-.version.exit {
-  font: 520 var(--meta) / 1.45 var(--sans);
+.exit {
+  flex: none;
+  margin-left: -8px;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
   color: var(--accent);
+  font-size: var(--meta);
+  font-weight: 520;
+}
+.exit:hover {
   background: var(--tint);
 }
-.version.exit svg {
+.place .exit svg {
   width: 13px;
 }
 .latest {
+  flex: none;
+  padding-inline: 6px;
   color: var(--accent);
   font-size: var(--meta);
   white-space: nowrap;
@@ -1019,6 +1286,10 @@ details[open] > summary .tree-toggle {
   color: white;
   background: var(--accent);
   box-shadow: var(--accent-tone), var(--shadow-sm);
+}
+/* Filtering the list must not resize it. */
+.options:has(.versions-title) {
+  width: 330px;
 }
 .options .version-entry {
   gap: 1px;
@@ -1049,6 +1320,12 @@ details[open] > summary .tree-toggle {
   border-bottom: 1px solid var(--rule);
   margin-bottom: 4px;
   padding-bottom: 2px;
+}
+.copy-ref {
+  margin-top: 5px;
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 var(--radius) var(--radius);
+  color: var(--sub);
 }
 .live i {
   width: 6px;
@@ -1116,22 +1393,6 @@ details[open] > summary .tree-toggle {
 }
 .diff-lines {
   transition: opacity var(--quick) var(--ease);
-}
-@media (max-width: 500px) {
-  .toolbar:has(.latest) .version {
-    grid-row: 1;
-    align-self: end;
-  }
-  .toolbar .latest {
-    grid-row: 2;
-    grid-column: 2;
-    align-self: start;
-  }
-}
-@media (max-width: 1090px) {
-  .delivery {
-    display: none;
-  }
 }
 .floating-editor[data-extending] {
   pointer-events: none;

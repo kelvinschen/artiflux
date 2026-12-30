@@ -27,10 +27,13 @@ function placeEditor(node: HTMLElement, h: number, pick: Pick) {
   const viewport = window.visualViewport
   const x0 = (viewport?.offsetLeft ?? 0) + 10,
     y0 = (viewport?.offsetTop ?? 0) + 10
-  const right = x0 + (viewport?.width ?? innerWidth) - 20,
-    bottom = y0 + (viewport?.height ?? innerHeight) - 20
+  const right = x0 + (viewport?.width ?? innerWidth) - 20
+  let bottom = y0 + (viewport?.height ?? innerHeight) - 20
   const w = node.offsetWidth
   const { x, y, box = new DOMRect(x, y, 0, 0) } = pick
+  // The handle that extends a video note is on the timeline.
+  if ('time' in (pick.positions[0] ?? {}))
+    bottom = Math.min(bottom, document.querySelector('.timeline')!.getBoundingClientRect().top - 6)
   const above = box.top - h - 10,
     below = box.bottom + 10
   const backward = box.height > 32 && y < box.top + box.height / 2
@@ -72,7 +75,8 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
   const body = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
   const result = editor.kind === 'result'
-  const aspectRatio = !result && editor.png && editor.box ? editor.box.width / editor.box.height : undefined
+  const aspectRatio =
+    !result && editor.png && editor.box?.height ? editor.box.width / editor.box.height : undefined
   const save = useReviewWrite(
     async ({ request_id, message, editor }: { request_id: string; message: string; editor: Editor }) => {
       const input = { ref: reference, target: file, request_id }
@@ -91,6 +95,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     const timer = setTimeout(() => arm(true), 600)
     return () => clearTimeout(timer)
   }, [])
+  const frame = result ? undefined : editor.positions[0]
   const context = result ? '' : contextOf(editor.positions)
   const disabled = closing || save.isPending || !armed || (!result && !text.trim())
   const multi = !result && ['markdown', 'cell', 'source', 'json'].includes(editor.positions[0]?.type)
@@ -100,6 +105,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
       e.preventDefault()
     } else {
       if (!(e.target instanceof Element) || form.current?.contains(e.target)) return
+      if (e.target.closest('.time-handle') && !save.locked) return
       const extend = e.shiftKey && multi && e.target.closest('.reader')
       if (extend && !save.locked) return
       e.stopPropagation()
@@ -139,12 +145,8 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     const node = form.current
     const content = body.current
     if (!node || !content || result || closing) return
-    if (inline) {
-      const group = node.closest('details')
-      if (group) group.open = true
-      content.scrollIntoView({ block: 'nearest' })
-    }
-    field.current?.focus({ preventScroll: true })
+    if (inline) content.scrollIntoView({ block: 'nearest' })
+    if (!document.activeElement?.matches('.time-handle')) field.current?.focus({ preventScroll: true })
     if (inline) return
     // Anchor to the final content height while only the frame unfolds.
     const place = () => placeEditor(node, content.offsetHeight, editor)
@@ -180,7 +182,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
       aria-label={result ? '页面结果' : '添加标注'}
       className={`composer ${result ? '' : inline ? 'inline-editor' : 'floating-editor'}`}
       initial={result || reduced ? false : { ...collapsed, opacity: 0.45 }}
-      animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? 22 : 0, opacity: 1 }}
+      animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? 12 : 0, opacity: 1 }}
       transition={closing ? collapseTransition : expand}
       onAnimationComplete={closing ? () => onFinish() : undefined}
       onSubmit={(e) => {
@@ -214,13 +216,18 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
                     : file}
               </code>
             </div>
+            {frame && 'time' in frame && !frame.end_time && <small>拖动进度条上的把手，可标到之后的某一刻</small>}
             {editor.png && (
               <img
                 className="crop"
                 src={editor.png}
                 alt="框选截图"
-                width={editor.box?.width}
-                style={{ aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` }}
+                width={editor.box?.width || undefined}
+                style={
+                  aspectRatio
+                    ? { aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` }
+                    : undefined
+                }
               />
             )}
             {editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)}
@@ -234,7 +241,7 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
               ref={field}
               value={text}
               aria-label="标注意见"
-              placeholder="写下你的意见…"
+              placeholder="写下想法或疑问…"
               rows={3}
               readOnly={save.locked}
               onChange={(e) => {

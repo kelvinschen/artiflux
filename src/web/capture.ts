@@ -1,11 +1,20 @@
+export type Still = HTMLImageElement | HTMLVideoElement
+
+/** Intrinsic size. Zero until the file has loaded. */
+export function pixels(image: Still) {
+  return image instanceof HTMLVideoElement
+    ? { width: image.videoWidth, height: image.videoHeight }
+    : { width: image.naturalWidth, height: image.naturalHeight }
+}
+
 /** Produce a bounded PNG of the selected pixels. SVG can use its intrinsic resolution. */
-export function cropImage(image: HTMLImageElement, box: DOMRect, ratio = 2) {
+export function cropImage(image: Still, box: DOMRect, ratio = 2) {
   const canvas = document.createElement('canvas')
   const scale = Math.min(ratio, 1600 / Math.max(box.width, box.height))
   canvas.width = Math.max(1, Math.round(box.width * scale))
   canvas.height = Math.max(1, Math.round(box.height * scale))
   // Place the whole image. A source rectangle is wrong for an SVG that only has a viewBox.
-  const { naturalWidth: width, naturalHeight: height } = image
+  const { width, height } = pixels(image)
   canvas.getContext('2d')!.drawImage(image, -box.x * scale, -box.y * scale, width * scale, height * scale)
   return canvas.toDataURL()
 }

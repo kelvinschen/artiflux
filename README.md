@@ -1,6 +1,6 @@
 # Artiflux
 
-把一个目录交付给人或任意 Agent 评审。人可以在网页上点选位置、留言和复验，Agent 可以仅凭一个引用找回当时的文件和讨论。两者看到同一份数据，均可回复、处理和重开标注。数据默认只在本机，需要和别人一起评审时，把 Artifact 发布到自己部署的服务器。
+把一个目录交付给人或任意 Agent 查看。人可以在网页上随手点选位置，留下想法或疑问，Agent 可以仅凭一个引用找回当时的文件和讨论。两者看到同一份数据，均可回复、解决和重开标注。标注不等于修改要求，Agent 可以只回答问题。数据默认只在本机，需要和别人一起评审时，把 Artifact 发布到自己部署的服务器。
 
 **[阅读整体架构设计](ARCHITECTURE.md)** · [设计指引](DESIGN.md) · [查看验收样例](examples/night-review/index.html) · [CLI 命令](src/cli/main.ts) · [Agent 指引](src/cli/guide.ts)
 
@@ -39,7 +39,7 @@ artiflux serve
 
 ## 和团队一起评审
 
-像 Git 的远端一样，服务器由你自己部署和选择。发布会把 Artifact 连同历史、意见和结论搬到服务器，之后所有人读写同一份讨论。命令不变，CLI 会自动找到它所在的服务器。
+像 Git 的远端一样，服务器由你自己部署和选择。发布会把 Artifact 连同历史和意见搬到服务器，之后所有人读写同一份讨论。命令不变，CLI 会自动找到它所在的服务器。
 
 ```sh
 artiflux remote add team https://art.example.com   # 提示输入令牌，也可从标准输入读取
@@ -48,7 +48,7 @@ artiflux publish k7m2xp team --yes                 # 确认上传
 artiflux deliver ./night-review -m '提高余票亮度'   # 直接成为服务器上的下一版
 ```
 
-别人凭完整链接参与。Agent 先用自己的令牌执行 `remote add`，然后可以用链接执行 `annotate`、`show` 和 `review`，或用 `deliver 目录 --to 链接` 接着交付。如果别人在你上次查看之后交付了新版，`deliver` 会先报冲突，看过差异后再执行一次即可。
+别人凭完整链接参与。Agent 先用自己的令牌执行 `remote add`，然后可以用链接执行 `annotate` 和 `show`，或用 `deliver 目录 --to 链接` 接着交付。如果别人在你上次查看之后交付了新版，`deliver` 会先报冲突，看过差异后再执行一次即可。
 
 - 发布会上传全部历史版本，不只是最新一版。服务器上的每位成员都能看到。
 - 发布后 `deliver` 需要连上服务器。断网时不会产生本地版本，`preview` 仍可使用。
@@ -114,10 +114,10 @@ pnpm artiflux list night-review
 ### 在浏览器评审
 
 1. 打开交付链接。点击底部胶囊或按 `A` 进入标注，在验收说明上拖选一段话。按住 `Shift` 点表格里的“开放候补”，两处共用一条意见。`Enter` 提交，`Shift + Enter` 换行。提交前，`Esc` 仅取消当次输入，再按 `Esc` 退出标注。只用键盘时，按 `A` 后用方向键选择内容，回车写意见。点击外部会收起空的输入框，已写的文字保留。提交过程中保留输入框，直到收到结果。
-2. 关闭侧栏时在选区附近输入，打开侧栏时在文件分组里输入。标记默认隐藏。点侧栏的引文可切换文件并定位。提交结果未确认时，只能取消或原样重试。重试不会重复添加意见，取消也不会撤回已经保存的内容。网页只能修改自己的意见，已有回复时可撤回原文并保留讨论。在已处理的讨论里回车，会回复并重新打开。
+2. 关闭侧栏时在选区附近输入，打开侧栏时在侧栏顶端输入。标记默认隐藏。点侧栏的引文可切换文件并定位。提交结果未确认时，只能取消或原样重试。重试不会重复添加意见，取消也不会撤回已经保存的内容。网页只能修改自己的意见，已有回复时可撤回原文并保留讨论。在已处理的讨论里回车，会回复并重新打开。
 3. 在购票页点选“余 8 张”或拖框截取一块画面。退出标注后，选择“需要提亮”并确认提交。页面可以自行实现验收表单，确认后的结果随交付版本读取。
-4. 点击右上角的「评审」，选择「通过」或「需修改」，可附整版意见。结论只对当前版本有效，等待中的 Agent 随即收到。
-5. 修改样例副本里的样式并再次交付。新版会先列出之前各版的待处理意见，点开后与当前版并排显示。点击版本号切换版本，按当前文件过滤，或用 Diff 图标比较两次交付。切换文件保留两侧版本，源码标注在对应一侧展开并定位。只有存在未交付改动时，固定版本的菜单才显示“Agent 工作稿”。
+4. 标注提交后，等待中的 Agent 随即收到，不需要再确认。它的回复几秒内出现在讨论里。没有具体位置的话写在标注栏底部的输入框里：在“当前文件”里写的归当前文件，切到“全部文件”写的归整个版本。没写完的内容会保留到关闭标签页。
+5. 修改样例副本里的样式并再次交付。新版的标注栏里仍列着之前各版未解决的意见，标明来自哪一版，点开后与当前版并排显示。点击版本号切换版本，按当前文件过滤，或用 Diff 图标比较两次交付。切换文件保留两侧版本，源码标注在对应一侧展开并定位。只有存在未交付改动时，固定版本的菜单才显示“Agent 工作稿”。
 
 | 查看内容 | 标注定位 |
 | --- | --- |
@@ -126,6 +126,8 @@ pnpm artiflux list night-review
 | JSON、CSV、TSV | JSON Pointer 或数据行、列和原文件行号。筛选和表格排序保留原始位置 |
 | HTML | 元素选择器、引文、可选页面上下文。拖框保存比例坐标、视口和可得的 PNG。点页内链接后，标注记到实际显示的页面 |
 | 图片和 SVG | 缩放、平移、点选和框选。区域用相对原图的坐标，截图可供多模态 Agent 读取 |
+| 视频 | 停在某一帧后点选或框选画面。保存时间、相对坐标和截图，点选时截取整帧。写意见时拖动进度条上的把手，可以标到之后的某一刻 |
+| 音频 | 在波形上点一个时刻，或拖出一段。保存起止秒数 |
 
 ### 通过 CLI 接手
 
@@ -134,21 +136,21 @@ pnpm artiflux list night-review
 | 想知道什么 | 命令 |
 | --- | --- |
 | 现在交付了什么、有没有未交付的改动 | `pnpm artiflux show k7m2xp` |
-| 等评审者给出结论 | `pnpm artiflux review k7m2xp@3 --wait 540 --json` |
-| 哪些意见还要处理、最新版的结论 | `pnpm artiflux annotate k7m2xp --json` |
+| 等待需要我回应的标注或页面结果 | `pnpm artiflux annotate k7m2xp --wait 540 --json` |
+| 哪些意见还没解决 | `pnpm artiflux annotate k7m2xp --json` |
 | 第 3 版所有意见和页面结果 | `pnpm artiflux annotate k7m2xp@3 --json` |
 | 找到单条讨论和原件 | `pnpm artiflux annotate 'k7m2xp@3#f01'`、`pnpm artiflux show 'k7m2xp@3#f01'` |
 | 读取框选截图和原件路径 | `pnpm artiflux show 'k7m2xp@3#f01' --json`，返回完整的 `snapshot_directory`，有截图时返回 `screenshot_file` |
 | 按原文件的行号补充意见 | `pnpm artiflux annotate k7m2xp@3 review.md:5-7 -m '请确认规则'` |
 | 回复原标注 | `pnpm artiflux annotate 'k7m2xp@3#f01' -m '售罄后开放候补'` |
 | 比较两版的文件变动 | `pnpm artiflux diff k7m2xp@3 k7m2xp@4` |
-| 记录处理结论 | `pnpm artiflux annotate 'k7m2xp@3#f01' --resolve -m '已调整，见 k7m2xp@4'` |
+| 说明改动并标为已解决 | `pnpm artiflux annotate 'k7m2xp@3#f01' --resolve -m '已调整，见 k7m2xp@4'` |
 | 复验后重开 | `pnpm artiflux annotate 'k7m2xp@3#f01' --reopen -m '低亮度下仍偏暗'` |
-| 由 Agent 评审时给出结论 | `pnpm artiflux review k7m2xp@4 --approve`，或 `--request-changes -m '原因'` |
+| 对整个版本说一句 | `pnpm artiflux annotate k7m2xp@4 -m '可以发布了'` |
 
 `annotate --json` 返回的每条标注都有 `positions` 数组。`target` 只存原文件路径。整版意见省略 `target`，整版和整文件意见的 `positions` 都为空。比如输入 `review.md:5-7`，读回的 `target` 是 `review.md`，第一个位置包含 `type: "source"`、`line: 5`、`end_line: 7` 和原文 `quote`。若目录里真有名为 `review.md:5-7` 的文件，按完整文件名处理。
 
-写入必须指明版本，回复和改变状态必须指明标注。交付新版会保留旧讨论的版本和状态。页面结果由用户确认，作为 `results` 返回，同一文件和 key 以最后一次为准。`review` 是对一次交付的结论，没有该字段就是还没评完。意见、回复和结论都带 `author` 和 `created_at`。所有命令都支持 `--json`，失败时返回 `error.code` 和 `error.message`，进程以非零状态退出。
+写入必须指明版本，回复和改变状态必须指明标注。交付新版会保留旧讨论的版本和状态。页面结果由用户确认，作为 `results` 返回，同一文件和 key 以最后一次为准。`--wait` 只返回别人最后发言且未解决的标注，回复后就不再返回。意见、回复和页面结果都带 `author` 和 `created_at`。所有命令都支持 `--json`，失败时返回 `error.code` 和 `error.message`，进程以非零状态退出。
 
 ## 工程入口
 
@@ -157,7 +159,7 @@ pnpm artiflux list night-review
 | 目录 | 职责 |
 | --- | --- |
 | [src/core](src/core) | 引用、定位、版本及反馈的数据结构 |
-| [src/app](src/app) | 预览、交付、查看、对比、标注和评审结论的规则，以及和服务器之间的发布与转发 |
+| [src/app](src/app) | 预览、交付、查看、对比、标注和页面结果的规则，以及和服务器之间的发布与转发 |
 | [src/storage](src/storage) | 文件清单、Git 对象和分支、SQLite、批量读取 |
 | [src/cli](src/cli) | Commander 命令定义、参数、Skill 和回执 |
 | [src/server](src/server) | Hono 服务、登录、Zod 请求校验、宿主页面、隔离的预览响应和历史传输 |
@@ -178,7 +180,7 @@ pnpm exec playwright install chromium
 pnpm run test:browser
 ```
 
-Playwright 用 `examples/night-review` 的副本验证拖选高亮与输入框的衔接、跨文件和 Diff 折叠行定位、图像截取与 CLI 取回、结构化数据标注、失败重试、窄屏、工作稿刷新、沙箱内的模块与字体、从意见到结论的完整往返，以及在共享服务器上登录和评审。每例使用单独的 Git 与 SQLite，失败追踪位于 `test-results/`。
+Playwright 用 `examples/night-review` 的副本验证拖选高亮与输入框的衔接、跨文件和 Diff 折叠行定位、图像截取与 CLI 取回、结构化数据标注、失败重试、窄屏、工作稿刷新、沙箱内的模块与字体、从标注到回复的完整往返，以及在共享服务器上登录和评审。每例使用单独的 Git 与 SQLite，失败追踪位于 `test-results/`。
 
 ## 使用边界
 

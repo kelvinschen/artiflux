@@ -9,7 +9,6 @@ import {
   type Location,
   type PageResult,
   type Reply,
-  type Review,
   requireValue,
   signed,
 } from '../core/model.ts'
@@ -171,7 +170,7 @@ export class Catalog {
     const row = this.db
       .prepare(`
       SELECT concat_ws(':', count(*), max(updated),
-        (SELECT max(rowid) FROM results WHERE artifact=?1), (SELECT max(rowid) FROM reviews WHERE artifact=?1)) AS stamp
+        (SELECT max(rowid) FROM results WHERE artifact=?1)) AS stamp
       FROM notes WHERE artifact=?1
     `)
       .get(id)!
@@ -330,45 +329,18 @@ export class Catalog {
       }))
   }
 
-  conclude(id: string, commit: string, review: Omit<Review, 'id' | 'created_at'>, request = uid()) {
-    const { verdict, message = '', author } = review
-    this.write(id, () => {
-      const { changes } = this.db
-        .prepare('INSERT INTO reviews VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-        .run(request, id, commit, verdict, message, author, Date.now())
-      if (changes) return
-      const previous = this.db
-        .prepare('SELECT 1 FROM reviews WHERE id=? AND artifact=? AND commit_sha=? AND verdict=? AND message=?')
-        .get(request, id, commit, verdict, message)
-      requireValue(previous, 'CONFLICT', 'This request already recorded a different review.')
-    })
-  }
-
-  review(id: string, commit: string): Review | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM reviews WHERE artifact=? AND commit_sha=? ORDER BY created DESC,rowid DESC LIMIT 1')
-      .get(id, commit)
-    if (!row) return
-    return {
-      id: String(row.id),
-      verdict: row.verdict as Review['verdict'],
-      ...(row.message ? { message: String(row.message) } : {}),
-      author: String(row.author),
-      created_at: iso(row.created),
-    }
-  }
-
   /** Commits of this Artifact that carry feedback. */
   discussed(id: string) {
     return this.db
-      .prepare(`SELECT commit_sha FROM notes WHERE artifact=?1 UNION SELECT commit_sha FROM results WHERE artifact=?1
-        UNION SELECT commit_sha FROM reviews WHERE artifact=?1`)
+      .prepare(
+        `SELECT commit_sha FROM notes WHERE artifact=?1 UNION SELECT commit_sha FROM results WHERE artifact=?1`,
+      )
       .all(id)
       .map((row) => String(row.commit_sha))
   }
 
   /** Repeating an import adds nothing. Every name gains the name the server knows its sender by. */
-  import(id: string, commit: string, { notes, results, reviews }: ImportInput, name: string) {
+  import(id: string, commit: string, { notes, results }: ImportInput, name: string) {
     // A clock that runs ahead must not keep old answers on top of later ones.
     const time = (value: string) => Math.min(Date.parse(value), Date.now())
     this.write(id, () => {
@@ -403,16 +375,11 @@ export class Catalog {
             signed(name, r.author),
             time(r.created_at),
           )
-      for (const r of reviews)
-        this.db
-          .prepare('INSERT INTO reviews VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-          .run(r.id, id, commit, r.verdict, r.message ?? '', signed(name, r.author), time(r.created_at))
     })
   }
 
   private clear(id: string) {
-    for (const table of ['notes', 'results', 'reviews'])
-      this.db.prepare(`DELETE FROM ${table} WHERE artifact=?`).run(id)
+    for (const table of ['notes', 'results']) this.db.prepare(`DELETE FROM ${table} WHERE artifact=?`).run(id)
   }
 
   /** Drop the local originals once the server has all of them. */

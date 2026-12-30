@@ -1,9 +1,9 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { annotate, change, confirmResult, feedback, review, reviewFeedback } from '../app/annotations.ts'
+import { annotate, change, confirmResult, feedback, reviewFeedback } from '../app/annotations.ts'
 import type { Library } from '../app/library.ts'
-import { annotationInput, changeInput, resultInput, reviewInput, validate } from '../core/inputs.ts'
+import { annotationInput, changeInput, resultInput, validate } from '../core/inputs.ts'
 import { type Env, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
@@ -41,7 +41,6 @@ export function api(lib: Library, content: Content) {
           annotations: panel?.annotations,
           pending: panel?.pending,
           results: panel?.results,
-          review: panel?.review,
         })
       },
     )
@@ -64,9 +63,6 @@ export function api(lib: Library, content: Content) {
       c.header('Content-Type', 'image/png')
       return c.body(lib.catalog.screenshot(c.req.param('id')))
     })
-    .post('/reviews', zValidator('json', reviewInput, validate), (c) =>
-      c.json(review(lib, c.req.valid('json'), c.var.author)),
-    )
     .post('/results', zValidator('json', resultInput, validate), (c) => {
       const { ref, target, key, payload, request_id } = c.req.valid('json')
       return c.json(confirmResult(lib, ref, target, key, payload, request_id, c.var.author))

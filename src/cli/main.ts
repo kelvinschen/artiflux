@@ -31,7 +31,7 @@ const program: Command = new Command()
   .addHelpText(
     'afterAll',
     `
-  ID          show latest delivery / annotate open notes across versions, plus the latest review
+  ID          show latest delivery / annotate open notes across versions
   ID@N        one delivery and its full feedback
   ID@N#note   a single discussion, including replies`,
   )
@@ -56,10 +56,6 @@ const nested = (text: string) => text.replaceAll('\n', '\n    ')
 function discussion(data: Feedback) {
   const scope = data.ref.includes('@') ? 'notes' : 'open notes'
   const lines = [`${data.ref} · ${data.annotations.length} ${scope} · latest ${data.latest_ref}`]
-  if (data.review) {
-    const { verdict, author, created_at, message } = data.review
-    lines.push(`${verdict}  ${author}  ${created_at}${message ? `  ${nested(message)}` : ''}`)
-  }
   for (const note of data.annotations) {
     lines.push('', `${note.note_ref}  ${note.status}  ${note.author}  ${note.created_at}  ${note.target ?? ''}`)
     for (const p of note.positions) lines.push(`  ${JSON.stringify(p)}`)
@@ -158,7 +154,6 @@ program
           a.latest_ref,
           a.name,
           `${a.open_annotations} open`,
-          a.review?.verdict ?? 'not reviewed',
           ...('server' in a ? [`on ${a.server}`] : []),
           a.working_directory ?? '(no directory here)',
         ].join('  '),
@@ -219,65 +214,39 @@ program
   .command('annotate <ref> [target]')
   .description('Read feedback, add an annotation or reply')
   .addOption(messageOption('new annotation, reply or optional resolution message'))
-  .addOption(new Option('--resolve', 'mark a thread as handled').conflicts('reopen'))
+  .addOption(new Option('--resolve', 'mark a thread as resolved').conflicts('reopen'))
   .option('--reopen', 'return a thread to open')
+  .addOption(
+    new Option('--wait <seconds>', 'return the notes that need your answer as soon as there are any')
+      .conflicts(['message', 'resolve', 'reopen'])
+      .argParser((value) => {
+        if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
+        return Number(value)
+      }),
+  )
   .addHelpText(
     'after',
     `
-  artiflux annotate ID@N review.md:5-7 -m 'Check these lines'
+  artiflux annotate ID --wait 540
+  artiflux annotate ID@N review.md:5-7 -m 'Why this number?'
   artiflux annotate 'ID@N#note' --resolve -m 'Verified'`,
   )
   .action(
     async (
       ref: string,
       target: string | undefined,
-      options: { resolve?: boolean; reopen?: boolean; message?: string },
+      options: { resolve?: boolean; reopen?: boolean; message?: string; wait?: number },
     ) => {
       const action = options.resolve ? 'resolve' : options.reopen ? 'reopen' : undefined
       if (action || options.message) {
         const saved = await desk().annotate({ ref, target, action, message: options.message })
         print(saved, () => [`${saved.note_ref}  ${saved.status}`, saved.url])
       } else {
-        const data = await desk().feedback(ref, target)
+        const data = options.wait
+          ? await desk().wait(ref, options.wait, target)
+          : await desk().feedback(ref, target)
         print(data, () => discussion(data))
       }
-    },
-  )
-
-program
-  .command('review <ref>')
-  .description('Conclude one delivery, or wait for its conclusion')
-  .addOption(new Option('--approve', 'accept this delivery').conflicts(['requestChanges', 'wait']))
-  .addOption(new Option('--request-changes', 'ask for another delivery').conflicts('wait'))
-  .addOption(messageOption('explain the conclusion').conflicts('wait'))
-  .option('--wait <seconds>', 'return the feedback once concluded, or when the time is up', (value) => {
-    if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
-    return Number(value)
-  })
-  .addHelpText(
-    'after',
-    `
-  artiflux review ID@N --wait 540
-  artiflux review ID@N --request-changes -m 'The night palette is still too dark'`,
-  )
-  .action(
-    async (
-      ref: string,
-      options: { approve?: boolean; requestChanges?: boolean; message?: string; wait?: number },
-    ) => {
-      if (options.wait) {
-        const data = await desk().wait(ref, options.wait)
-        print(data, () => discussion(data))
-        return
-      }
-      requireValue(
-        options.approve || options.requestChanges,
-        'VERDICT_REQUIRED',
-        'Add --approve, --request-changes or --wait SECONDS.',
-      )
-      const verdict = options.approve ? 'approved' : 'changes_requested'
-      const saved = await desk().review({ ref, verdict, message: options.message })
-      print(saved, () => [`${saved.ref}  ${saved.verdict}`])
     },
   )
 

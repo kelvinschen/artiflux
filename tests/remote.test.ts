@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, join as join_, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { annotate, confirmResult, feedback, review } from '../src/app/annotations.ts'
+import { annotate, confirmResult, feedback } from '../src/app/annotations.ts'
 import { Desk } from '../src/app/desk.ts'
 import { config, Library } from '../src/app/library.ts'
 import { Remote } from '../src/app/remote.ts'
@@ -86,7 +86,6 @@ test('publishing moves the whole history and discussion, and every command follo
     png(),
   )
   await desk.annotate({ ref: shot.note_ref, action: 'resolve', message: '已提亮' })
-  review(lib, { ref: one.ref, verdict: 'changes_requested', message: '再改' })
   put('index.html', '<p>two</p>')
   rmSync(join_(dir, 'old.txt'))
   const two = await desk.deliver(dir, {})
@@ -119,7 +118,6 @@ test('publishing moves the whole history and discussion, and every command follo
   )
   assert.deepEqual(old.annotations[0].screenshot, { width: 3, height: 2 })
   assert.deepEqual(Buffer.from(hub.catalog.screenshot(shot.id)), png())
-  assert.equal(old.review?.author, 'kyran')
   assert.deepEqual(feedback(hub, two.ref).results?.[0].payload, { ok: false })
 
   // Nothing about the discussion stays behind, and this store refuses to start another one.
@@ -155,9 +153,14 @@ test('publishing moves the whole history and discussion, and every command follo
     [listed.latest_ref, 'server' in listed && listed.server, listed.working_directory],
     [three.ref, 'team', lib.catalog.find(id).directory],
   )
+  // The server signs this agent as kyran/codex, so its own notes there need no answer from it.
+  await desk.annotate({ ref: three.ref, message: '自己留的说明' })
   const waiting = desk.wait(three.ref, 20)
-  review(hub, { ref: three.ref, verdict: 'approved' }, 'lin')
-  assert.equal((await waiting).review?.author, 'lin')
+  annotate(hub, { ref: three.ref, message: '为什么改成三？' }, undefined, 'lin')
+  assert.deepEqual(
+    (await waiting).annotations.map((n) => n.author),
+    ['lin'],
+  )
 })
 
 test('another machine continues from the link, and nobody silently overwrites a newer delivery', async (t) => {
@@ -267,7 +270,7 @@ test('an interrupted move or a lost receipt is finished by repeating the command
   assert.deepEqual([artifacts, unreachable?.[0].server], [[], 'team'])
   const waiting = desk.wait(`${id}@3`, 20).catch((e) => e)
   await restart()
-  review(hub, { ref: `${id}@3`, verdict: 'approved' }, 'lin')
+  annotate(hub, { ref: `${id}@3`, message: '恢复了' }, undefined, 'lin')
   assert.ok(await waiting)
 })
 
@@ -318,7 +321,7 @@ test('repeating publish recovers from a server that moved on or forgot', async (
   put('index.html', 'one')
   const one = await desk.deliver(dir, {})
   const [id] = one.ref.split('@')
-  review(lib, { ref: one.ref, verdict: 'approved' })
+  confirmResult(lib, one.ref, 'index.html', 'choice', 'older')
   const { bind } = lib.catalog
   lib.catalog.bind = () => {
     throw Error('killed')
@@ -328,11 +331,11 @@ test('repeating publish recovers from a server that moved on or forgot', async (
   const copy = join_(dir, 'copy')
   put('copy/index.html', 'from lin')
   await lin.deliver(copy, { to: `${url}/a/${id}` })
-  review(hub, { ref: one.ref, verdict: 'changes_requested' }, 'lin')
+  confirmResult(hub, one.ref, 'index.html', 'choice', 'newer', undefined, 'lin')
   await desk.publish(id, 'team', true)
   assert.equal(lib.history.versions(id).length, 2)
-  // The older conclusion arrives late and stays the older one.
-  assert.equal(feedback(hub, one.ref).review?.verdict, 'changes_requested')
+  // The older answer arrives late and stays the older one.
+  assert.equal(feedback(hub, one.ref).results?.[0].payload, 'newer')
 
   hub.remove(id)
   await assert.rejects(desk.show(id, []), { code: 'NOT_FOUND' })
@@ -405,7 +408,7 @@ test('a shared server admits only its people, and signs for them', async (t) => 
   assert.equal((await get('/api/%6cist')).status, 401)
   assert.equal((await get('/api/list', { authorization: 'Bearer artiflux_wrong' })).status, 401)
   assert.equal((await get('/')).status, 200)
-  assert.equal((await post('/api/reviews', { ref, verdict: 'approved' }, json)).status, 401)
+  assert.equal((await post('/api/annotations', { ref, message: 'x' }, json)).status, 401)
   assert.equal((await post('/api/login', { token }, { 'content-type': 'application/json' })).status, 403)
   assert.equal((await post('/api/login', { token: 'artiflux_wrong' }, json)).status, 401)
 
@@ -419,13 +422,13 @@ test('a shared server admits only its people, and signs for them', async (t) => 
     assert.equal((await get('/api/me', { cookie: forged })).status, 401, forged)
 
   // A session writes only from the page itself, and never reaches the routes meant for a CLI.
-  const verdict = { ref, verdict: 'approved' }
+  const remark = { ref, message: '可以了' }
   assert.equal(
-    (await post('/api/reviews', verdict, { ...json, cookie, origin: 'https://evil.example' })).status,
+    (await post('/api/annotations', remark, { ...json, cookie, origin: 'https://evil.example' })).status,
     403,
   )
-  assert.equal((await post('/api/reviews', verdict, { ...json, cookie })).status, 200)
-  assert.equal(feedback(hub, ref).review?.author, 'kyran.w')
+  assert.equal((await post('/api/annotations', remark, { ...json, cookie })).status, 200)
+  assert.equal(feedback(hub, ref).annotations[0].author, 'kyran.w')
   assert.equal((await post('/remote/remove', { id }, { ...json, cookie })).status, 401)
 
   // Only the author of a note can change it.
@@ -589,9 +592,7 @@ test('the bundled CLI serves a team and works against it', async (t) => {
   put('review.md', '第一行\n改好了')
   const two = run(mine, ['deliver', dir, '-m', '改了第二行'])
   assert.deepEqual([two.serving, two.url], [true, `${url}/a/${id}/2`])
-  assert.equal(run(mine, ['review', two.ref, '--wait', '1']).review, undefined)
-  run(mine, ['review', two.ref, '--approve'])
-  assert.equal(run(mine, ['review', id, '--wait', '5']).review.verdict, 'approved')
+  assert.deepEqual(run(mine, ['annotate', id, '--wait', '1']).annotations, [])
   assert.equal(run(mine, ['remove', id]).removed_from, url)
   assert.deepEqual(run(mine, ['list']).artifacts, [])
   run(mine, ['remote', 'remove', 'team'])

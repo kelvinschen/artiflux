@@ -4,6 +4,7 @@ import { AnimatePresence } from 'motion/react'
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
+import { Brand } from './Brand.tsx'
 import { Composer } from './Composer.tsx'
 import {
   besideUrl,
@@ -18,20 +19,10 @@ import {
   urlFor,
 } from './client.ts'
 import { Notes } from './Notes.tsx'
-import { VerdictIcon } from './Review.tsx'
-import {
-  type Editor,
-  extendPick,
-  format,
-  hasSource,
-  type Note,
-  numbered,
-  type Surface,
-  verdicts,
-  when,
-} from './review.ts'
+import { Remark } from './Remark.tsx'
+import { type Editor, extendPick, format, hasSource, type Note, numbered, type Surface, when } from './review.ts'
 import { SignIn } from './SignIn.tsx'
-import { Brand, Toolbar } from './Toolbar.tsx'
+import { Toolbar } from './Toolbar.tsx'
 import { Button, MarkButton, notify, Receipt, UIProvider } from './ui/index.tsx'
 import { VersionMenu } from './Versions.tsx'
 import { Viewer } from './viewers/Viewer.tsx'
@@ -75,17 +66,13 @@ function RecentList() {
           {data.artifacts.map((item, i) => (
             <li key={item.id} style={{ '--i': Math.min(i, 10) } as CSSProperties}>
               <a className="recent-item" href={urlFor(item.latest_ref)}>
-                <span className="mark" data-verdict={item.review?.verdict}>
-                  <VerdictIcon verdict={item.review?.verdict} />
-                </span>
                 <strong className="truncate" title={item.name}>
                   {item.name}
                 </strong>
                 <ArrowRight className="go" />
                 <span className="message truncate">{item.message}</span>
                 <span className="recent-state">
-                  <span>{item.review ? verdicts[item.review.verdict] : '待评审'}</span>
-                  {item.open_annotations > 0 && <b>{item.open_annotations} 条待处理</b>}
+                  {item.open_annotations > 0 && <b>{item.open_annotations} 条未解决</b>}
                   <span>{item.author}</span>
                   <span>{when(item.created_at)}</span>
                   <code>{item.latest_ref}</code>
@@ -123,9 +110,6 @@ function CompareLabel({
   return (
     <div className="compare-label">
       <VersionMenu view={view} file={file} left={left} right={right} />
-      <span className="truncate" title={view.message}>
-        {view.message}
-      </span>
     </div>
   )
 }
@@ -147,6 +131,7 @@ function Workspace() {
     original = comparison.data
   const [selection, setSelection] = useState({ params, index: 0, hash: '' })
   const [side, setSide] = useState(Boolean(params.get('comment')))
+  const [reveal, setReveal] = useState<{ path: string }>()
   const toggle = useRef<HTMLButtonElement>(null)
   const [mark, setMark] = useState<'pointer' | 'keys'>()
   const [showPins, setPins] = useState(false)
@@ -215,6 +200,7 @@ function Workspace() {
   function toggleSide() {
     if (editor) return
     setComposer(undefined)
+    setReveal(undefined)
     setSide(!side)
   }
   const selectFile = useCallback(
@@ -235,6 +221,16 @@ function Workspace() {
       setSelection({ params: url.searchParams, index, hash })
     },
     [files, original?.files, original?.ref],
+  )
+  const discuss = useCallback(
+    (path: string) => {
+      if (path !== file && !path.endsWith('/')) selectFile(path)
+      setMark(undefined)
+      setComposer(undefined)
+      setSide(true)
+      setReveal({ path })
+    },
+    [file, selectFile],
   )
   const last = useRef<{ id: string; file: string; source: boolean }>(undefined)
   useEffect(() => {
@@ -346,12 +342,12 @@ function Workspace() {
         original={original}
         file={file}
         files={files}
-        notes={draft ? undefined : notes}
-        pending={pending.length}
+        pending={draft ? undefined : pending}
         side={side}
         toggle={toggle}
         onToggle={toggleSide}
         onFile={selectFile}
+        onDiscuss={discuss}
         source={source}
         onSource={(enabled) => selectFile(file, '', undefined, 0, enabled)}
       />
@@ -377,8 +373,17 @@ function Workspace() {
             pending={pending}
             results={view.results}
             selected={comment ?? undefined}
+            reveal={reveal}
             comparing={!!original}
             file={file}
+            remark={(whole, onSaved) => (
+              <Remark
+                reference={view.ref}
+                file={!whole && files.has(file) ? file : undefined}
+                hidden={inline}
+                onSaved={onSaved}
+              />
+            )}
             editor={inline ? editorNode : null}
             showPins={showPins}
             onPins={() => setPins(!showPins)}

@@ -101,7 +101,6 @@ export class Library {
           author: latest.author,
           created_at: latest.created_at,
           open_annotations: open,
-          review: this.catalog.review(id, latest.commit),
           working_directory: this.directory(artifact),
         },
       ]

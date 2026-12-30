@@ -68,7 +68,7 @@ button {
   background: none;
   white-space: nowrap;
 }
-:is(.icon, .version, .verdict, .capsule, .primary):active:not(:disabled) {
+:is(.icon, .version, .capsule, .primary):active:not(:disabled) {
   scale: 0.96;
 }
 button:disabled {
@@ -163,10 +163,6 @@ textarea,
 textarea {
   resize: vertical;
   max-height: 35dvh;
-}
-:is(textarea, .field):focus {
-  border-color: var(--focus-ink);
-  box-shadow: 0 0 0 1px var(--focus-ink);
 }
 ::placeholder {
   color: var(--quiet);
@@ -274,7 +270,7 @@ textarea {
 }
 .options {
   padding: 6px;
-  width: min(330px, var(--available-width));
+  max-width: min(330px, var(--available-width));
   max-height: min(60dvh, var(--available-height));
   transform-origin: var(--transform-origin);
 }
@@ -455,7 +451,7 @@ textarea {
 
 /* Forced colors drop every background and shadow, so draw the edges. */
 @media (forced-colors: active) {
-  :is(.version, .verdict, .capsule, button.primary, .options, .dialog, .notes, .rail, .deliveries, .sign-in) {
+  :is(.version, .capsule, button.primary, .options, .dialog, .notes, .rail, .deliveries, .sign-in) {
     border: 1px solid;
   }
   :is([aria-current], [aria-pressed="true"]) {

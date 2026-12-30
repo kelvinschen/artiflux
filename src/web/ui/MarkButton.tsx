@@ -27,7 +27,11 @@ export function MarkButton({
     function shortcut(e: KeyboardEvent) {
       if (e.key !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || e.defaultPrevented)
         return
-      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input:not([type="range"]), textarea, [contenteditable]')
+      )
+        return
       if (!active && !document.querySelector('[role="dialog"]')) button.current?.click()
     }
     window.addEventListener('keydown', shortcut)

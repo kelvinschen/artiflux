@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { annotate, change, confirmResult, feedback, review } from '../src/app/annotations.ts'
+import { annotate, change, confirmResult, feedback } from '../src/app/annotations.ts'
 import { Desk } from '../src/app/desk.ts'
 import { workspace } from './support.ts'
 
@@ -105,35 +105,28 @@ test('writes require a fixed version, a valid target and the requested thread', 
   assert.deepEqual(feedback(lib, ref).annotations, [])
 })
 
-test('a conclusion covers one delivery, wakes a waiting agent and never closes open notes', async (t) => {
+test('a waiting agent gets the notes it has not answered, and a reply is an answer', async (t) => {
   const { lib, put, dir } = workspace(t)
   put('index.html', 'one')
-  const one = lib.deliver(dir)
-  const [id] = one.ref.split('@')
-  annotate(lib, { ref: one.ref, message: '还没处理' })
+  const { ref } = lib.deliver(dir)
+  const [id] = ref.split('@')
   const desk = new Desk(lib, 'codex')
-  const early = await desk.wait(id, 0.01)
-  assert.equal(early.review, undefined)
-  const waiting = desk.wait(id, 20)
-  const request_id = 'e'.repeat(24)
-  const input = { ref: one.ref, verdict: 'changes_requested' as const, message: '夜间仍偏暗', request_id }
-  review(lib, input)
-  review(lib, input)
-  assert.throws(() => review(lib, { ...input, verdict: 'approved' }), { code: 'CONFLICT' })
-  const { review: saved, annotations } = await waiting
-  assert.equal(saved?.verdict, 'changes_requested')
-  assert.equal(saved?.message, '夜间仍偏暗')
-  assert.equal(saved?.author, 'web')
-  assert.equal(annotations.length, 1)
-  put('index.html', 'two')
-  const two = lib.deliver(dir)
-  assert.equal(feedback(lib, id).review, undefined)
-  assert.equal(feedback(lib, one.ref).review?.verdict, 'changes_requested')
-  review(lib, { ref: two.ref, verdict: 'approved' }, 'codex')
-  const [listed] = lib.list(id).artifacts
-  assert.equal(listed.review?.author, 'codex')
-  assert.equal(listed.open_annotations, 1)
-  assert.throws(() => review(lib, { ref: id, verdict: 'approved' }), { code: 'VERSION_REQUIRED' })
+  const texts = async (seconds: number) => (await desk.wait(id, seconds)).annotations.map((n) => n.text)
+  await desk.annotate({ ref, message: '自己留的说明' })
+  assert.deepEqual(await texts(0.01), [])
+  const waiting = texts(20)
+  const { note_ref } = annotate(lib, { ref, message: '这个数字从哪来？' })
+  assert.deepEqual(await waiting, ['这个数字从哪来？'])
+  await desk.annotate({ ref: note_ref, message: '来自时刻表' })
+  assert.deepEqual(await texts(0.01), [])
+  assert.equal(feedback(lib, id).annotations.length, 2)
+  annotate(lib, { ref: note_ref, message: '哪一天的？' })
+  assert.deepEqual(await texts(0.01), ['这个数字从哪来？'])
+  annotate(lib, { ref: note_ref, action: 'resolve' })
+  assert.deepEqual(await texts(0.01), [])
+  const result = desk.wait(id, 20)
+  confirmResult(lib, ref, 'index.html', 'choice', 1)
+  assert.equal((await result).results?.[0].payload, 1)
 })
 
 test('every kind of feedback changes the stamp an open review window watches', (t) => {
@@ -152,7 +145,6 @@ test('every kind of feedback changes the stamp an open review window watches', (
     note = annotate(lib, { ref, message: 'note' }).note_ref
   })
   step(() => confirmResult(lib, ref, 'index.html', 'choice', 1))
-  step(() => review(lib, { ref, verdict: 'approved' }))
   step(() => change(lib, note, null))
 })
 

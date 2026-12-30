@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
@@ -132,4 +132,87 @@ test('a draft picture keeps zoom on unrelated writes and refreshes when replaced
     '<svg xmlns="http://www.w3.org/2000/svg" width="303" height="101"/>',
   )
   await expect(picture).toHaveJSProperty('naturalWidth', 303)
+})
+test('the file highlight travels to a chosen file but stays on its row when a folder opens', async ({
+  page,
+  sample,
+}) => {
+  mkdirSync(join(sample.dir, 'data'))
+  writeFileSync(join(sample.dir, 'data/seats.json'), '{}')
+  const { url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=style.css`)
+  const current = page.locator('.rail [aria-current]')
+  const travelling = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .map((a) => a.effect as KeyframeEffect)
+        .filter((e) => e.pseudoElement === '::before' && e.target?.matches('.rail nav'))
+        .map((e) => e.getTiming().duration),
+    )
+  await expect(current).toContainText('style.css')
+  const top = (await current.boundingBox())!.y
+  await page.locator('.rail summary', { hasText: 'data' }).click()
+  expect(await travelling()).toEqual([])
+  await expect.poll(async () => (await current.boundingBox())!.y).toBeGreaterThan(top + 30)
+  await page.getByRole('button', { name: '打开 data/seats.json' }).click()
+  expect(await travelling()).toEqual([360])
+  await expect.poll(travelling).toEqual([])
+})
+test('searching the tree unfolds and marks matches in place, and opens the one it points at', async ({
+  page,
+  sample,
+}) => {
+  for (const dir of ['data', 'data/old', 'js']) mkdirSync(join(sample.dir, dir))
+  for (const path of ['data/old/seats.json', 'data/fares.json', 'js/Seats.js'])
+    writeFileSync(join(sample.dir, path), '{}')
+  const { url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=style.css`)
+  const box = page.getByRole('searchbox', { name: '搜索文件' })
+  const search = page.getByRole('button', { name: '搜索文件' })
+  const row = (path: string) => page.getByRole('button', { name: `打开 ${path}` })
+  const pointed = page.locator('[data-found]')
+  // The reader opened this folder, so it is still open after the search.
+  await page.locator('.rail summary', { hasText: 'js' }).click()
+  await expect(box).toBeHidden()
+  await search.click()
+  await expect(box).toBeFocused()
+  await box.fill('seats')
+  await expect(page.locator('.rail mark')).toHaveText(['seats', 'Seats'])
+  await expect(row('style.css')).toBeVisible()
+  await expect(pointed).toContainText('data/old/seats.json')
+  await expect(pointed).toBeInViewport()
+  await box.press('ArrowDown')
+  await expect(pointed).toContainText('js/Seats.js')
+  await expect(page.locator('.find output')).toContainText('2/2')
+  await box.press('ArrowDown')
+  await box.press('Enter')
+  await expect(row('data/old/seats.json')).toHaveAttribute('aria-current', 'true')
+  await expect(box).toBeFocused()
+
+  await box.fill('fares')
+  await expect(pointed).toContainText('data/fares.json')
+  await box.press('Escape')
+  await expect(box).toBeHidden()
+  await expect(search).toBeFocused()
+  await expect(page.locator('.rail mark')).toHaveCount(0)
+  await expect(row('js/Seats.js')).toBeVisible()
+  await search.press('Enter')
+  await expect(box).toHaveValue('')
+  await box.fill('nothing like it')
+  await expect(page.locator('.find output')).toHaveText('无匹配')
+
+  // Over a small window the tree is a drawer.
+  await page.setViewportSize({ width: 390, height: 780 })
+  await expect(box).toBeHidden()
+  await page.getByRole('button', { name: '展开文件栏' }).press('Enter')
+  await expect(page.getByRole('button', { name: '收起文件栏' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(box).toBeHidden()
+  await page.getByRole('button', { name: '展开文件栏' }).click()
+  await search.click()
+  await box.fill('review')
+  await box.press('Enter')
+  await expect(page).toHaveURL(/file=review\.md/)
+  await expect(box).toBeHidden()
 })

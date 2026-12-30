@@ -1,10 +1,10 @@
 import { Popover } from '@base-ui/react/popover'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, FileDiff, Info, ListFilter, X } from 'lucide-react'
+import { Check, ChevronDown, FileDiff, GitCommitHorizontal, Info, ListFilter, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Revision, Version } from '../core/model.ts'
-import { errorMessage, historyFor, urlFor } from './client.ts'
-import { Picker, Tool } from './ui/index.tsx'
+import { copyRef, errorMessage, historyFor, urlFor } from './client.ts'
+import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
 
 type Props = { view: Revision; file: string; left?: Revision; right?: Revision }
 type Entry = Version & { changes: { path: string; status: string }[] }
@@ -126,6 +126,12 @@ function Versions({ view, file, left, right }: Props) {
         )
       })}
       {data && !versions.length && <p className="empty">{filter ? '当前文件没有改动记录' : '尚未交付'}</p>}
+      {number && (
+        <PickerItem className="option copy-ref" onClick={() => copyRef(view.ref, notify)}>
+          <GitCommitHorizontal />
+          复制引用 <code>{view.ref}</code>
+        </PickerItem>
+      )}
     </>
   )
 }
@@ -141,7 +147,10 @@ export function VersionMenu(props: Props) {
       className="version"
       trigger={
         <>
-          {shown}
+          <code>{shown}</code>
+          <span className="message truncate" title={view.message}>
+            {view.message}
+          </span>
           <ChevronDown className="caret" />
         </>
       }
@@ -151,12 +160,35 @@ export function VersionMenu(props: Props) {
   )
 }
 
+/** Which Artifact this is, and which delivery of it. */
+export function About({ view, original, file }: Pick<Props, 'view' | 'file'> & { original?: Revision }) {
+  const [id, number] = view.ref.split('@')
+  const latest = view.versions.length
+  return (
+    <div className="about">
+      <h1 className="name truncate" title={view.name}>
+        {view.name}
+      </h1>
+      {!original && (
+        <div className="edition">
+          <VersionMenu view={view} file={file} />
+          {latest > Number(number) && (
+            <a className="latest" href={urlFor(`${id}@${latest}`, file)}>
+              最新 #{latest}
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Exit({ view, file }: Props) {
   const back = Number(new URLSearchParams(location.search).get('return'))
   return (
     <Tool
       label="退出对比"
-      className="version exit"
+      className="exit"
       render={
         <a
           href={urlFor(

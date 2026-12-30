@@ -1,8 +1,16 @@
 import { Minus, Plus, Scaling } from 'lucide-react'
-import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type PointerEvent,
+  type RefObject,
+  type SyntheticEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { Position } from '../../core/model.ts'
-import { cropImage } from '../capture.ts'
-import { type Surface, scrollBehavior } from '../review.ts'
+import { cropImage, pixels, type Still } from '../capture.ts'
+import { type Pick, type Surface, scrollBehavior } from '../review.ts'
 import { Button, Tool } from '../ui/index.tsx'
 
 type Visual = Extract<Position, { type: 'point' | 'region' }>
@@ -13,9 +21,56 @@ function style({ rect: r }: Visual): CSSProperties {
   return { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.width * 100}%`, height: `${r.height * 100}%` }
 }
 
-export function Picture({ surface: s, src }: { surface: Surface; src: string }) {
+function pickOn(image: Still, spot: Visual, x: number, y: number, ratio = 1): Pick {
+  const { rect: r, type } = spot
+  const { width: w, height: h } = pixels(image)
+  const video = image instanceof HTMLVideoElement
+  const on = image.getBoundingClientRect()
+  let png: string | undefined
+  // A point in a video keeps its whole frame, which nobody could find again from the numbers alone.
+  if (video || type === 'region') {
+    const box =
+      type === 'region' ? new DOMRect(r.x * w, r.y * h, r.width * w, r.height * h) : new DOMRect(0, 0, w, h)
+    try {
+      png = cropImage(image, box, ratio)
+    } catch {
+      /* The normalized position still identifies the region. */
+    }
+  }
+  return {
+    kind: 'note',
+    positions: [video ? { ...spot, time: image.currentTime } : spot],
+    png,
+    x,
+    y,
+    box: new DOMRect(on.x + r.x * on.width, on.y + r.y * on.height, r.width * on.width, r.height * on.height),
+  }
+}
+
+/** The frame on screen, as a whole. */
+export function wholeFrame(video: HTMLVideoElement) {
+  const { x, y, width, height } = video.getBoundingClientRect()
+  const rect = { x: 0, y: 0, width: 1, height: 1 }
+  return pickOn(video, { type: 'region', rect }, x + width / 2, y + height / 2)
+}
+
+export function toggle(media: HTMLMediaElement) {
+  // A file that cannot play reports it through its error event.
+  if (media.paused) media.play().catch(() => {})
+  else media.pause()
+}
+
+interface Props {
+  surface: Surface
+  src: string
+  /** Show a video instead of a still picture. */
+  video?: RefObject<HTMLVideoElement | null>
+}
+
+export function Picture({ surface: s, src, video }: Props) {
   const root = useRef<HTMLDivElement>(null)
-  const img = useRef<HTMLImageElement>(null)
+  const still = useRef<HTMLImageElement>(null)
+  const img: RefObject<Still | null> = video ?? still
   const [zoom, setZoom] = useState<number>()
   const [fit, setFit] = useState(0)
   const [error, setError] = useState(false)
@@ -23,12 +78,14 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
   const [flash, setFlash] = useState<Visual>()
   const start = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const ratio = zoom ?? fit
-  const graphic = img.current
+  const size = img.current && pixels(img.current)
   const svg = /\.svg$/i.test(s.file)
   function resize() {
-    if (!root.current || !img.current?.naturalWidth) return
+    if (!root.current || !img.current) return
+    const { width, height } = pixels(img.current)
+    if (!width) return
     const { clientWidth: w, clientHeight: h } = root.current
-    setFit(Math.min((w - 32) / img.current.naturalWidth, (h - 40) / img.current.naturalHeight, svg ? 4 : 1))
+    setFit(Math.min((w - 32) / width, (h - 40) / height, svg ? 4 : 1))
   }
   useLayoutEffect(() => {
     const observer = new ResizeObserver(resize)
@@ -55,14 +112,13 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
   useLayoutEffect(() => {
     start.current = null
     setDrag(undefined)
-    if (s.keys && !s.selection) root.current!.focus()
+    if (s.keys && !s.selection && !video) root.current!.focus()
   }, [s.mark, s.keys, !s.selection])
   function scale(delta: number) {
     if (!root.current || !ratio) return
     const node = root.current
     const next = Math.max(Math.min(0.1, fit), Math.min(12, ratio * delta))
-    const width = img.current!.naturalWidth,
-      height = img.current!.naturalHeight
+    const { width, height } = pixels(img.current!)
     const x = (node.scrollLeft + node.clientWidth / 2) / Math.max(node.clientWidth, width * ratio)
     const y = (node.scrollTop + node.clientHeight / 2) / Math.max(node.clientHeight, height * ratio)
     setZoom(next)
@@ -91,39 +147,21 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
   function finish(e: PointerEvent) {
     if (!start.current) return
     const selected = spot(e)
+    const moved = Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y)
     start.current = null
     setDrag(undefined)
-    if (!s.mark) return
-    let png: string | undefined
-    const imgRect = img.current!.getBoundingClientRect()
-    const r = selected.rect
-    if (selected.type === 'region') {
-      const image = img.current!
-      const w = image.naturalWidth,
-        h = image.naturalHeight
-      try {
-        png = cropImage(
-          image,
-          new DOMRect(r.x * w, r.y * h, r.width * w, r.height * h),
-          svg ? Math.max(1, (imgRect.width / w) * devicePixelRatio) : 1,
-        )
-      } catch {
-        /* The normalized position still identifies the region. */
-      }
+    if (!s.mark) {
+      if (video && moved < 5) toggle(video.current!)
+      return
     }
-    s.onPick({
-      kind: 'note',
-      positions: [selected],
-      png,
-      x: e.clientX,
-      y: e.clientY,
-      box: new DOMRect(
-        imgRect.x + r.x * imgRect.width,
-        imgRect.y + r.y * imgRect.height,
-        r.width * imgRect.width,
-        r.height * imgRect.height,
-      ),
-    })
+    const image = img.current!
+    const shown = image.getBoundingClientRect().width / pixels(image).width
+    s.onPick(pickOn(image, selected, e.clientX, e.clientY, svg ? Math.max(1, shown * devicePixelRatio) : 1))
+  }
+  const loading = {
+    src,
+    draggable: false,
+    onError: (_: SyntheticEvent) => setError(true),
   }
   const selected = drag ?? s.selection?.positions[0] ?? flash
   return (
@@ -137,18 +175,15 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || e.target !== e.currentTarget || !s.mark) return
         e.preventDefault()
+        if (video) return s.onPick(wholeFrame(video.current!))
         const { left, top, width, height } = e.currentTarget.getBoundingClientRect()
         s.onPick({ kind: 'note', positions: [], x: left + width / 2, y: top + height / 2 })
       }}
     >
-      {error && <p role="alert">图片加载失败</p>}
+      {error && <p role="alert">{video ? '无法播放此视频' : '图片加载失败'}</p>}
       <div
         className="image-bounds"
-        style={
-          ratio && graphic
-            ? { width: graphic.naturalWidth * ratio, height: graphic.naturalHeight * ratio }
-            : undefined
-        }
+        style={ratio && size ? { width: size.width * ratio, height: size.height * ratio } : undefined}
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary || !fit || (e.target as Element).closest('button')) return
           const el = root.current!
@@ -168,7 +203,11 @@ export function Picture({ surface: s, src }: { surface: Surface; src: string }) 
           start.current = null
         }}
       >
-        <img ref={img} src={src} alt={s.file} draggable={false} onLoad={resize} onError={() => setError(true)} />
+        {video ? (
+          <video {...loading} ref={video} preload="auto" playsInline onLoadedMetadata={resize} />
+        ) : (
+          <img {...loading} ref={still} alt={s.file} onLoad={resize} />
+        )}
         {visual(selected) && <div className={`image-ink ${selected.type}`} style={style(selected)} />}
         {s.pins.map((n) => {
           const p = n.positions[0]

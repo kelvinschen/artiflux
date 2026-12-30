@@ -1,15 +1,8 @@
 import { setTimeout } from 'node:timers/promises'
 import { importInput } from '../core/inputs.ts'
-import {
-  type AnnotationInput,
-  type Feedback,
-  Problem,
-  type ReviewInput,
-  requireValue,
-  signed,
-} from '../core/model.ts'
+import { type AnnotationInput, type Feedback, Problem, requireValue, signed } from '../core/model.ts'
 import { link, parseRef, type Ref, shortRef } from '../core/refs.ts'
-import { annotate, exported, feedback, review } from './annotations.ts'
+import { annotate, exported, feedback } from './annotations.ts'
 import { type Library, receipt, serverUrl } from './library.ts'
 import { Remote } from './remote.ts'
 
@@ -30,6 +23,11 @@ export class Desk {
     const known = this.lib.catalog.remotes().find((r) => r.url === url)
     requireValue(known, 'UNKNOWN_SERVER', `Run artiflux remote add NAME ${url} first.`)
     return new Remote(url, known.token, this.author)
+  }
+
+  /** How a server signs what this user writes there. */
+  private signature(url: string) {
+    return signed(this.lib.catalog.remotes().find((r) => r.url === url)!.author, this.author)
   }
 
   /** The server of a published Artifact, once all of its feedback has arrived there. */
@@ -102,8 +100,7 @@ export class Desk {
     if (!url) return lib.deliver(path, message, file, author)
     const remote = this.settled(id, url)
     known ??= await this.pull(remote, id)
-    const signature = signed(lib.catalog.remotes().find((r) => r.url === url)!.author, author)
-    const next = history.prepare(artifact, dir, signature, message, file)
+    const next = history.prepare(artifact, dir, this.signature(url), message, file)
     if (next.created) {
       const latest = history.versions(id).at(-1)!
       requireValue(
@@ -147,25 +144,28 @@ export class Desk {
     return remote.annotate({ ...input, ref: shortRef(ref), target })
   }
 
-  async review(input: ReviewInput) {
-    const { ref, remote } = this.locate(input.ref)
-    return remote ? remote.review({ ...input, ref: shortRef(ref) }) : review(this.lib, input, this.author)
-  }
-
-  /** Wait until someone concludes the delivery. Returns the current feedback once the time is up. */
-  async wait(input: string, seconds: number) {
+  /**
+   * Wait until something needs this user: an open note where someone else spoke last, or a new page
+   * result. A reply takes its note off the list, so no note is lost between calls. A result
+   * from before the call does not end the wait, but is part of what it returns.
+   */
+  async wait(input: string, seconds: number, target?: string) {
     const deadline = Date.now() + seconds * 1000
-    const { ref, remote } = this.locate(input)
-    requireValue(!ref.note, 'INVALID_REF', 'Wait for a whole delivery, e.g. ID@3.')
-    let current = await this.feedback(input)
-    // A delivery that arrives in the meantime must not change what this waits for.
-    const pinned = ref.version
-      ? input
-      : link(remote?.url ?? this.lib.origin, { ...ref, version: parseRef(current.latest_ref).version })
-    while (!current.review && Date.now() < deadline) {
+    const { remote } = this.locate(input)
+    const me = remote ? this.signature(remote.url) : this.author
+    const unanswered = async () => {
+      const current = await this.feedback(input, target)
+      const annotations = current.annotations.filter(
+        (note) => note.status === 'open' && (note.replies.at(-1) ?? note).author !== me,
+      )
+      return { ...current, annotations }
+    }
+    let current = await unanswered()
+    const seen = current.results?.at(-1)?.id
+    while (!current.annotations.length && current.results?.at(-1)?.id === seen && Date.now() < deadline) {
       await setTimeout(remote ? 3000 : 1000)
       try {
-        current = await this.feedback(pinned)
+        current = await unanswered()
       } catch (error) {
         // A server that restarts should not end a long wait.
         if (!(error instanceof Problem && error.code === 'UNREACHABLE')) throw error

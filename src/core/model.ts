@@ -1,6 +1,6 @@
-import type { Position, ReviewInput } from './inputs.ts'
+import type { Position } from './inputs.ts'
 
-export type { AnnotationInput, ImportInput, Position, ReviewInput } from './inputs.ts'
+export type { AnnotationInput, ImportInput, Position } from './inputs.ts'
 
 export const webFileLimit = 32 * 1024 * 1024
 export const lineFileLimit = 4 * 1024 * 1024
@@ -74,17 +74,9 @@ export interface Annotation extends Location, Signed {
   replies: Reply[]
 }
 
-/** One reviewer's conclusion on one delivery. The next delivery needs its own. */
-export interface Review extends Signed {
-  id: string
-  verdict: ReviewInput['verdict']
-  message?: string
-}
-
 export interface Feedback {
   ref: string
   latest_ref: string
-  review?: Review
   annotations: Annotation[]
   results?: PageResult[]
 }

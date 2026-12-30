@@ -335,7 +335,7 @@
 .picture[data-mark] .image-bounds {
   cursor: crosshair;
 }
-.image-bounds > img {
+.image-bounds > :is(img, video) {
   width: 100%;
   height: 100%;
   display: block;

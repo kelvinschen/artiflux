@@ -50,15 +50,13 @@ test('a selection opens one focused editor, dismisses without clicking through a
 
   await mark.click()
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
-  await page.getByRole('tab', { name: '全部待处理 1' }).click()
   await page.getByRole('button', { name: '回复', exact: true }).click()
-  await page.getByPlaceholder('回复或附上处理说明…').fill('已提亮')
-  await page.getByRole('button', { name: '回复并标为已处理' }).click()
-  await expect(page.getByRole('tab', { name: '全部待处理 0' })).toBeVisible()
-  await page.getByRole('tab', { name: '本版 1' }).click()
-  await page.getByText('已处理 · 1').click()
+  await page.getByPlaceholder('写下回复…').fill('已提亮')
+  await page.getByRole('button', { name: '回复并标为已解决' }).click()
+  await expect(page.getByRole('tab', { name: '当前文件 0' })).toBeVisible()
+  await page.getByText('已解决 · 1').click()
   await page.getByRole('button', { name: '重新打开' }).click()
-  await expect(page.getByRole('tab', { name: '全部待处理 1' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
   expect(sample.cli('annotate', notes[0].note_ref).annotations[0].replies).toMatchObject([
     { action: 'resolve', text: '已提亮', author: 'web' },
     { action: 'reopen', author: 'web' },
@@ -131,7 +129,10 @@ test('the host confirms a proposed result and a failed write stays available for
   ])
 })
 
-test('the version and file pickers preserve a fixed comparison on small screens', async ({ page, sample }) => {
+test('the version picker and the file drawer preserve a fixed comparison on small screens', async ({
+  page,
+  sample,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   appendFileSync(join(sample.dir, 'style.css'), '\n/* new edition */')
@@ -151,9 +152,11 @@ test('the version and file pickers preserve a fixed comparison on small screens'
   const original = page.frameLocator('iframe[title=对比原版]')
   await expect(original.locator('#night-seat')).toHaveText('余 8 张')
   expect(await original.locator('body').evaluate(() => 'artiflux' in window)).toBe(false)
-  await page.getByRole('button', { name: '切换文件' }).click()
-  await page.getByRole('button', { name: 'style.css' }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const files = page.getByRole('complementary', { name: '文件' })
+  await page.getByRole('button', { name: '展开文件栏' }).click()
+  await page.getByRole('button', { name: '打开 style.css' }).click()
+  await expect(files).toBeHidden()
+  await expect(page.getByRole('button', { name: '展开文件栏' })).toBeFocused()
   await expect(page.locator('.diff-captions')).toContainText('#1')
   await expect(page.locator('.diff-captions')).toContainText('#2')
   await expect(page.locator('.diff [data-line]').filter({ hasText: 'new edition' })).toBeVisible()
@@ -180,9 +183,10 @@ test('CLI notes appear on focus and switching files releases the original deep l
   await page.goto(sample.url)
   const panel = page.getByRole('button', { name: /^标注( ·|$)/ })
   await panel.click()
-  await expect(page.getByText('本版没有待处理的标注')).toBeVisible()
+  await expect(page.getByText('这个文件还没有标注')).toBeVisible()
   const note = sample.cli('annotate', sample.ref, 'review.md:5-7', '-m', '请核对候补规则')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('tab', { name: '全部文件 1' }).click()
   await page.getByRole('button', { name: /review\.md L5–L7$/ }).click()
   const highlight = page.locator('.line-ink')
   await expect(highlight).toBeVisible()
@@ -194,15 +198,15 @@ test('CLI notes appear on focus and switching files releases the original deep l
   await expect(page).toHaveURL(new RegExp(`comment=${note.id}`))
   await page.reload()
   await expect(highlight).toBeVisible()
-  await page.getByRole('button', { name: '切换文件' }).click()
-  await page.getByRole('button', { name: 'index.html', exact: true }).click()
+  await page.getByRole('button', { name: '打开 index.html' }).click()
   await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute(
     'src',
     /^\/content\/\w+@\w{40}\.\w+\/index.html$/,
   )
   sample.cli('annotate', note.note_ref, '--resolve')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByText('已处理 · 1')).toBeVisible()
+  await page.getByRole('tab', { name: '全部文件 0' }).click()
+  await expect(page.getByText('已解决 · 1')).toBeVisible()
   await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute(
     'src',
     /^\/content\/\w+@\w{40}\.\w+\/index.html$/,
@@ -222,7 +226,8 @@ test('Escape closes the active picker first and transient notices do not block c
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
   await expect(mark).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 })
-  await page.getByRole('button', { name: '复制交付引用', exact: true }).click()
+  await page.getByRole('button', { name: '切换版本' }).click()
+  await picker.getByRole('button', { name: `复制引用 ${sample.ref}` }).click()
   await expect(page.locator('[aria-live=polite]')).toContainText(sample.ref)
   await page.keyboard.press('Escape')
   await expect(mark).toHaveAttribute('aria-pressed', 'false', { timeout: 1000 })
@@ -262,17 +267,16 @@ test('the light workspace keeps the guest theme and the capsule collapses under 
   await expect.poll(width).toBe(size)
 })
 
-test('folding the file rail preserves the live page and its file picker', async ({ page, sample }) => {
+test('folding the file rail preserves the live page', async ({ page, sample }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   sample.cli('annotate', sample.ref, 'review.md:5-7', '-m', '请核对范围')
   await page.goto(sample.url)
   const radio = page.frameLocator('iframe[title=Artifact]').locator('[value=revise]')
   await radio.check()
   const file = page.getByRole('button', { name: '打开 review.md' })
-  await expect(file).toContainText('1')
+  await expect(page.getByRole('button', { name: '查看 review.md 的 1 条未解决标注' })).toBeVisible()
   await page.getByRole('button', { name: '收起文件栏' }).click()
   await expect(file).toBeHidden()
-  await expect(page.getByRole('button', { name: '切换文件' })).toBeVisible()
   await page.getByRole('button', { name: '展开文件栏' }).click()
   await expect(radio).toBeChecked()
   await file.click()
@@ -367,7 +371,7 @@ test('a lost reply receipt keeps its editor through a refresh and retries only t
   expect(reads).toHaveLength(0)
   await expect(input).not.toBeEditable()
   await expect(thread.locator('.actions button')).toHaveText(['取消', '重试回复'])
-  await expect(thread.getByRole('button', { name: /修改标注|删除标注|标为已处理/ })).toHaveCount(0)
+  await expect(thread.getByRole('button', { name: /修改标注|删除标注|标为已解决/ })).toHaveCount(0)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(thread.locator('.reply p')).toHaveText('已调整')
   await expect(input).toHaveValue('已调整')
@@ -375,8 +379,8 @@ test('a lost reply receipt keeps its editor through a refresh and retries only t
   await expect(input).toHaveCount(0)
   expect(ids[0]).toMatch(/^[a-f0-9]{24}$/)
   expect(ids).toEqual([ids[0], ids[0]])
-  await thread.getByRole('button', { name: '标为已处理', exact: true }).click()
-  await expect(page.getByText('已处理 · 1')).toBeVisible()
+  await thread.getByRole('button', { name: '标为已解决', exact: true }).click()
+  await expect(page.getByText('已解决 · 1')).toBeVisible()
   expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '已调整' },
     { action: 'resolve' },
@@ -421,7 +425,7 @@ test('Enter retries the original reply and resolve, and a status-only retry send
   await page.route('**/api/annotations', async (route) => {
     requests.push(route.request().postData()!)
     if (requests.length === 2) {
-      await expect(thread.locator('.actions button:disabled')).toHaveText(['取消', '重试 · 回复并标为已处理'])
+      await expect(thread.locator('.actions button:disabled')).toHaveText(['取消', '重试 · 回复并标为已解决'])
       await page.keyboard.press('Escape')
       await page.keyboard.press('Enter')
     }
@@ -429,20 +433,20 @@ test('Enter retries the original reply and resolve, and a status-only retry send
     expect((await route.fetch()).ok()).toBe(true)
     await route.abort()
   })
-  await thread.getByRole('button', { name: '回复并标为已处理' }).click()
+  await thread.getByRole('button', { name: '回复并标为已解决' }).click()
   const actions = thread.locator('.actions button')
-  await expect(actions).toHaveText(['取消', '重试 · 回复并标为已处理'])
+  await expect(actions).toHaveText(['取消', '重试 · 回复并标为已解决'])
   await expect(input).not.toBeEditable()
   await expect(input).toHaveValue('已提亮')
   await expect(thread.getByRole('alert')).toHaveText('提交结果未确认，可安全重试')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('已处理 · 1')).toBeVisible()
-  await page.getByText('已处理 · 1').click()
+  await expect(page.getByText('已解决 · 1')).toBeVisible()
+  await page.getByText('已解决 · 1').click()
   await thread.getByRole('button', { name: '重新打开' }).click()
   await expect(actions).toHaveText(['取消', '重试 · 重新打开'])
   await expect(thread.getByRole('button', { name: '重试 · 重新打开' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(thread.getByRole('button', { name: '标为已处理', exact: true })).toBeVisible()
+  await expect(thread.getByRole('button', { name: '标为已解决', exact: true })).toBeVisible()
   expect(requests).toEqual([requests[0], requests[0], requests[2], requests[2]])
   const [saved] = sample.cli('annotate', note.note_ref).annotations
   expect(saved.status).toBe('open')
@@ -459,8 +463,8 @@ test('cancelling an unconfirmed reply ends the attempt without retrying or retra
   const input = thread.getByRole('textbox')
   const reply = thread.getByRole('button', { name: '回复', exact: true })
   await page.route('**/api/annotations', (route) => route.abort(), { times: 1 })
-  await thread.getByRole('button', { name: '标为已处理' }).click()
-  await expect(thread.getByRole('button', { name: '重试 · 标为已处理' })).toBeFocused()
+  await thread.getByRole('button', { name: '标为已解决' }).click()
+  await expect(thread.getByRole('button', { name: '重试 · 标为已解决' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(reply).toBeVisible()
   const ids: string[] = []
@@ -484,8 +488,8 @@ test('cancelling an unconfirmed reply ends the attempt without retrying or retra
   await expect(input).toBeEditable()
   await expect(input).toHaveValue('')
   await input.fill('第二条')
-  await thread.getByRole('button', { name: '回复并标为已处理' }).click()
-  await expect(page.getByText('已处理 · 1')).toBeVisible()
+  await thread.getByRole('button', { name: '回复并标为已解决' }).click()
+  await expect(page.getByText('已解决 · 1')).toBeVisible()
   expect(new Set(ids).size).toBe(2)
   expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '第一条' },

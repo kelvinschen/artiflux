@@ -6,7 +6,6 @@ import {
   type Location,
   lineFileLimit,
   type Position,
-  type ReviewInput,
   type Revision,
   requireValue,
   type Version,
@@ -55,7 +54,7 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
   const response: Feedback = {
     ref: version ? fixed(ref) : id,
     latest_ref,
-    ...(note ? {} : { review: lib.catalog.review(id, commit), results: lib.catalog.results(id, commit) }),
+    ...(note ? {} : { results: lib.catalog.results(id, commit) }),
     annotations: notes(lib, ref, versions),
   }
   if (!version || note) return response
@@ -67,10 +66,7 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
         a.target === file.path &&
         (!range || a.positions.some((p) => 'line' in p && p.line <= range.end_line && p.end_line >= range.line)),
     )
-  }
-  if (scope) {
-    delete response.review
-    response.results = scope.range ? [] : response.results!.filter((r) => r.target === scope.file.path)
+    response.results = range ? [] : response.results!.filter((r) => r.target === file.path)
   }
   return response
 }
@@ -84,7 +80,6 @@ export function reviewFeedback(lib: Library, view: Revision, base: boolean) {
     annotations,
     pending: notes(lib, { id: ref.id }, view.versions),
     results: lib.catalog.results(ref.id, commit),
-    review: lib.catalog.review(ref.id, commit),
   }
 }
 
@@ -152,12 +147,12 @@ export function annotate(lib: Library, input: AnnotationInput, image?: Buffer, a
     if (image) {
       requireValue(
         at.positions.length === 1 &&
-          at.positions[0].type === 'region' &&
+          (at.positions[0].type === 'region' || 'time' in at.positions[0]) &&
           image.length >= 24 &&
           image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' &&
           image.toString('ascii', 12, 16) === 'IHDR',
         'INVALID_IMAGE',
-        'A screenshot must be a PNG for a single region.',
+        'A screenshot must be a PNG for a single region or video frame.',
       )
       const width = image.readUInt32BE(16),
         height = image.readUInt32BE(20)
@@ -178,17 +173,6 @@ export function annotate(lib: Library, input: AnnotationInput, image?: Buffer, a
     status: saved.status,
     url: link(lib.origin, { id, version, note, file: saved.target }),
   }
-}
-
-/** Conclude one delivery. Open notes stay open and the next delivery needs its own review. */
-export function review(lib: Library, input: ReviewInput, author = 'web') {
-  const ref = parseRef(input.ref, lib.origin)
-  const pinned = fixed(ref)
-  requireValue(!ref.note, 'INVALID_REF', 'Review a whole delivery, e.g. ID@3.')
-  const { commit } = select(hosted(lib, ref.id), ref.version)
-  const message = input.message?.trim() || undefined
-  lib.catalog.conclude(ref.id, commit, { verdict: input.verdict, message, author }, input.request_id)
-  return { ref: pinned, verdict: input.verdict }
 }
 
 /** Only the host can confirm the page's proposed value, after the reviewer sees it. */
@@ -221,12 +205,10 @@ export function confirmResult(
 export function* exported(lib: Library, id: string): Generator<ImportInput> {
   for (const commit of lib.catalog.discussed(id)) {
     const ref = fixed({ id, version: lib.history.number(commit) })
-    const review = lib.catalog.review(id, commit)
-    if (review) yield { ref, notes: [], results: [], reviews: [review] }
-    for (const result of lib.catalog.results(id, commit)) yield { ref, notes: [], results: [result], reviews: [] }
+    for (const result of lib.catalog.results(id, commit)) yield { ref, notes: [], results: [result] }
     for (const { commit: _, ...note } of lib.catalog.notes(id, commit)) {
       const png = note.screenshot && Buffer.from(lib.catalog.screenshot(note.id)).toString('base64')
-      yield { ref, notes: [png ? { ...note, png } : note], results: [], reviews: [] }
+      yield { ref, notes: [png ? { ...note, png } : note], results: [] }
     }
   }
 }

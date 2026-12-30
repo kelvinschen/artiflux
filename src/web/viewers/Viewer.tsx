@@ -5,6 +5,7 @@ import { lineFileLimit, webFileLimit } from '../../core/model.ts'
 import { contentUrl, original, rawUrl } from '../client.ts'
 import { type Editor, format, type Surface } from '../review.ts'
 import { Frame } from './Frame.tsx'
+import { Sound, Video } from './Media.tsx'
 import { Picture } from './Picture.tsx'
 import { Source, TextReview } from './TextReview.tsx'
 import './Reader.css'
@@ -94,10 +95,8 @@ export function Viewer(props: Props) {
       </div>
     )
   const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
-  if (/\.(mp4|webm|mov|mp3|wav)$/i.test(s.file)) {
-    const Player = /\.(mp3|wav)$/i.test(s.file) ? 'audio' : 'video'
-    return <Player className="media" controls preload="metadata" src={mediaUrl()} />
-  }
+  if (kind === 'video') return <Video key={record.oid} surface={s} src={mediaUrl()} />
+  if (kind === 'audio') return <Sound key={record.oid} surface={s} src={mediaUrl()} size={record.size} />
   if (kind === 'binary') return <Unavailable surface={s} label="暂不支持预览此格式" />
   if (kind === 'text') return props.comparing ? null : <TextFile {...props} source />
   const hidden = { ...s, mark: false, selection: undefined, pins: [], focus: undefined }

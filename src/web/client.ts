@@ -81,7 +81,6 @@ export function revision(ref: string, base = false) {
 
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
-type ReviewRequest = InferRequestType<typeof api.reviews.$post>['json']
 
 export type ProposedResult = Pick<ResultInput, 'key' | 'payload'>
 
@@ -108,7 +107,6 @@ export function original(view: Revision, file: string, oid: string) {
   })
 }
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
-export const writeReview = (json: ReviewRequest) => parseResponse(api.reviews.$post({ json }))
 
 export function useReviewWrite<Input, Output>(mutationFn: (input: Input) => Promise<Output>) {
   const client = useQueryClient()

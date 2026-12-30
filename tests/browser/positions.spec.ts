@@ -38,6 +38,7 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
   ])
   await page.getByRole('button', { name: '打开 index.html' }).click()
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await page.getByRole('tab', { name: '全部文件 1' }).click()
   await page.locator('.thread .excerpt').last().click()
   await expect(page.locator('.margin-ink')).toBeVisible()
   await expect(page.locator('.prose h1')).toBeInViewport()
