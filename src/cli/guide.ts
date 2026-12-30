@@ -15,6 +15,9 @@ message (created: false). --file PATH picks the file the url opens. If the
 directory moved, or you continue in another worktree, add --to ID to keep the
 history and open notes.
 
+In Mermaid flowcharts give every group and node an ASCII id with its text in
+brackets, and put spaces around arrows: subgraph team [团队], a[用户] --> b[系统].
+
 The url opens only while serving is true. Otherwise start artiflux serve as a
 background process. It prints the address and runs until stopped. The CLI itself
 never needs the service.

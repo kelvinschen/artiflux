@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-patchedDependencies:
-  beautiful-mermaid@1.1.3: 6877abb2b4073ba6c813ca340c2b45f3d7f34dd1c2193294bb4b0aea07bcdfa4
-
 importers:
 
   .:
@@ -31,7 +28,7 @@ importers:
         version: 5.109.0(@types/react@19.3.0)(react@19.3.1)
       beautiful-mermaid:
         specifier: 1.1.3
-        version: 1.1.3(patch_hash=6877abb2b4073ba6c813ca340c2b45f3d7f34dd1c2193294bb4b0aea07bcdfa4)
+        version: 1.1.3
       commander:
         specifier: 15.1.0
         version: 15.1.0
@@ -1472,7 +1469,7 @@ snapshots:
 
   bail@2.0.2: {}
 
-  beautiful-mermaid@1.1.3(patch_hash=6877abb2b4073ba6c813ca340c2b45f3d7f34dd1c2193294bb4b0aea07bcdfa4):
+  beautiful-mermaid@1.1.3:
     dependencies:
       elkjs: 0.11.1
       entities: 7.0.1
