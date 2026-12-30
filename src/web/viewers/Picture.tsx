@@ -40,7 +40,6 @@ function pickOn(image: Still, spot: Visual, x: number, y: number, ratio = 1): Pi
     }
   }
   return {
-    kind: 'note',
     positions: [video ? { ...spot, time: image.currentTime } : spot],
     png,
     x,
@@ -174,7 +173,7 @@ export function Picture({ surface: s, src, video }: Props) {
         e.preventDefault()
         if (video) return s.onPick(wholeFrame(video.current!))
         const { left, top, width, height } = e.currentTarget.getBoundingClientRect()
-        s.onPick({ kind: 'note', positions: [], x: left + width / 2, y: top + height / 2 })
+        s.onPick({ positions: [], x: left + width / 2, y: top + height / 2 })
       }}
     >
       {error && <p role="alert">{video ? '无法播放此视频' : '图片加载失败'}</p>}

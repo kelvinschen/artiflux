@@ -281,7 +281,6 @@ export function Sound({ surface: s, src, size }: { surface: Surface; src: string
     const width = ((span.end - span.start) / state.duration) * track.width
     state.seek(span.start)
     s.onPick({
-      kind: 'note',
       positions: [span],
       x: x + width / 2,
       y: track.bottom,

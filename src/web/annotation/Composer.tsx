@@ -2,11 +2,11 @@ import { CornerDownLeft } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { writeAnnotation, writeResult } from '../client.ts'
-import { Button, Dialog, expand } from '../ui/index.tsx'
+import { writeAnnotation } from '../client.ts'
+import { Button, expand } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf } from './note.ts'
-import type { Editor, Pick } from './surface.ts'
+import type { Pick } from './surface.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
@@ -17,7 +17,7 @@ const collapseTransition = {
 }
 
 interface Props {
-  editor: Editor
+  pick: Pick
   reference: string
   file: string
   inline?: boolean
@@ -69,36 +69,23 @@ function placeEditor(node: HTMLElement, h: number, pick: Pick) {
   node.style.top = `${top}px`
 }
 
-export function Composer({ editor, reference, file, inline, closing, onCancel, onFinish }: Props) {
+/** Where a note on a selection is written: beside it, or inside the notes panel. */
+export function Composer({ pick, reference, file, inline, closing, onCancel, onFinish }: Props) {
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
-  const result = editor.kind === 'result'
-  const aspectRatio =
-    !result && editor.png && editor.box?.height ? editor.box.width / editor.box.height : undefined
-  const save = useReviewWrite(
-    async ({ request_id, message, editor }: { request_id: string; message: string; editor: Editor }) => {
-      const input = { ref: reference, target: file, request_id }
-      if (editor.kind === 'result') await writeResult({ ...input, key: editor.key, payload: editor.payload })
-      else await writeAnnotation({ ...input, message, positions: editor.positions }, editor.png)
-    },
-  )
+  const { positions, png, box, extendable } = pick
+  const aspectRatio = png && box?.height ? box.width / box.height : undefined
+  const save = useReviewWrite(writeAnnotation)
   function cancel() {
     save.cancel()
-    if (result || reduced) onFinish()
+    if (reduced) onFinish()
     else onCancel()
   }
-  // The page chose when this dialog appears. Its button must not catch a click meant for the page.
-  const [armed, arm] = useState(!result)
-  useEffect(() => {
-    const timer = setTimeout(() => arm(true), 600)
-    return () => clearTimeout(timer)
-  }, [])
-  const context = result ? '' : contextOf(editor.positions)
-  const disabled = closing || save.isPending || !armed || (!result && !text.trim())
-  const extendable = !result && editor.extendable
+  const context = contextOf(positions)
+  const disabled = closing || save.isPending || !text.trim()
   const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
     if (e instanceof KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
@@ -127,14 +114,14 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
     if (!save.isPending) cancel()
   })
   useEffect(() => {
-    if (result || closing) return
+    if (closing) return
     window.addEventListener('keydown', dismiss)
     document.addEventListener('pointerdown', dismiss, true)
     return () => {
       window.removeEventListener('keydown', dismiss)
       document.removeEventListener('pointerdown', dismiss, true)
     }
-  }, [result, closing])
+  }, [closing])
   // A fresh selection can interrupt the previous editor's exit.
   useLayoutEffect(() => {
     if (closing) return
@@ -144,12 +131,12 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
   useLayoutEffect(() => {
     const node = form.current
     const content = body.current
-    if (!node || !content || result || closing) return
+    if (!node || !content || closing) return
     if (inline) content.scrollIntoView({ block: 'nearest' })
     if (!document.activeElement?.matches('[data-adjusts="drag"]')) field.current?.focus({ preventScroll: true })
     if (inline) return
     // Anchor to the final content height while only the frame unfolds.
-    const place = () => placeEditor(node, content.offsetHeight, editor)
+    const place = () => placeEditor(node, content.offsetHeight, pick)
     place()
     const observer = new ResizeObserver(place)
     observer.observe(content)
@@ -174,94 +161,75 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
       observer.disconnect()
       controller.abort()
     }
-  }, [inline, editor, result, extendable, closing])
-  const content = (
+  }, [inline, pick, closing])
+  return (
     <m.form
       ref={form}
       inert={closing}
-      aria-label={result ? '页面结果' : '添加标注'}
-      className={`composer ${result ? '' : inline ? 'inline-editor' : 'floating-editor'}`}
-      initial={result || reduced ? false : { ...collapsed, opacity: 0.45 }}
+      aria-label="添加标注"
+      className={`composer ${inline ? 'inline-editor' : 'floating-editor'}`}
+      initial={reduced ? false : { ...collapsed, opacity: 0.45 }}
       animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? 12 : 0, opacity: 1 }}
       transition={closing ? collapseTransition : expand}
       onAnimationComplete={closing ? () => onFinish() : undefined}
       onSubmit={(e) => {
         e.preventDefault()
         if (disabled) return
-        save.mutate(save.retry ?? { request_id: requestId(), message: text.trim(), editor }, {
-          onSuccess: () => {
-            if (result) editor.answer(true)
-            onFinish(form.current?.getBoundingClientRect())
-          },
+        const input = {
+          ref: reference,
+          target: file,
+          positions,
+          png,
+          message: text.trim(),
+          request_id: requestId(),
+        }
+        save.mutate(save.retry ?? input, {
+          onSuccess: () => onFinish(form.current?.getBoundingClientRect()),
         })
       }}
     >
       <div ref={body} className="composer-content">
-        {result ? (
-          <>
-            <strong>确认提交页面结果</strong>
-            <p>
-              {file} · {editor.key}
-            </p>
-            <pre>{JSON.stringify(editor.payload, null, 2)}</pre>
-          </>
-        ) : (
-          <>
-            <div className="between">
-              <code className="truncate">{labelOf(editor.positions) ?? file}</code>
-            </div>
-            {editor.controls && !editor.positions.some((p) => 'end_time' in p && p.end_time) && (
-              <small>拖动进度条上的把手，可标到之后的某一刻</small>
-            )}
-            {editor.png && (
-              <img
-                className="crop"
-                src={editor.png}
-                alt="框选截图"
-                width={editor.box?.width || undefined}
-                style={
-                  aspectRatio
-                    ? { aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` }
-                    : undefined
-                }
-              />
-            )}
-            {editor.positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)}
-            {context && (
-              <code className="context truncate" title={context}>
-                {context}
-              </code>
-            )}
-            {!editor.png && editor.positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
-            <NoteField
-              save={save}
-              onText={setText}
-              ref={field}
-              value={text}
-              aria-label="标注意见"
-              placeholder="写下想法或疑问…"
-              rows={3}
-            />
-          </>
+        <div className="between">
+          <code className="truncate">{labelOf(positions) ?? file}</code>
+        </div>
+        {pick.controls && !positions.some((p) => 'end_time' in p && p.end_time) && (
+          <small>拖动进度条上的把手，可标到之后的某一刻</small>
         )}
+        {png && (
+          <img
+            className="crop"
+            src={png}
+            alt="框选截图"
+            width={box?.width || undefined}
+            style={
+              aspectRatio ? { aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` } : undefined
+            }
+          />
+        )}
+        {positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)}
+        {context && (
+          <code className="context truncate" title={context}>
+            {context}
+          </code>
+        )}
+        {!png && positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
+        <NoteField
+          save={save}
+          onText={setText}
+          ref={field}
+          value={text}
+          aria-label="标注意见"
+          placeholder="写下想法或疑问…"
+          rows={3}
+        />
         {save.warning && <p role="alert">{save.warning}</p>}
         <div className="actions">
-          {result ? (
-            <Dialog.Close disabled={save.isPending}>取消</Dialog.Close>
-          ) : (
-            <Button disabled={save.isPending} onClick={cancel}>
-              取消
-            </Button>
-          )}
+          <Button disabled={save.isPending} onClick={cancel}>
+            取消
+          </Button>
           <Button type="submit" className="primary" disabled={disabled}>
             {save.retry ? (
-              result ? (
-                '重试提交'
-              ) : (
-                '重试'
-              )
-            ) : result ? (
-              '确认提交'
+              '重试'
             ) : (
               <>
                 完成 <CornerDownLeft />
@@ -271,11 +239,5 @@ export function Composer({ editor, reference, file, inline, closing, onCancel, o
         </div>
       </div>
     </m.form>
-  )
-  if (!result) return content
-  return (
-    <Dialog label="确认提交页面结果" busy={save.isPending} onClose={cancel}>
-      {content}
-    </Dialog>
   )
 }

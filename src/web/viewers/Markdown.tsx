@@ -78,7 +78,7 @@ type Props = {
   content: string
   assets?: FileEntry[]
   file: string
-  onFile: (path: string, hash?: string) => void
+  onFile: (path: string, place?: { hash?: string }) => void
   hash?: string
 }
 
@@ -159,7 +159,7 @@ export default memo(function Document({ text, content, assets, file, onFile, has
                     onClick={(event) => {
                       event.preventDefault()
                       if (target.path === file) navigate(target.hash)
-                      else onFile(target.path, target.hash)
+                      else onFile(target.path, { hash: target.hash })
                     }}
                   >
                     {children}

@@ -74,7 +74,7 @@ export function revision(ref: string, base = false) {
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
 
-export const writeAnnotation = (json: NoteInput, png?: string) =>
+export const writeAnnotation = ({ png, ...json }: NoteInput & { png?: string }) =>
   png
     ? parseResponse(api.captures.$post({ json: { ...json, png } }))
     : parseResponse(api.annotations.$post({ json }))

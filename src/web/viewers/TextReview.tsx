@@ -200,7 +200,7 @@ export function TextReview({
       const hit = source ? sourceSpan(el, el, true) : pick(el)
       if (!hit) return
       const box = el.getBoundingClientRect()
-      onPick({ kind: 'note', extendable: true, positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
+      onPick({ extendable: true, positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
     } else return
     e.preventDefault()
   }
@@ -263,7 +263,6 @@ export function TextReview({
       if (hit)
         onPick(
           {
-            kind: 'note',
             extendable: true,
             positions: [hit],
             x: e.clientX,

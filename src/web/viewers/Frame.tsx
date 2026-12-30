@@ -78,7 +78,7 @@ export function Frame({
       const acting = navigator.userActivation.isActive && document.activeElement === node
       if (busy || s.readonly || !acting || typeof data.key !== 'string' || !plain(data.payload))
         return answer(false)
-      return onResult({ kind: 'result', key: data.key, payload: data.payload, answer })
+      return onResult({ key: data.key, payload: data.payload, answer })
     }
     if (busy) return
     if (data.type === 'artiflux:miss') return notify('页面内容已变化，请核对原文')
@@ -107,7 +107,6 @@ export function Frame({
     const { context, viewport } = data as PageMessages['pick']
     const rect = node.getBoundingClientRect()
     s.onPick({
-      kind: 'note',
       x: rect.left + x,
       y: rect.top + y,
       box: new DOMRect(rect.left + box.x, rect.top + box.y, box.width, box.height),

@@ -1,9 +1,7 @@
-import { dequal } from 'dequal/lite'
 import type { Position, Revision } from '../../core/model.ts'
 import type { Note } from './note.ts'
 
 export type Pick = {
-  kind: 'note'
   x: number
   y: number
   box?: DOMRect
@@ -15,8 +13,7 @@ export type Pick = {
   controls?: Element
 }
 /** A value the page proposes. Only the reviewer can confirm it. */
-export type Result = { kind: 'result'; key: string; payload: unknown; answer: (saved: boolean) => void }
-export type Editor = Pick | Result
+export type Result = { key: string; payload: unknown; answer: (saved: boolean) => void }
 export type Focus = { note: Note; spot?: Position }
 
 /**
@@ -37,12 +34,4 @@ export type Surface = {
   onPick: (pick: Pick, extend?: boolean) => void
   onFocus: (n: Note, i?: number) => void
   onCancel: () => void
-}
-
-export function extendPick(current: Pick | undefined, next: Pick, extend = false) {
-  if (!current || !extend) return next
-  const picked = next.positions[0]
-  const match = current.positions.findIndex((p) => dequal(p, picked))
-  const positions = match < 0 ? [...current.positions, picked] : current.positions.filter((_, i) => i !== match)
-  return positions.length ? { ...next, positions } : undefined
 }

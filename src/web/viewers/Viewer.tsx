@@ -19,7 +19,7 @@ interface Props {
   source: boolean
   comparing: boolean
   hash?: string
-  onFile: (file: string, hash?: string) => void
+  onFile: (file: string, place?: { hash?: string }) => void
   onResult: (result: Result) => void
 }
 function Unavailable({ surface: s, label }: { surface: Surface; label: string }) {
