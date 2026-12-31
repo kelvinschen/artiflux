@@ -7,7 +7,7 @@ import { validate } from '../core/inputs.ts'
 import { labelPattern, requireValue, signed } from '../core/model.ts'
 
 /** `author` signs whatever the request writes. `sender` is set when a CLI presented a token. */
-export type Env = { Variables: { author: string; sender?: string } }
+export type Env = { Variables: { origin: string; author: string; sender?: string } }
 
 const cookie = 'artiflux'
 const lifetime = 30 * 24 * 60 * 60

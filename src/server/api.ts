@@ -1,15 +1,25 @@
 import { zValidator } from '@hono/zod-validator'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import { annotate, change, confirmResult, feedback, reviewFeedback } from '../app/annotations.ts'
 import type { Library } from '../app/library.ts'
 import { annotationInput, changeInput, resultInput, validate } from '../core/inputs.ts'
+import type { AnnotationInput } from '../core/model.ts'
 import { type Env, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
 const reference = z.object({ ref: z.string() })
 
 export function api(lib: Library, content: Content) {
+  function save(c: Context<Env>, input: AnnotationInput, image?: Buffer) {
+    const receipt = annotate(lib, input, image, c.var.author)
+    if (!c.var.sender) {
+      const url = new URL(receipt.url)
+      receipt.url = url.pathname + url.search + url.hash
+    }
+    return c.json(receipt)
+  }
+
   return new Hono<Env>()
     .route('/', sessions(lib))
     .get('/list', zValidator('query', z.object({ q: z.string().optional() }), validate), (c) =>
@@ -44,9 +54,7 @@ export function api(lib: Library, content: Content) {
         })
       },
     )
-    .post('/annotations', zValidator('json', annotationInput, validate), (c) =>
-      c.json(annotate(lib, c.req.valid('json'), undefined, c.var.author)),
-    )
+    .post('/annotations', zValidator('json', annotationInput, validate), (c) => save(c, c.req.valid('json')))
     .post('/change', zValidator('json', changeInput, validate), (c) => {
       const { ref, message } = c.req.valid('json')
       return c.json(change(lib, ref, message, c.var.author))
@@ -56,7 +64,7 @@ export function api(lib: Library, content: Content) {
       zValidator('json', annotationInput.extend({ png: z.string().regex(/^data:image\/png;base64,/) }), validate),
       (c) => {
         const { png, ...input } = c.req.valid('json')
-        return c.json(annotate(lib, input, Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'), c.var.author))
+        return save(c, input, Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'))
       },
     )
     .get('/screenshots/:id', (c) => {

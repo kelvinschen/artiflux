@@ -35,13 +35,25 @@ const guestPolicy = (delivery: string) =>
 const hostPolicy =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
 
+const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
+
 export function createAppServer(lib: Library, web: string) {
   const content = new Content(lib)
   const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
-  const { host } = new URL(lib.origin)
+  const configured = new URL(lib.origin)
+  const local = !lib.shared && loopback.test(configured.hostname)
   const app = new Hono<Env>({ strict: false })
 
   app.use('*', async (c, next) => {
+    // A TCP tunnel preserves the browser's Host, including its independently assigned port.
+    const host = c.req.header('Host') ?? ''
+    const page =
+      host === configured.host
+        ? configured
+        : local && loopback.test(host) && URL.parse(`${configured.protocol}//${host}`)
+    requireValue(page && page.port !== '0', 'DENIED', `Use the configured address, ${lib.origin}.`)
+    c.set('origin', page.origin)
+
     const guest = c.req.path.match(/^\/content\/[\w@.-]+\//)?.[0]
     // Chunk names carry a content hash. The other assets are checked again on every load.
     const asset = c.req.path.match(/^\/(chunks\/|fonts\/|app\.|file-icons\.)/)?.[1]
@@ -51,11 +63,10 @@ export function createAppServer(lib: Library, web: string) {
     )
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'no-referrer')
-    c.header('Content-Security-Policy', guest ? guestPolicy(lib.origin + guest) : hostPolicy)
+    c.header('Content-Security-Policy', guest ? guestPolicy(page.origin + guest) : hostPolicy)
     // The sandbox has an opaque origin. Its modules, fonts and fetches need CORS even for sibling files.
     if (guest) c.header('Access-Control-Allow-Origin', 'null')
     else c.header('Cross-Origin-Resource-Policy', 'same-origin')
-    requireValue(c.req.header('Host') === host, 'DENIED', `Use the configured address, ${lib.origin}.`)
     await next()
   })
   app.use('*', identify(lib))
@@ -63,7 +74,7 @@ export function createAppServer(lib: Library, web: string) {
     // Browsers attach a session by themselves, so a write also has to prove which page it came from.
     if (c.req.method === 'POST' && !c.var.sender) {
       requireValue(
-        c.req.header('Origin') === lib.origin && c.req.header('X-Artiflux') === 'review',
+        c.req.header('Origin') === c.var.origin && c.req.header('X-Artiflux') === 'review',
         'DENIED',
         'Submit from the review window.',
       )

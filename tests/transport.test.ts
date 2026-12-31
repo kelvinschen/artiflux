@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import { feedback } from '../src/app/annotations.ts'
+import { Library } from '../src/app/library.ts'
 import { createAppServer } from '../src/server/server.ts'
 import { workspace } from './support.ts'
 
@@ -53,6 +54,7 @@ test('the bundled CLI works without the web server, and errors have stable JSON 
   const file = cli(home, 'show', one.url, 'index.md').files[0]
   assert.equal(readFileSync(file.snapshot_file, 'utf8'), 'hello')
   const receipt = cli(home, 'annotate', one.ref, 'index.md:1', '-m', '问题')
+  assert.equal(new URL(receipt.url).origin, 'http://127.0.0.1:4317')
   assert.equal(cli(home, 'annotate', id).annotations[0].note_ref, receipt.note_ref)
   assert.equal(cli(home, 'annotate', receipt.url, '--resolve').status, 'resolved')
   assert.deepEqual(cli(home, 'annotate', id).annotations, [])
@@ -61,6 +63,23 @@ test('the bundled CLI works without the web server, and errors have stable JSON 
   put('index.md', 'hello again')
   const two = cli(home, 'deliver', dir)
   assert.deepEqual(cli(home, 'diff', one.ref, two.ref).changes, { 'index.md': 'modified' })
+})
+
+test('shared and network services keep their configured host and port', async (t) => {
+  const { home } = workspace(t)
+  for (const options of [{ origin: 'http://127.0.0.1', shared: true }, { origin: 'http://192.0.2.1:4319' }]) {
+    const lib = new Library({ home, ...options })
+    const server = createAppServer(lib, resolve('dist/web')).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      const { port } = server.address() as AddressInfo
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+      assert.equal(response.status, 403, lib.origin)
+    } finally {
+      server.close()
+      lib.close()
+    }
+  }
 })
 
 test('only host-confirmed writes go through HTTP, feedback is visible to a new CLI process', async (t) => {
@@ -157,7 +176,16 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
       html,
     )
     assert.equal((await call(`${content}..%2Fcatalog.sqlite`)).status, 404)
-    assert.equal((await call('/api/list', undefined, { host: 'example.invalid' })).status, 403)
+    for (const host of ['example.invalid', 'localhost.example:4317', '192.0.2.1:4317', 'localhost:0']) {
+      const response = await call('/api/list', undefined, { host, 'x-forwarded-host': 'localhost:4317' })
+      assert.equal(response.status, 403, host)
+    }
+    for (const host of ['localhost:49669', '127.0.0.1:50066', '[::1]:50067', 'LOCALHOST:80']) {
+      const forwarded = await call(`${content}index.html`, undefined, { host })
+      assert.equal(forwarded.status, 200, host)
+      const origin = new URL(`http://${host}`).origin
+      assert.ok(forwarded.policy!.includes(`connect-src ${origin}${content} `))
+    }
     const data = {
       ref,
       message: '太暗',
@@ -182,8 +210,18 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     assert.equal(JSON.parse(huge.body).error.code, 'TOO_LARGE')
     assert.equal((await call('/api/results', { ref, target: data.target, key: 'empty' }, headers)).status, 400)
     assert.equal((await call('/api/revision')).status, 400)
-    const receipt = await call('/api/annotations', data, headers)
+    const host = 'localhost:49669'
+    const origin = `http://${host}`
+    assert.equal((await call('/api/annotations', data, { ...headers, host })).status, 403)
+    assert.equal((await call('/api/annotations', data, { ...headers, origin })).status, 403)
+    const otherPort = { ...headers, host, origin: 'http://localhost:49670' }
+    assert.equal((await call('/api/annotations', data, otherPort)).status, 403)
+    assert.equal((await call('/api/annotations', data, { host, origin })).status, 403)
+    const receipt = await call('/api/annotations', data, { ...headers, host, origin })
     assert.equal(receipt.status, 200)
+    const saved = JSON.parse(receipt.body)
+    assert.equal(saved.url, `${url}?file=index.html&comment=${saved.id}`)
+    assert.equal((await call(saved.url, undefined, { host })).status, 200)
     const result = {
       ref,
       target: data.target,
@@ -197,7 +235,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     assert.equal(JSON.parse(conflicted.body).error.code, 'CONFLICT')
     const read = cli(home, 'annotate', ref)
     assert.equal(read.annotations.length, 1)
-    assert.equal(read.annotations[0].note_ref, JSON.parse(receipt.body).note_ref)
+    assert.equal(read.annotations[0].note_ref, saved.note_ref)
     assert.deepEqual(read.annotations[0].positions, data.positions)
     assert.deepEqual(read.results[0].payload, result.payload)
     cli(home, 'annotate', read.annotations[0].note_ref, '--resolve', '-m', '已处理')
