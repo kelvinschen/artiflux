@@ -5,12 +5,12 @@ import { annotate, change, confirmResult, feedback, reviewFeedback } from '../ap
 import type { Library } from '../app/library.ts'
 import { annotationInput, changeInput, resultInput, validate } from '../core/inputs.ts'
 import type { AnnotationInput } from '../core/model.ts'
-import { type Env, type Instance, sessions } from './auth.ts'
+import { type Auth, type Env, type Instance, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
 const reference = z.object({ ref: z.string() })
 
-export function api(lib: Library, content: Content, instance?: Instance) {
+export function api(lib: Library, content: Content, instance?: Instance, auth?: Auth) {
   function save(c: Context<Env>, input: AnnotationInput, image?: Buffer) {
     const receipt = annotate(lib, input, image, c.var.author)
     if (!c.var.sender) {
@@ -21,7 +21,7 @@ export function api(lib: Library, content: Content, instance?: Instance) {
   }
 
   return new Hono<Env>()
-    .route('/', sessions(lib, instance))
+    .route('/', sessions(lib, instance, auth))
     .get('/list', zValidator('query', z.object({ q: z.string().optional() }), validate), (c) =>
       c.json(lib.list(c.req.valid('query').q)),
     )

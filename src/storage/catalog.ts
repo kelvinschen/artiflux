@@ -415,18 +415,18 @@ export class Catalog {
   }
 
   // People and agents who can sign in to this server. Only a digest of each token is kept.
-  addToken(name: string) {
+  addToken(name: string, expires?: number) {
     const token = `artiflux_${randomBytes(32).toString('base64url')}`
     const { changes } = this.db
-      .prepare('INSERT INTO tokens VALUES (?,?,?) ON CONFLICT(name) DO NOTHING')
-      .run(name, digest(token), Date.now())
+      .prepare('INSERT INTO tokens VALUES (?,?,?,?) ON CONFLICT DO NOTHING')
+      .run(digest(token), name, Date.now(), expires ?? null)
     requireValue(changes, 'CONFLICT', `${name} already has a token. Remove it first to issue another.`)
     return token
   }
 
   tokens() {
     return this.db
-      .prepare('SELECT name,created FROM tokens ORDER BY name')
+      .prepare('SELECT name,min(created) AS created FROM tokens GROUP BY name ORDER BY name')
       .all()
       .map((row) => ({ name: String(row.name), created_at: iso(row.created) }))
   }
@@ -436,13 +436,15 @@ export class Catalog {
     requireValue(changes, 'NOT_FOUND', `${name} has no token.`)
   }
 
-  holder(token: string) {
-    return this.db.prepare('SELECT name FROM tokens WHERE hash=?').get(digest(token))?.name as string | undefined
+  holder(token: string, web = false) {
+    return this.db
+      .prepare('SELECT name FROM tokens WHERE hash=? AND (expires IS NULL OR (?=0 AND expires>?))')
+      .get(digest(token), Number(web), Date.now())?.name as string | undefined
   }
 
   /** What a browser session vouches for. It ends early when its token is removed or replaced. */
   session(name: string, expires: number) {
-    const row = this.db.prepare('SELECT hash FROM tokens WHERE name=?').get(name)
+    const row = this.db.prepare('SELECT hash FROM tokens WHERE name=? AND expires IS NULL').get(name)
     return row && `session:${expires}:${row.hash}:${name}`
   }
 }

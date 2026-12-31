@@ -417,7 +417,12 @@ test('a shared server admits only its people, and signs for them', async (t) => 
   assert.match(login.headers.get('set-cookie')!, /HttpOnly/)
   assert.match(login.headers.get('set-cookie')!, /SameSite=Lax/)
   assert.doesNotMatch(cookie, new RegExp(token))
-  assert.deepEqual(await (await get('/api/me', { cookie })).json(), { name: 'kyran.w', shared: true })
+  assert.deepEqual(await (await get('/api/me', { cookie })).json(), {
+    name: 'kyran.w',
+    shared: true,
+    servers: [],
+    sso: false,
+  })
   for (const forged of [cookie.replace('kyran.w', 'lin'), cookie.replace(/=\d+/, '=9999999999'), 'artiflux=1.a.b'])
     assert.equal((await get('/api/me', { cookie: forged })).status, 401, forged)
 

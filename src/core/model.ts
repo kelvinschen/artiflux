@@ -14,6 +14,8 @@ export interface Artifact {
   remote: string | null
 }
 
+export const protocol = 1
+
 export interface Version {
   version: number
   commit: string

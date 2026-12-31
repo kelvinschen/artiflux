@@ -28,7 +28,8 @@ export function createCatalog(path: string) {
   CREATE TABLE remotes (
     url TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, token TEXT NOT NULL, author TEXT NOT NULL
   ) STRICT;
-  CREATE TABLE tokens (name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL) STRICT;
+  CREATE TABLE tokens (hash TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER) STRICT;
+  CREATE UNIQUE INDEX permanent ON tokens(name) WHERE expires IS NULL;
   CREATE TABLE secret (key BLOB NOT NULL) STRICT;
   CREATE INDEX pending ON notes(artifact, status, updated DESC);
   CREATE INDEX notes_by_commit ON notes(artifact, commit_sha);

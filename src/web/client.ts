@@ -1,16 +1,33 @@
-import { focusManager, notifyManager, QueryClient, queryOptions } from '@tanstack/react-query'
+import {
+  focusManager,
+  MutationCache,
+  notifyManager,
+  QueryCache,
+  QueryClient,
+  queryOptions,
+} from '@tanstack/react-query'
 import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
 import type { Revision } from '../core/model.ts'
 import { link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
+import type { DeviceApi } from '../server/device.ts'
 
-const api = hc<Api>('/api', { headers: { 'X-Artiflux': 'review' } })
+const options = { headers: { 'X-Artiflux': 'review' } }
+const api = hc<Api>('/api', options)
+const devices = hc<DeviceApi>('/', options)
 
 // Lock a form in the same task as its submission. The default timer leaves room for a second Enter.
 notifyManager.setScheduler(queueMicrotask)
 
+function checkSession(error: Error) {
+  if (signedOut(error) && queries.getQueryState(identity.queryKey)?.status === 'success')
+    void queries.invalidateQueries({ queryKey: identity.queryKey })
+}
+
 // This server can be reached even while the OS reports that the internet is offline.
 export const queries = new QueryClient({
+  queryCache: new QueryCache({ onError: checkSession }),
+  mutationCache: new MutationCache({ onError: checkSession }),
   defaultOptions: {
     queries: { networkMode: 'always', retry: false },
     mutations: { networkMode: 'always', retry: false },
@@ -38,6 +55,8 @@ export const identity = queryOptions({
   queryFn: ({ signal }) => parseResponse(api.me.$get({}, { init: { signal } })),
   staleTime: Infinity,
 })
+export const connect = (code: string, approve: boolean) =>
+  parseResponse(devices.api.connect.$post({ json: { code, approve } }))
 export const signIn = (token: string) => parseResponse(api.login.$post({ json: { token } }))
 export const signOut = () => parseResponse(api.logout.$post())
 export const signedOut = (error: Error | null) => error instanceof DetailedError && error.statusCode === 401

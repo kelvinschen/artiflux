@@ -10,11 +10,12 @@ import { etag } from 'hono/etag'
 import { HTTPException } from 'hono/http-exception'
 import { getMimeType } from 'hono/utils/mime'
 import { config, Library } from '../app/library.ts'
-import { Problem, requireValue } from '../core/model.ts'
+import { Problem, protocol, requireValue } from '../core/model.ts'
 import { buildId } from '../paths.ts'
 import { api } from './api.ts'
-import { type Env, identify, instanceProof } from './auth.ts'
+import { type Auth, type Env, identify, instanceProof } from './auth.ts'
 import { Content } from './content.ts'
+import { devices } from './device.ts'
 import { remote } from './remote.ts'
 
 // A page reads its own delivery and nothing else. Code generation adds no reach beyond inline scripts.
@@ -38,7 +39,7 @@ const hostPolicy =
 
 const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 
-export function application(lib: Library, web: string, automatic = false) {
+export function application(lib: Library, web: string, automatic = false, auth?: Auth) {
   const content = new Content(lib)
   const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
   const configured = new URL(lib.origin)
@@ -50,7 +51,7 @@ export function application(lib: Library, web: string, automatic = false) {
 
   app.use('*', async (c, next) => {
     // A TCP tunnel preserves the browser's Host, including its independently assigned port.
-    const host = c.req.header('Host') ?? ''
+    const host = c.req.header('Host') ?? new URL(c.req.url).host
     const page =
       host === configured.host
         ? configured
@@ -73,10 +74,19 @@ export function application(lib: Library, web: string, automatic = false) {
     else c.header('Cross-Origin-Resource-Policy', 'same-origin')
     await next()
   })
-  app.use('*', identify(lib))
+  app.use('*', async (c, next) => {
+    c.header('X-Artiflux-Protocol', String(protocol))
+    const version = c.req.header('X-Artiflux-Protocol')
+    if (version && Number(version) !== protocol)
+      throw new Problem('PROTOCOL', `Upgrade the ${Number(version) > protocol ? 'server' : 'CLI'}.`)
+    await next()
+  })
+  const session = identify(lib, auth)
+  app.use('/api/*', session)
+  app.use('/remote/*', session)
   app.use('*', async (c, next) => {
     // Browsers attach a session by themselves, so a write also has to prove which page it came from.
-    if (c.req.method === 'POST' && !c.var.sender) {
+    if (c.req.method === 'POST' && !c.var.sender && !c.req.path.startsWith('/oauth/')) {
       requireValue(
         c.req.header('Origin') === c.var.origin && c.req.header('X-Artiflux') === 'review',
         'DENIED',
@@ -86,7 +96,7 @@ export function application(lib: Library, web: string, automatic = false) {
     await next()
   })
   const limits: Record<string, number> = { '/api/captures': 16, '/remote/import': 32 }
-  app.on('POST', ['/api/*', '/remote/import', '/remote/remove'], (c, next) =>
+  app.on('POST', ['/api/*', '/oauth/*', '/remote/import', '/remote/remove'], (c, next) =>
     bodyLimit({
       maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
       onError: () => {
@@ -102,7 +112,8 @@ export function application(lib: Library, web: string, automatic = false) {
     )
     await next()
   })
-  app.route('/api', api(lib, content, instance))
+  app.route('/api', api(lib, content, instance, auth))
+  if (lib.shared) app.route('/', devices(lib))
   app.route('/remote', remote(lib))
 
   app.get('/content/:key{[\\w@.-]+}/:file{.+}', async (c) => {
@@ -149,7 +160,7 @@ export function application(lib: Library, web: string, automatic = false) {
   })
   app.on(
     'GET',
-    ['/', '/a/:id{[a-z0-9]+}', '/a/:id{[a-z0-9]+}/:version{[1-9][0-9]*}', '/preview/:id{[a-z0-9]+}'],
+    ['/', '/connect', '/a/:id{[a-z0-9]+}', '/a/:id{[a-z0-9]+}/:version{[1-9][0-9]*}', '/preview/:id{[a-z0-9]+}'],
     serveStatic({ root: web, path: 'index.html' }),
   )
   app.notFound((c) => c.json({ error: { code: 'NOT_FOUND', message: 'Unknown route.' } }, 404))
@@ -157,18 +168,23 @@ export function application(lib: Library, web: string, automatic = false) {
     if (error instanceof Problem) {
       const { code, message } = error
       const status =
-        code === 'CONFLICT'
-          ? 409
-          : code === 'DENIED'
-            ? 403
-            : code === 'UNAUTHORIZED'
-              ? 401
-              : code === 'TOO_LARGE'
-                ? 413
-                : code.endsWith('NOT_FOUND')
-                  ? 404
-                  : 400
-      return c.json({ error: { code, message } }, status)
+        code === 'UNAVAILABLE'
+          ? 503
+          : code === 'CONFLICT' || code === 'NAME_TAKEN'
+            ? 409
+            : code === 'DENIED'
+              ? 403
+              : code === 'UNAUTHORIZED'
+                ? 401
+                : code === 'TOO_LARGE'
+                  ? 413
+                  : code.endsWith('NOT_FOUND')
+                    ? 404
+                    : 400
+      return c.json(
+        { error: { code, message, signIn: code === 'UNAUTHORIZED' ? auth?.signIn : undefined } },
+        status,
+      )
     }
     if (error instanceof HTTPException || error instanceof URIError) {
       return c.json({ error: { code: 'INVALID_REQUEST', message: error.message } }, 400)

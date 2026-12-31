@@ -4,6 +4,7 @@ import './app.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './Brand.tsx'
+import { Connect } from './Connect.tsx'
 import { errorMessage, identity, queries, signedOut } from './client.ts'
 import { Recent } from './Recent.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -39,17 +40,21 @@ function App() {
   return (
     <>
       {/* A session that ends must not take a half-written note with it. */}
-      {me.data && <div inert={locked}>{id ? <DeliveryPage /> : <Recent />}</div>}
-      {locked && <SignIn />}
+      {me.data && (
+        <div className="session" inert={locked}>
+          {location.pathname === '/connect' && me.data.shared ? (
+            <Connect name={me.data.name} />
+          ) : id ? (
+            <DeliveryPage />
+          ) : (
+            <Recent />
+          )}
+        </div>
+      )}
+      {locked && <SignIn error={me.error} />}
     </>
   )
 }
-
-// A session can end while a window stays open.
-queries.getQueryCache().subscribe(({ query }) => {
-  if (query.queryKey[0] !== identity.queryKey[0] && signedOut(query.state.error))
-    void queries.invalidateQueries({ queryKey: identity.queryKey })
-})
 
 createRoot(document.getElementById('app')!).render(
   <QueryClientProvider client={queries}>

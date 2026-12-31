@@ -11,6 +11,13 @@
   "bin": {
     "artiflux": "dist/cli.js"
   },
+  "exports": {
+    "./server": {
+      "types": "./src/server/public.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": ["dist", "src/server/public.d.ts"],
   "scripts": {
     "artiflux": "node src/cli/main.ts",
     "dev": "node --watch-path=src --watch-path=scripts scripts/dev.mjs",
