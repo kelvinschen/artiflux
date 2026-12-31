@@ -125,6 +125,8 @@ type ResultInput = InferRequestType<typeof api.results.$post>['json']
 export const writeBatch = (json: InferRequestType<typeof api.complete.$post>['json']) =>
   parseResponse(api.complete.$post({ json }))
 export const writeAnnotation = (json: NoteInput) => parseResponse(api.annotations.$post({ json }))
+export const share = (json: InferRequestType<typeof api.share.$post>['json']) =>
+  parseResponse(api.share.$post({ json }))
 export const changeNote = (json: InferRequestType<typeof api.change.$post>['json']) =>
   parseResponse(api.change.$post({ json }))
 
@@ -159,24 +161,28 @@ export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string)
   content + file.split('/').map(encodeURIComponent).join('/')
 
 /** Intranet HTTP pages can lack the async Clipboard API. Keep copying on the click gesture. */
-export async function copyRef(ref: string, notify: (message: string) => void, label?: string) {
+export async function copyText(text: string) {
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(ref)
-    } else {
-      const input = document.createElement('textarea')
-      input.value = ref
-      input.style.cssText = 'position:fixed;left:-9999px;top:0'
-      document.body.append(input)
-      try {
-        input.select()
-        if (!document.execCommand('copy')) return notify(label ? '复制失败' : ref)
-      } finally {
-        input.remove()
-      }
+      await navigator.clipboard.writeText(text)
+      return true
     }
-    notify(label ?? `已复制 ${ref}`)
+    const input = document.createElement('textarea')
+    input.value = text
+    input.style.cssText = 'position:fixed;left:-9999px;top:0'
+    document.body.append(input)
+    try {
+      input.select()
+      return document.execCommand('copy')
+    } finally {
+      input.remove()
+    }
   } catch {
-    notify(label ? '复制失败' : ref)
+    return false
   }
+}
+
+export async function copyRef(ref: string, notify: (message: string) => void, label?: string) {
+  if (await copyText(ref)) notify(label ?? `已复制 ${ref}`)
+  else notify(label ? '复制失败' : ref)
 }

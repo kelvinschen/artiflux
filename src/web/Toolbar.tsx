@@ -1,7 +1,7 @@
 import { ChevronRight, CodeXml, Copy, Download, Ellipsis, Eye, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { type Revision, webFileLimit } from '../core/model.ts'
 import { Bubble } from './annotation/Bubble.tsx'
@@ -15,6 +15,7 @@ import { About, Exit } from './Versions.tsx'
 import './Toolbar.css'
 
 interface Props {
+  share: ReactNode
   view: Revision
   original?: Revision
   file: string
@@ -33,6 +34,7 @@ interface Props {
 }
 
 export function Toolbar({
+  share,
   view,
   original,
   file,
@@ -175,6 +177,7 @@ export function Toolbar({
               </PickerItem>
             </Picker>
           )}
+          {share}
           {pending && (
             <Tool
               ref={toggle}

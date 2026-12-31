@@ -9,7 +9,7 @@ export function Tool({
   ...props
 }: Tooltip.Trigger.Props & { label: string; hint?: ReactNode }) {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root disabled={hint === null}>
       <Tooltip.Trigger type={props.render ? undefined : 'button'} className="icon" aria-label={label} {...props} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6} collisionPadding={8}>
@@ -57,17 +57,24 @@ export const PickerItem = Popover.Close
 export function Dialog({
   label,
   busy,
+  open = true,
   onClose,
+  onClosed,
   children,
 }: {
   label: string
   busy: boolean
+  open?: boolean
   onClose: () => void
+  onClosed?: () => void
   children: ReactNode
 }) {
   return (
     <BaseDialog.Root
-      open
+      open={open}
+      onOpenChangeComplete={(visible) => {
+        if (!visible) onClosed?.()
+      }}
       onOpenChange={(open, event) => {
         if (busy) event.cancel()
         else if (!open) onClose()

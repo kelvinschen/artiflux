@@ -8,6 +8,7 @@ import type { Surface } from './annotation/surface.ts'
 import { useAnnotating } from './annotation/useAnnotating.tsx'
 import { besideUrl, copyRef, urlFor } from './client.ts'
 import { format } from './format.ts'
+import { Share } from './Share.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { Button, notify } from './ui/index.tsx'
 import { type Delivery, draft } from './useDelivery.ts'
@@ -29,7 +30,18 @@ function CompareLabel(props: ComponentProps<typeof VersionMenu>) {
 }
 
 /** One delivery under review: its files, the content on stage and the notes beside it. */
-export function Workspace({ view, original, moved }: { view: Delivery; original?: Delivery; moved?: string }) {
+export function Workspace({
+  view,
+  original,
+  moved: remote,
+}: {
+  view: Delivery
+  original?: Delivery
+  moved?: string
+}) {
+  // Polling can discover the move before the browser finishes copying the link.
+  const [sharing, setSharing] = useState(false)
+  const moved = sharing ? undefined : remote
   const [showPins, setPins] = useState(false)
   const { files, pins, file, source, linked, focus, hash, open } = usePlace(view, original, showPins)
   const [side, setSide] = useState(() => location.pathname.includes('/note@'))
@@ -178,6 +190,7 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
       )}
       <div className="app">
         <Toolbar
+          share={!draft && !moved && <Share view={view} open={sharing} setOpen={setSharing} />}
           view={view}
           original={original}
           file={file}

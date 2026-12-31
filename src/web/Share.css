@@ -1,0 +1,251 @@
+.dialog:has(.sharing) {
+  --width: 434px;
+  padding: 21px 24px 20px;
+  border-radius: 17px;
+  transition:
+    opacity var(--expand) var(--ease),
+    box-shadow var(--glide) var(--ease);
+}
+.dialog:has(.sharing):is([data-starting-style], [data-ending-style]) {
+  translate: none;
+  scale: none;
+  box-shadow: var(--shadow-sm);
+}
+.dialog:has(.sharing)[data-ending-style] {
+  transition-duration: var(--quick);
+  transition-timing-function: ease-in;
+}
+.sharing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.sharing h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 620;
+}
+.sharing p {
+  color: var(--sub);
+  line-height: 1.65;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.sharing [role="alert"] {
+  color: var(--accent);
+}
+.share-copied {
+  position: fixed;
+  z-index: 9;
+  top: calc(var(--bar) + 24px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px 9px 12px;
+  background: var(--paper);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow-md);
+  font-weight: 520;
+  pointer-events: none;
+}
+.share-copied svg {
+  color: var(--good);
+  stroke-width: 2.4;
+}
+.scope-trigger {
+  color: var(--quiet);
+  font-size: var(--meta);
+  padding: 6px 8px;
+  margin-right: -8px;
+  border-radius: var(--radius);
+  gap: 5px;
+}
+.scope-trigger svg,
+.share-team svg {
+  width: 15px;
+  height: 15px;
+}
+.share-artifact {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  grid-template-rows: 32px 32px;
+  align-items: center;
+  column-gap: 14px;
+}
+.share-artifact strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 570;
+}
+.share-team {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: -5px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  color: var(--quiet);
+}
+.scope-trigger:is(:hover, [data-popup-open]),
+.share-team:has(select):is(:hover, :focus-within) {
+  color: var(--ink);
+  background: var(--hover);
+}
+.share-team select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.share-pages {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  height: 48px;
+  color: var(--accent);
+  transition: scale var(--glide) var(--spring) var(--quick);
+}
+.dialog[data-starting-style] .share-pages {
+  scale: 0.88;
+}
+.share-pages::before,
+.share-pages i {
+  content: "";
+  grid-area: 1 / 1;
+  width: 32px;
+  height: 40px;
+  border-radius: 6px;
+  rotate: -12deg;
+  translate: -3px -1px;
+  background: var(--accent);
+  box-shadow: var(--control-tone), var(--shadow-sm);
+  transition-property: rotate, translate;
+  transition-duration: var(--glide);
+  transition-timing-function: var(--spring);
+  transition-delay: var(--quick);
+}
+.share-pages i {
+  position: relative;
+  background: linear-gradient(white, #fff9f7);
+  box-shadow:
+    var(--shadow-md),
+    inset 0 -1px 2px #5625110c;
+  rotate: 5deg;
+  translate: 3px 2px;
+  transition-delay: var(--expand);
+}
+.share-pages i::before,
+.share-pages i::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 9px;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.share-pages i::after {
+  width: 18px;
+  height: 2px;
+  top: 17px;
+  color: #d6bfba;
+  box-shadow:
+    0 5px currentColor,
+    0 10px currentColor;
+}
+.dialog[data-starting-style] .share-pages::before,
+.dialog[data-starting-style] .share-pages i {
+  rotate: 0deg;
+  translate: 0 0;
+}
+#name-hint {
+  flex: none;
+  color: var(--sub);
+  font-size: var(--meta);
+}
+.share-artifact:has([aria-invalid="true"]) #name-hint {
+  color: var(--accent);
+}
+.share-artifact input {
+  min-width: 0;
+  padding: 5px 10px;
+  animation: appear var(--expand) var(--ease);
+}
+.sharing .actions {
+  gap: 8px;
+  margin-top: 8px;
+}
+.sharing .actions button {
+  min-height: 34px;
+}
+.sharing button.primary {
+  padding-inline: 16px 13px;
+  gap: 8px;
+}
+.sharing .primary svg {
+  width: 16px;
+  height: 16px;
+  transition: translate var(--quick) var(--ease);
+}
+.sharing .primary:enabled:hover svg {
+  translate: 1px -1px;
+}
+.share-spinner {
+  animation: share-spin 0.9s linear infinite;
+}
+@keyframes share-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.share-popover {
+  z-index: 9;
+}
+.share-scope {
+  width: min(318px, var(--available-width));
+  max-height: min(340px, var(--available-height));
+  padding: 15px;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.share-scope strong {
+  color: var(--ink);
+}
+.share-scope p {
+  margin-top: 5px;
+  font-size: var(--meta);
+}
+.share-scope code {
+  display: block;
+  color: var(--ink);
+  user-select: all;
+}
+.share-scope p + p,
+.share-scope code + p {
+  margin-block: 11px 4px;
+  color: var(--quiet);
+}
+.share-scope pre {
+  margin-top: 6px;
+  padding: 0;
+  background: none;
+  max-height: none;
+  color: var(--ink);
+  line-height: 1.65;
+}
+@media (max-width: 460px) {
+  .dialog:has(.sharing) {
+    padding: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-spinner {
+    animation: none;
+  }
+}
