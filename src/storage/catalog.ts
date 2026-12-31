@@ -5,9 +5,11 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   type Annotation,
   type Artifact,
+  type Identity,
   type ImportInput,
   type Location,
   type PageResult,
+  Problem,
   type Reply,
   requireValue,
   signed,
@@ -17,29 +19,38 @@ import { createCatalog } from './schema.ts'
 
 type StoredNote = Omit<Annotation, 'ref' | 'note_ref' | 'replies'> & {
   commit: string
-  replies: (Reply & { request_id?: string })[]
+  replies: (Reply & { request_id?: string; stamp?: number })[]
 }
 
 interface RemoteRow {
   url: string
-  name: string
   token: string
   author: string
 }
 
-const uid = () => randomBytes(5).toString('hex')
+export const uid = () => randomBytes(12).toString('hex')
 const iso = (time: unknown) => new Date(Number(time)).toISOString()
-const digest = (token: string) => createHash('sha256').update(token).digest('hex')
-const columns = 'id,directory,name,remote'
-const artifact = ({ id, directory, name, remote }: Record<string, unknown>) =>
-  ({ id, directory, name, remote }) as Artifact
+const digest = (token: string | Uint8Array) => createHash('sha256').update(token).digest('hex')
+const columns = 'id,name,title,directory,base,remote,local_name,incoming,outgoing'
+const artifact = (row: unknown) => row as Artifact
+
+export function checkDirectory(dir: Artifact | undefined, id?: string) {
+  requireValue(
+    !dir || dir.id === id,
+    'CONFLICT',
+    `This directory belongs to ${dir?.name} (${dir?.remote ?? 'local'}). Use a separate directory.`,
+  )
+}
 
 /** Mutable state only. A delivery exists exactly when its commit is reachable in Git. */
 export class Catalog {
   private readonly db: DatabaseSync
   private readonly secret: Uint8Array
 
-  constructor(home: string) {
+  private readonly origin: string
+
+  constructor(home: string, origin: string) {
+    this.origin = origin
     const path = createOnce(join(home, 'catalog.sqlite'), createCatalog)
     this.db = new DatabaseSync(path, { timeout: 5000 })
     this.secret = this.db.prepare('SELECT key FROM secret').get()!.key as Uint8Array
@@ -72,158 +83,301 @@ export class Catalog {
     this.db.close()
   }
 
-  register(dir: string): Artifact {
-    const row = this.db
-      .prepare(`
-      INSERT INTO artifacts(id,directory,name,touched) VALUES (?,?,?,?)
-      ON CONFLICT(directory) DO UPDATE SET touched=excluded.touched
-      RETURNING ${columns}
-    `)
-      .get(uid(), dir, basename(dir), Date.now())!
-    return artifact(row)
+  byDirectory(dir: string) {
+    return this.db.prepare(`SELECT ${columns} FROM artifacts WHERE directory=?`).get(dir) as Artifact | undefined
   }
 
-  /** Record an Artifact that has no directory here: one pushed to this server, or one followed on another. */
-  follow(id: string, name: string, remote: string | null): Artifact {
-    this.db
-      .prepare(`
-      INSERT INTO artifacts(id,name,remote,touched) VALUES (?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET touched=excluded.touched
-    `)
-      .run(id, name, remote, Date.now())
-    const saved = this.find(id)
-    requireValue(saved.remote === remote, 'CONFLICT', `${id} already belongs to ${saved.remote ?? 'this store'}.`)
-    return saved
+  preview(dir: string) {
+    const bound = this.byDirectory(dir)
+    if (bound && (!bound.remote || bound.local_name)) return bound.name
+    return String(
+      this.db
+        .prepare(`
+      INSERT INTO previews VALUES (?,?) ON CONFLICT(directory) DO UPDATE SET directory=excluded.directory
+      RETURNING id`)
+        .get(`p_${uid()}`, dir)!.id,
+    )
   }
 
-  /** Change an Artifact at its home. It cannot move to a server at the same moment. */
-  write<T>(id: string, work: () => T): T {
-    return this.transaction(() => {
-      this.hosted(id)
-      return work()
-    })
+  draft(key: string) {
+    if (!key.startsWith('p_')) return this.find(key)
+    const row = this.db.prepare('SELECT directory FROM previews WHERE id=?').get(key)
+    requireValue(row, 'NOT_FOUND', 'Unknown preview.')
+    const directory = String(row.directory)
+    return { directory, name: basename(directory), title: null }
   }
 
-  /** Give an Artifact its new home. `move` prepares the local copy under the same lock. */
-  bind(id: string, remote: string, move: () => void) {
+  /** Short CLI names can refer to different sites. A browser always looks on its own site. */
+  resolve(key: string): Artifact {
+    const found = this.db.prepare(`SELECT ${columns} FROM artifacts WHERE id=?1 OR name=?1`).all(key).map(artifact)
+    requireValue(found.length, 'NOT_FOUND', `Unknown Artifact: ${key}. Use its full link if it lives on a server.`)
+    requireValue(
+      found.length === 1,
+      'AMBIGUOUS',
+      `Choose an ID or a full link:\n${found
+        .map((a) => `${a.title ?? a.name}  ${a.id}  ${a.remote ?? this.origin}/a/${a.name}`)
+        .join('\n')}`,
+    )
+    return found[0]
+  }
+
+  known(key: string) {
+    return this.db
+      .prepare(`SELECT ${columns} FROM artifacts WHERE id=?1
+      OR (name=?1 AND (remote IS NULL OR local_name IS NOT NULL)) OR local_name=?1`)
+      .get(key) as Artifact | undefined
+  }
+
+  find(key: string) {
+    const found = this.known(key)
+    requireValue(found, 'NOT_FOUND', `Unknown Artifact: ${key}.`)
+    return found
+  }
+
+  hosted(key: string): Artifact {
+    const found = this.find(key)
+    requireValue(!found.remote, 'SHARED', `This Artifact moved to ${found.remote}/a/${found.name}`)
+    requireValue(
+      !found.incoming,
+      'UNFINISHED',
+      'Sharing is still in progress. Open this link again when it finishes.',
+    )
+    return found
+  }
+
+  private writable(id: string) {
+    const row = this.hosted(id)
+    requireValue(
+      !row.outgoing,
+      'UNFINISHED',
+      `Finish sharing ${id} to ${row.outgoing} with artiflux share before writing.`,
+    )
+  }
+
+  checkName(name: string, id: string) {
+    const taken = this.known(name)
+    if (taken && taken.id !== id)
+      throw new Problem(
+        'NAME_TAKEN',
+        `${name} is taken by ${taken.title ?? taken.name} (${taken.id}) at ${taken.remote ?? this.origin}/a/${taken.name}.`,
+      )
+    const pending = this.db
+      .prepare("SELECT id FROM artifacts WHERE outgoing LIKE '%/a/' || ? AND id<>?")
+      .get(name, id)
+    requireValue(!pending, 'NAME_TAKEN', `${name} is reserved by a share in progress.`)
+  }
+
+  /** Bind only when a delivery succeeds. The Git compare-and-swap runs under the same writer lock. */
+  delivered(item: Identity, directory: string | null, base: string, advance: () => void) {
     this.transaction(() => {
-      if (this.find(id).remote === remote) return
-      this.hosted(id)
-      this.db.prepare('UPDATE artifacts SET remote=? WHERE id=?').run(remote, id)
-      move()
+      const { id, name, title } = item
+      if (directory) checkDirectory(this.byDirectory(directory), id)
+      if (this.known(id)) this.writable(id)
+      else {
+        this.checkName(name, id)
+        this.db
+          .prepare('INSERT INTO artifacts(id,name,title,touched) VALUES (?,?,?,?)')
+          .run(id, name, title, Date.now())
+      }
+      this.db
+        .prepare('UPDATE artifacts SET directory=?,base=?,touched=? WHERE id=?')
+        .run(directory, base, Date.now(), id)
+      advance()
     })
   }
 
-  /** Continue an Artifact from another directory. An undelivered preview of that directory gives way. */
-  rebind(id: string, dir: string, delivered: (id: string) => boolean): Artifact {
-    this.find(id)
-    const row = this.db.prepare('SELECT id FROM artifacts WHERE directory=? AND id<>?').get(dir, id)
-    if (row) {
-      const other = String(row.id)
-      requireValue(!delivered(other), 'CONFLICT', `This directory already belongs to ${other}.`)
-      this.db.prepare('DELETE FROM artifacts WHERE id=?').run(other)
+  // A deleted team Artifact can be replaced under the same name. Its directory never transfers.
+  private forgetReplaced(remote: string, name: string, id: string) {
+    this.db.prepare('DELETE FROM artifacts WHERE remote=? AND name=? AND id<>?').run(remote, name, id)
+  }
+
+  remember({ id, name, title }: Identity, url: string, directory?: string, base?: string) {
+    this.transaction(() => {
+      if (directory) checkDirectory(this.byDirectory(directory), id)
+      const known = this.known(id)
+      requireValue(!known || known.remote === url, 'CONFLICT', `${id} already belongs to another site.`)
+      if (!known) {
+        this.forgetReplaced(url, name, id)
+        this.db
+          .prepare('INSERT INTO artifacts(id,name,title,remote,touched) VALUES (?,?,?,?,?)')
+          .run(id, name, title, url, Date.now())
+      }
+      if (directory)
+        this.db
+          .prepare('UPDATE artifacts SET directory=?,base=?,touched=? WHERE id=?')
+          .run(directory, base!, Date.now(), id)
+    })
+  }
+
+  beginShare(id: string, url: string, name: string) {
+    this.transaction(() => {
+      this.checkName(name, id)
+      const target = `${url}/a/${name}`
+      const { changes } = this.db
+        .prepare(`
+        UPDATE artifacts SET outgoing=?1 WHERE id=?2 AND remote IS NULL AND (outgoing IS NULL OR outgoing=?1)
+      `)
+        .run(target, id)
+      requireValue(changes, 'CONFLICT', 'This Artifact is already being shared. Retry the original command.')
+    })
+  }
+
+  cancelShare(id: string, target: string) {
+    this.db.prepare('UPDATE artifacts SET outgoing=NULL WHERE id=? AND outgoing=?').run(id, target)
+  }
+
+  moved(id: string, remote: string, name: string, base: string) {
+    this.transaction(() => {
+      if (this.find(id).remote) return
+      this.forgetReplaced(remote, name, id)
+      this.db
+        .prepare('UPDATE artifacts SET local_name=name,name=?,remote=?,base=?,outgoing=NULL WHERE id=?')
+        .run(name, remote, base, id)
+      for (const table of ['notes', 'results', 'receipts'])
+        this.db.prepare(`DELETE FROM ${table} WHERE artifact=?`).run(id)
+    })
+  }
+
+  status(id: string, name: string, sender: string) {
+    const row = this.db.prepare('SELECT name,incoming FROM artifacts WHERE id=?').get(id)
+    if (!row) {
+      this.checkName(name, id)
+      return
     }
-    this.db.prepare('UPDATE artifacts SET directory=?,touched=? WHERE id=?').run(dir, Date.now(), id)
-    return this.find(id)
+    requireValue(
+      !row.incoming || row.incoming === sender,
+      'DENIED',
+      'Only the original sender can finish sharing.',
+    )
+    return { name: String(row.name), ready: !row.incoming }
   }
 
-  known(id: string): Artifact | undefined {
-    const row = this.db.prepare(`SELECT ${columns} FROM artifacts WHERE id=?`).get(id)
-    return row && artifact(row)
+  receive({ id, name, title }: Identity, sender: string, advance: () => void) {
+    return this.transaction(() => {
+      const existing = this.status(id, name, sender)
+      if (existing) return existing
+      this.db
+        .prepare('INSERT INTO artifacts(id,name,title,incoming,touched) VALUES (?,?,?,?,?)')
+        .run(id, name, title, sender, Date.now())
+      advance()
+      return { name, ready: false }
+    })
   }
 
-  find(id: string): Artifact {
-    const found = this.known(id)
-    requireValue(found, 'NOT_FOUND', `Unknown Artifact: ${id}. Use its full link if it lives on a server.`)
-    return found
+  lastNote(id: string) {
+    return Number(this.db.prepare('SELECT last_note FROM artifacts WHERE id=?').get(id)!.last_note)
   }
 
-  /** Feedback has one home. Refuse to answer for an Artifact that moved to a server. */
-  hosted(id: string): Artifact {
-    const found = this.find(id)
-    requireValue(!found.remote, 'PUBLISHED', `This artifact moved to ${found.remote}/a/${id}`)
-    return found
+  finish(id: string, last: number, sender: string) {
+    this.db
+      .prepare(`UPDATE artifacts
+        SET last_note=max(?1, coalesce((SELECT max(id) FROM notes WHERE artifact=?2),0)),incoming=NULL
+        WHERE id=?2 AND incoming=?3`)
+      .run(last, id, sender)
   }
 
-  list(query: string, directories: boolean): (Artifact & { open: number })[] {
+  feedbackCounts(id: string) {
+    const row = this.db
+      .prepare(`SELECT
+      (SELECT count(*) FROM notes WHERE artifact=?1) AS annotations,
+      (SELECT count(*) FROM (SELECT 1 FROM results WHERE artifact=?1 GROUP BY commit_sha,target,key,author)) AS results
+    `)
+      .get(id)!
+    return { annotations: Number(row.annotations), results: Number(row.results) }
+  }
+
+  list(query: string, local: boolean): (Artifact & { open: number })[] {
     return this.db
       .prepare(`
       SELECT ${columns},(SELECT count(*) FROM notes WHERE artifact=artifacts.id AND status='open') AS open
-      FROM artifacts
-      WHERE remote IS NULL AND (id=? OR instr(lower(name),lower(?)) OR (? AND instr(lower(directory),lower(?))))
-      ORDER BY touched DESC, rowid DESC LIMIT 200
+      FROM artifacts WHERE incoming IS NULL AND (remote IS NULL OR ?1) AND
+        (id=?2 OR instr(lower(name),lower(?2)) OR instr(lower(title),lower(?2)) OR (?1 AND instr(lower(directory),lower(?2))))
+      ORDER BY touched DESC, rowid DESC
     `)
-      .all(query, query, Number(directories), query)
+      .all(Number(local), query)
       .map((row) => ({ ...artifact(row), open: Number(row.open) }))
   }
 
-  /** Published Artifacts whose directory here matches. Their server knows nothing about directories. */
-  copies(remote: string, directory: string) {
-    return this.db
-      .prepare('SELECT id FROM artifacts WHERE remote=? AND instr(lower(directory),lower(?))')
-      .all(remote, directory)
-      .map((row) => String(row.id))
-  }
-
-  /** Changes whenever feedback does, so an open review window knows when to read again. */
   stamp(id: string) {
-    const row = this.db
-      .prepare(`
-      SELECT concat_ws(':', count(*), max(updated),
-        (SELECT max(rowid) FROM results WHERE artifact=?1)) AS stamp
-      FROM notes WHERE artifact=?1
-    `)
-      .get(id)!
-    return String(row.stamp)
+    return Number(this.db.prepare('SELECT stamp FROM artifacts WHERE id=?').get(id)!.stamp)
   }
 
-  create(
-    id: string,
-    commit: string,
-    location: Location,
-    text: string,
-    author: string,
-    note = uid(),
-    image?: Buffer,
-  ): string {
-    return this.write(id, () => {
-      const data = JSON.stringify(location)
-      const now = Date.now()
-      const { changes } = this.db
-        .prepare(`
-        INSERT INTO notes(id,artifact,commit_sha,location,text,status,author,created,updated)
-        VALUES (?,?,?,?,?,'open',?,?,?) ON CONFLICT(id) DO NOTHING
-      `)
-        .run(note, id, commit, data, text, author, now, now)
-      if (!changes) {
-        const saved = this.db
-          .prepare('SELECT location,text FROM notes WHERE id=? AND artifact=? AND commit_sha=?')
-          .get(note, id, commit)
-        requireValue(
-          saved?.text === text &&
-            isDeepStrictEqual(JSON.parse(String(saved.location)), location) &&
-            (!image || image.equals(this.screenshot(note))),
-          'CONFLICT',
-          'The previous submission changed. Refresh and check it.',
-        )
-      } else if (image) this.db.prepare('INSERT INTO screenshots VALUES (?,?)').run(note, image)
-      return note
+  private write<T>(id: string, work: (stamp: number) => T): T {
+    return this.transaction(() => {
+      this.writable(id)
+      const row = this.db.prepare('UPDATE artifacts SET stamp=stamp+1 WHERE id=? RETURNING stamp').get(id)!
+      return work(Number(row.stamp))
     })
   }
 
-  screenshot(note: string) {
-    const row = this.db.prepare('SELECT png FROM screenshots WHERE note=?').get(note)
-    requireValue(row, 'IMAGE_NOT_FOUND', 'No screenshot for this note.')
+  create(
+    artifact: Identity,
+    commit: string,
+    notes: { location: Location; text: string; image?: Buffer }[],
+    author: string,
+    request?: string,
+  ) {
+    const { id } = artifact
+    const signature =
+      request &&
+      digest(
+        JSON.stringify([
+          author,
+          commit,
+          notes.map(({ location, text, image }) => [location, text, image && digest(image)]),
+        ]),
+      )
+    return this.write(id, () => {
+      const saved =
+        request &&
+        this.db.prepare('SELECT digest,first_note FROM receipts WHERE artifact=? AND request=?').get(id, request)
+      if (saved) {
+        requireValue(
+          saved.digest === signature,
+          'CONFLICT',
+          'This request already recorded a different submission.',
+        )
+        return Number(saved.first_note)
+      }
+      const first = this.lastNote(id) + 1
+      const now = Date.now()
+      const insert = this.db.prepare(`
+        INSERT INTO notes(artifact,id,commit_sha,location,png,text,status,author,created,updated)
+        VALUES (?,?,?,?,?,?,'open',?,?,?)
+      `)
+      for (const [i, note] of notes.entries())
+        insert.run(
+          id,
+          first + i,
+          commit,
+          JSON.stringify(note.location),
+          note.image ?? null,
+          note.text,
+          author,
+          now,
+          now,
+        )
+      this.db.prepare('UPDATE artifacts SET last_note=last_note+? WHERE id=?').run(notes.length, id)
+      if (request) {
+        this.db.prepare('INSERT INTO receipts VALUES (?,?,?,?)').run(id, request, signature!, first)
+      }
+      return first
+    })
+  }
+
+  screenshot(id: string, note: string) {
+    const row = this.db.prepare('SELECT png FROM notes WHERE artifact=? AND id=?').get(id, note)
+    requireValue(row?.png, 'IMAGE_NOT_FOUND', 'No screenshot for this note.')
     return row.png as Uint8Array<ArrayBuffer>
   }
 
   /** The review window edits only its own notes. A discussion keeps its replies when the original is withdrawn. */
-  change(id: string, commit: string, note: string, message: string | null, author: string) {
+  change(id: string, note: string, message: string | null, author: string) {
     this.write(id, () => {
-      const [saved] = this.notes(id, commit, note)
+      const [saved] = this.notes(id, undefined, note)
       requireValue(saved.author === author, 'DENIED', 'Only its author can change this note. Reply to it instead.')
       if (message === null && !saved.replies.length) {
-        this.db.prepare('DELETE FROM notes WHERE id=?').run(note)
+        this.db.prepare('DELETE FROM notes WHERE artifact=? AND id=?').run(id, note)
         return
       }
       requireValue(
@@ -232,35 +386,43 @@ export class Catalog {
         'The thread now has replies. Reply to the discussion instead.',
       )
       this.db
-        .prepare("UPDATE notes SET text=?1,updated=?2,status=iif(?3 IS NULL,'resolved',status) WHERE id=?4")
-        .run(message ?? '', Date.now(), message, note)
+        .prepare(
+          "UPDATE notes SET text=?1,updated=?2,status=iif(?3 IS NULL,'resolved',status) WHERE artifact=?4 AND id=?5",
+        )
+        .run(message ?? '', Date.now(), message, id, note)
     })
   }
 
   /** Resolve/reopen and the optional message are one mutation, even with concurrent clients. */
-  append(id: string, commit: string, note: string, reply: Omit<Reply, 'created_at'>, request_id?: string) {
-    this.write(id, () => {
-      const [saved] = this.notes(id, commit, note)
+  append(id: string, note: string, reply: Omit<Reply, 'created_at'>, request_id?: string) {
+    return this.write(id, (stamp) => {
+      const [saved] = this.notes(id, undefined, note)
       const prior = request_id && saved.replies.find((r) => r.request_id === request_id)
       if (prior) {
         requireValue(
-          prior.action === reply.action && prior.text === reply.text,
+          prior.action === reply.action && prior.text === reply.text && prior.author === reply.author,
           'CONFLICT',
           'This request already recorded a different reply.',
         )
-        return
+        return saved.status
       }
-      const status = { reply: saved.status, resolve: 'resolved', reopen: 'open' }[reply.action]
+      const status = ({ reply: saved.status, resolve: 'resolved', reopen: 'open' } as const)[reply.action]
       requireValue(
         reply.action === 'reply' || status !== saved.status,
         'CONFLICT',
         'This note is already in the requested state. Read it again.',
       )
       const now = Date.now()
-      const replies = [...saved.replies, { ...reply, created_at: iso(now), request_id }]
+      // Use the same revision as the browser refresh, even for several writes in one millisecond.
+      const notify = reply.text || reply.action === 'resolve'
+      const replies = [
+        ...saved.replies,
+        { ...reply, created_at: iso(now), request_id, stamp: notify ? stamp : undefined },
+      ]
       this.db
-        .prepare('UPDATE notes SET status=?,replies=?,updated=? WHERE id=?')
-        .run(status, JSON.stringify(replies), now, note)
+        .prepare('UPDATE notes SET status=?,replies=?,updated=? WHERE artifact=? AND id=?')
+        .run(status, JSON.stringify(replies), now, id, note)
+      return status
     })
   }
 
@@ -268,7 +430,7 @@ export class Catalog {
   notes(id: string, commit?: string, note?: string): StoredNote[] {
     const base = 'SELECT id,commit_sha,location,text,status,replies,author,created FROM notes WHERE artifact=? '
     const rows = note
-      ? this.db.prepare(`${base}AND commit_sha=? AND id=?`).all(id, commit!, note)
+      ? this.db.prepare(`${base}AND id=?`).all(id, note)
       : commit
         ? this.db.prepare(`${base}AND commit_sha=? ORDER BY rowid`).all(id, commit)
         : this.db.prepare(`${base}AND status='open' ORDER BY updated DESC, rowid DESC`).all(id)
@@ -297,8 +459,10 @@ export class Catalog {
         .run(result, id, commit, target, key, JSON.stringify(payload), author, Date.now())
       if (!changes) {
         const previous = this.db
-          .prepare('SELECT payload FROM results WHERE id=? AND artifact=? AND commit_sha=? AND target=? AND key=?')
-          .get(result, id, commit, target, key)
+          .prepare(
+            'SELECT payload FROM results WHERE id=? AND artifact=? AND commit_sha=? AND target=? AND key=? AND author=?',
+          )
+          .get(result, id, commit, target, key, author)
         requireValue(
           previous && isDeepStrictEqual(JSON.parse(String(previous.payload)), payload),
           'CONFLICT',
@@ -314,7 +478,7 @@ export class Catalog {
     return this.db
       .prepare(`
       SELECT * FROM (
-        SELECT *,rowid AS place,row_number() OVER (PARTITION BY target,key ORDER BY created DESC,rowid DESC) AS age
+        SELECT *,rowid AS place,row_number() OVER (PARTITION BY target,key,author ORDER BY rowid DESC) AS age
         FROM results WHERE artifact=? AND commit_sha=?
       ) WHERE age=1 ORDER BY created,place
     `)
@@ -329,29 +493,24 @@ export class Catalog {
       }))
   }
 
-  /** Commits of this Artifact that carry feedback. */
-  discussed(id: string) {
-    return this.db
-      .prepare(
-        `SELECT commit_sha FROM notes WHERE artifact=?1 UNION SELECT commit_sha FROM results WHERE artifact=?1`,
-      )
-      .all(id)
-      .map((row) => String(row.commit_sha))
-  }
-
   /** Repeating an import adds nothing. Every name gains the name the server knows its sender by. */
   import(id: string, commit: string, { notes, results }: ImportInput, name: string) {
     // A clock that runs ahead must not keep old answers on top of later ones.
     const time = (value: string) => Math.min(Date.parse(value), Date.now())
-    this.write(id, () => {
+    this.transaction(() => {
+      const row = this.db.prepare('SELECT incoming FROM artifacts WHERE id=?').get(id)
+      requireValue(row, 'NOT_FOUND', 'Start the transfer first.')
+      if (!row.incoming) return
+      requireValue(row.incoming === name, 'DENIED', 'Only the original sender can import feedback.')
       for (const { id: note, text, status, replies, author, created_at, png, ...location } of notes) {
-        const { changes } = this.db
-          .prepare('INSERT INTO notes VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+        this.db
+          .prepare('INSERT INTO notes VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(artifact,id) DO NOTHING')
           .run(
-            note,
             id,
+            note,
             commit,
             JSON.stringify(location),
+            png ? Buffer.from(png, 'base64') : null,
             text,
             status,
             JSON.stringify(replies.map((r) => ({ ...r, author: signed(name, r.author) }))),
@@ -359,8 +518,6 @@ export class Catalog {
             time(created_at),
             time(replies.at(-1)?.created_at ?? created_at),
           )
-        if (changes && png)
-          this.db.prepare('INSERT INTO screenshots VALUES (?,?)').run(note, Buffer.from(png, 'base64'))
       }
       for (const r of results)
         this.db
@@ -378,40 +535,31 @@ export class Catalog {
     })
   }
 
-  private clear(id: string) {
-    for (const table of ['notes', 'results']) this.db.prepare(`DELETE FROM ${table} WHERE artifact=?`).run(id)
-  }
-
-  /** Drop the local originals once the server has all of them. */
-  moved(id: string) {
-    this.transaction(() => this.clear(id))
-  }
-
-  remove(id: string) {
-    this.transaction(() => {
-      this.clear(id)
-      this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
+  remove(key: string) {
+    return this.transaction(() => {
+      const { id, remote, outgoing } = this.find(key)
+      requireValue(!remote, 'SHARED', 'Remove this Artifact at its team server.')
+      requireValue(!outgoing, 'UNFINISHED', 'Finish sharing before removing this Artifact.')
+      this.forget(id)
+      return id
     })
   }
 
-  // Servers this store can publish to. Adding one again replaces its token.
-  addRemote(name: string, url: string, token: string, author: string) {
-    const taken = this.db.prepare('SELECT 1 FROM remotes WHERE name=? AND url<>?').get(name, url)
-    requireValue(!taken, 'CONFLICT', `Another server is already called ${name}.`)
-    this.db
-      .prepare('INSERT OR REPLACE INTO remotes(url,name,token,author) VALUES (?,?,?,?)')
-      .run(url, name, token, author)
+  forget(id: string) {
+    this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
+  }
+
+  login(url: string, token: string, author: string) {
+    this.db.prepare('INSERT OR REPLACE INTO remotes(url,token,author) VALUES (?,?,?)').run(url, token, author)
   }
 
   remotes() {
-    return this.db
-      .prepare('SELECT url,name,token,author FROM remotes ORDER BY name')
-      .all() as unknown as RemoteRow[]
+    return this.db.prepare('SELECT url,token,author FROM remotes ORDER BY url').all() as unknown as RemoteRow[]
   }
 
-  removeRemote(name: string) {
-    const { changes } = this.db.prepare('DELETE FROM remotes WHERE name=?').run(name)
-    requireValue(changes, 'NOT_FOUND', `No server is called ${name}.`)
+  logout(url: string) {
+    const { changes } = this.db.prepare('DELETE FROM remotes WHERE url=?').run(url)
+    requireValue(changes, 'NOT_FOUND', `Not logged in to ${url}.`)
   }
 
   // People and agents who can sign in to this server. Only a digest of each token is kept.

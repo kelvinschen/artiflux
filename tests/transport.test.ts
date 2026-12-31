@@ -45,12 +45,12 @@ test('the bundled CLI works without the web server, and errors have stable JSON 
   const { dir, put, home } = workspace(t)
   put('index.md', 'hello')
   assert.match(cli(home, 'preview', dir).url, /\/preview\//)
-  const one = cli(home, 'deliver', dir, '--file', 'index.md', '-m', 'Check it')
+  const one = cli(home, 'deliver', dir, '--name', 'night-review', '--file', 'index.md', '-m', 'Check it')
   assert.equal(new URL(one.url).searchParams.get('file'), 'index.md')
-  const [id] = one.ref.split('@')
+  const [id] = one.ref.split('/v')
   assert.ok(one.created)
   assert.equal(cli(home, 'deliver', dir).created, false)
-  assert.equal(cli(home, 'list', 'night').artifacts[0].id, id)
+  assert.equal(cli(home, 'list', 'night').artifacts[0].id, one.id)
   const file = cli(home, 'show', one.url, 'index.md').files[0]
   assert.equal(readFileSync(file.snapshot_file, 'utf8'), 'hello')
   const receipt = cli(home, 'annotate', one.ref, 'index.md:1', '-m', '问题')
@@ -91,7 +91,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
   put('nested/  #.md', 'space')
   put('commented.html', '<!-- made by a tool -->\n<!DOCTYPE html><p>standards mode</p>')
   put('comments.html', `${'<!---->'.repeat(2000)}<p>hi`)
-  const { ref } = lib.deliver(dir)
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
   const server = createAppServer(lib, resolve('dist/web'))
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -130,13 +130,13 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
       },
     )
   try {
-    const url = `/a/${ref.replace('@', '/')}`
+    const url = `/a/${ref}`
     for (const path of ['/', url, `${url}/`, '/app.js', '/app.css', '/file-icons.svg'])
       assert.equal((await call(path)).status, 200, path)
     assert.equal((await call('/a/id/0')).status, 404)
     assert.equal((await call('/bridge.js')).status, 404)
     const { content } = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)
-    assert.equal((await call(`/content/${ref}/index.html`)).status, 403)
+    assert.equal((await call(`/content/forged/index.html`)).status, 403)
     const source = await call(`${content}${encodeURIComponent('示例 file.ts')}`)
     assert.match(source.type!, /^text\/plain/)
     assert.equal(source.body, 'type Review = string')
@@ -171,7 +171,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), html)
     assert.equal(
       lib.history
-        .blob(lib.revision({ id: ref.split('@')[0] }).files.find((f) => f.path === 'index.html')!.oid)
+        .blob(lib.revision({ id: ref.split('/v')[0] }).files.find((f) => f.path === 'index.html')!.oid)
         .toString(),
       html,
     )
@@ -186,29 +186,26 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
       const origin = new URL(`http://${host}`).origin
       assert.ok(forwarded.policy!.includes(`connect-src ${origin}${content} `))
     }
-    const data = {
+    const data = { ref, message: '太暗' }
+    const position = { type: 'element', quote: '余 8 张', selector: '#seat', context: { sampleId: 'night-028' } }
+    const batch = {
       ref,
-      message: '太暗',
-      target: 'index.html',
-      positions: [{ type: 'element', quote: '余 8 张', selector: '#seat', context: { sampleId: 'night-028' } }],
+      request_id: 'c'.repeat(24),
+      notes: [{ message: data.message, target: 'index.html', positions: [position] }],
     }
     assert.equal((await call('/api/annotations', data)).status, 403)
     assert.equal((await call('/api/annotations', data, { ...headers, origin: 'null' })).status, 403)
-    for (const bad of [
-      '{',
-      {},
-      { ...data, message: 1 },
-      { ...data, action: 'unknown' },
-      { ...data, positions: [{ type: 'element', quote: 'text', selector: '#seat', context: [] }] },
-    ]) {
+    for (const bad of ['{', {}, { ...data, message: 1 }, { ...data, action: 'unknown' }]) {
       const response = await call('/api/annotations', bad, headers)
       assert.equal(response.status, 400)
       assert.equal(JSON.parse(response.body).error.code, 'INVALID_REQUEST')
     }
+    const invalid = { ...batch, notes: [{ message: 'note', positions: [{ ...position, context: [] }] }] }
+    assert.equal((await call('/api/complete', invalid, headers)).status, 400)
     const huge = await call('/api/annotations', { ...data, message: 'x'.repeat(128 * 1024) }, headers)
     assert.equal(huge.status, 413)
     assert.equal(JSON.parse(huge.body).error.code, 'TOO_LARGE')
-    assert.equal((await call('/api/results', { ref, target: data.target, key: 'empty' }, headers)).status, 400)
+    assert.equal((await call('/api/results', { ref, target: 'index.html', key: 'empty' }, headers)).status, 400)
     assert.equal((await call('/api/revision')).status, 400)
     const host = 'localhost:49669'
     const origin = `http://${host}`
@@ -217,14 +214,20 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     const otherPort = { ...headers, host, origin: 'http://localhost:49670' }
     assert.equal((await call('/api/annotations', data, otherPort)).status, 403)
     assert.equal((await call('/api/annotations', data, { host, origin })).status, 403)
-    const receipt = await call('/api/annotations', data, { ...headers, host, origin })
+    const receipt = await call('/api/complete', batch, { ...headers, host, origin })
     assert.equal(receipt.status, 200)
     const saved = JSON.parse(receipt.body)
-    assert.equal(saved.url, `${url}?file=index.html&comment=${saved.id}`)
-    assert.equal((await call(saved.url, undefined, { host })).status, 200)
+    assert.deepEqual(saved.notes, ['night-review/note@1'])
+    const reply = await call(
+      '/api/annotations',
+      { ref: saved.notes[0], message: 'Got it' },
+      { ...headers, host, origin },
+    )
+    assert.equal(JSON.parse(reply.body).url, '/a/night-review/note@1')
+    assert.equal((await call('/a/night-review/note@1', undefined, { host })).status, 200)
     const result = {
       ref,
-      target: data.target,
+      target: 'index.html',
       key: 'visual_review',
       payload: { decision: 'revise' },
       request_id: 'a'.repeat(24),
@@ -235,16 +238,14 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     assert.equal(JSON.parse(conflicted.body).error.code, 'CONFLICT')
     const read = cli(home, 'annotate', ref)
     assert.equal(read.annotations.length, 1)
-    assert.equal(read.annotations[0].note_ref, saved.note_ref)
-    assert.deepEqual(read.annotations[0].positions, data.positions)
+    assert.equal(read.annotations[0].note_ref, saved.notes[0])
+    assert.deepEqual(read.annotations[0].positions, [position])
     assert.deepEqual(read.results[0].payload, result.payload)
     cli(home, 'annotate', read.annotations[0].note_ref, '--resolve', '-m', '已处理')
     const updated = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)
-    assert.equal(updated.annotations[0].status, 'resolved')
     assert.deepEqual(updated.pending, [])
     assert.equal(updated.results.length, 1)
     const base = JSON.parse((await call(`/api/revision?ref=${ref}&base=1`)).body)
-    assert.deepEqual(base.annotations, updated.annotations)
     assert.equal(base.pending, undefined)
     assert.equal(base.results, undefined)
     assert.ok(!existsSync(join(home, 'cache')))
@@ -263,7 +264,7 @@ test('concurrent first deliveries publish one complete Git and SQLite store', as
       put(`page-${i}/index.md`, `Page ${i}`)
       const { stdout } = await promisify(execFile)(
         process.execPath,
-        [binary, 'deliver', join(dir, `page-${i}`), '--json'],
+        [binary, 'deliver', join(dir, `page-${i}`), '--name', `page-${i}`, '--json'],
         { env },
       )
       return JSON.parse(stdout).ref
@@ -274,11 +275,11 @@ test('concurrent first deliveries publish one complete Git and SQLite store', as
 })
 
 test('concurrent agents preserve all replies and only advance a branch once per shared change', async (t) => {
-  const { dir, lib, put, home } = workspace(t)
+  const { desk, dir, lib, put, home } = workspace(t)
   put('index.html', 'first')
-  const { ref } = lib.deliver(dir)
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
   const note = cli(home, 'annotate', ref, '-m', 'Check this')
-  const [id] = ref.split('@')
+  const [id] = ref.split('/v')
   put('index.html', 'second')
   const invoke = async (...args: string[]) => {
     const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: '127.0.0.1' }
@@ -299,6 +300,6 @@ test('concurrent agents preserve all replies and only advance a branch once per 
   assert.deepEqual(replies.sort(), messages.sort())
   const attempts = await Promise.all(Array.from({ length: 4 }, () => invoke('deliver', dir)))
   assert.equal(attempts.filter((a) => a.created).length, 1)
-  assert.equal(lib.history.versions(id).length, 2)
-  assert.equal((await lib.show(id, [])).ref, `${id}@2`)
+  assert.equal(lib.history.versions(lib.catalog.find(id).id).length, 2)
+  assert.equal((await desk.show(id, [])).ref, `${id}/v2`)
 })

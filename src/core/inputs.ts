@@ -57,9 +57,26 @@ export const annotationInput = z.strictObject({
   target: z.string().optional(),
   message: z.string().optional(),
   action: z.enum(['resolve', 'reopen']).optional(),
-  positions: z.array(position).max(48).optional(),
   request_id,
 })
+export const batchInput = z.strictObject({
+  ref: z.string(),
+  request_id: request_id.unwrap(),
+  notes: z
+    .array(
+      z.strictObject({
+        target: z.string().optional(),
+        positions: z.array(position).max(48).optional(),
+        message: z.string().trim().min(1),
+        png: z
+          .string()
+          .regex(/^data:image\/png;base64,/)
+          .optional(),
+      }),
+    )
+    .min(1),
+})
+export type BatchInput = z.infer<typeof batchInput>
 export const changeInput = z.object({ ref: z.string(), message: z.string().trim().min(1).nullable() })
 export const resultInput = z.object({
   ref: z.string(),
@@ -73,14 +90,14 @@ export const resultInput = z.object({
 })
 
 const signature = { author: z.string().regex(labelPattern), created_at: z.iso.datetime() }
-const id = z.string().regex(/^(?:[0-9a-f]{10}|[0-9a-f]{24})$/)
+const id = z.string().regex(/^[0-9a-f]{24}$/)
 /** Feedback that moves to a server together with its Artifact. */
 export const importInput = z.strictObject({
   ref: z.string(),
   notes: z.array(
     z
       .strictObject({
-        id,
+        id: z.string().regex(/^[1-9]\d*$/),
         target: z.string().optional(),
         positions: z.array(position).max(48),
         screenshot: z.object({ width: line, height: line }).optional(),

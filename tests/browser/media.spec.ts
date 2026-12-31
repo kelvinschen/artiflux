@@ -48,7 +48,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   const last = () => sample.cli('annotate', ref).annotations.at(-1)!
   const color = (id: string) =>
     page.evaluate(async (id) => {
-      const image = await createImageBitmap(await (await fetch(`/api/screenshots/${id}`)).blob())
+      const image = await createImageBitmap(await (await fetch(`/api/screenshots/night-review/${id}`)).blob())
       const ctx = new OffscreenCanvas(1, 1).getContext('2d')!
       ctx.drawImage(image, 0, 0)
       const [red, , blue] = ctx.getImageData(0, 0, 1, 1).data

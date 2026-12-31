@@ -47,7 +47,7 @@ export function Frame({
     if (s.focus?.spot) send('focus', { spot: s.focus.spot })
   }
   function pins() {
-    send('pins', { pins: s.pins.map((n) => ({ id: n.id, spot: n.positions[0], number: n.number })), ink })
+    send('pins', { pins: s.pins.map((n) => ({ id: n.id, spot: n.positions[0] })), ink })
   }
   useEffect(mode, [s.mark, s.keys, Boolean(s.selection)])
   useEffect(focus, [s.focus])
@@ -77,7 +77,7 @@ export function Frame({
       const answer = (saved: boolean) => send('answer', { saved })
       // Only a reviewer acting inside the page can raise the confirmation.
       const acting = navigator.userActivation.isActive && document.activeElement === node
-      if (busy || s.readonly || !acting || typeof data.key !== 'string' || !plain(data.payload))
+      if (busy || s.mode !== 'review' || !acting || typeof data.key !== 'string' || !plain(data.payload))
         return answer(false)
       return onResult({ key: data.key, payload: data.payload, answer })
     }
@@ -88,8 +88,11 @@ export function Frame({
       if (note) s.onFocus(note)
       return
     }
-    if (s.readonly) return
-    if (data.type === 'artiflux:cancel') s.onCancel()
+    if (s.mode !== 'review') return
+    if (data.type === 'artiflux:cancel') {
+      node.blur()
+      return s.onCancel()
+    }
     if (data.type !== 'artiflux:pick' || !s.mark) return
     const { x, y, selector, quote } = data
     const box = toRect(data.box),
@@ -123,8 +126,8 @@ export function Frame({
     window.addEventListener('message', message)
     return () => window.removeEventListener('message', message)
   }, [])
-  const draft = s.view.ref.startsWith('draft-')
-  const base = s.readonly && !draft
+  const draft = s.view.ref.startsWith('draft:')
+  const base = s.mode === 'original'
   const src = contentUrl(s.view, s.file) + (base ? '?readonly' : '')
   // A live HTML page can load any sibling asset. Only reload its iframe on manifest changes.
   const assets = draft ? s.view.files : undefined

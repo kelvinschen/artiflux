@@ -13,8 +13,8 @@ import { id, useDelivery } from './useDelivery.ts'
 import { Workspace } from './Workspace.tsx'
 
 function DeliveryPage() {
-  const { view, original, error } = useDelivery()
-  if (view) return <Workspace view={view} original={original} />
+  const { view, original, error, moved } = useDelivery()
+  if (view) return <Workspace view={view} original={original} moved={moved} />
   if (error)
     return (
       <main className="recent">

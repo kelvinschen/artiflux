@@ -1,25 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import { errorMessage, latest, queries, revision, urlFor } from './client.ts'
+import { useEffect, useState } from 'react'
+import { errorMessage, latest, queries, revision } from './client.ts'
 import { notify } from './ui/index.tsx'
 
 const params = new URLSearchParams(location.search)
-const [, route, artifact, version] = location.pathname.split('/')
+const [, route, artifact, part] = location.pathname.split('/')
 export const id = artifact
 export const draft = route === 'preview'
-const target = draft ? `draft-${id}` : version ? `${id}@${version}` : id
-const base = !draft && params.get('base')
+const base = !draft ? (params.get('base') ?? undefined) : undefined
+const compare = base && params.get('compare')
+const target = draft ? `draft:${id}` : compare ? `${id}/v${compare}` : part ? `${id}/${part}` : id
 
-/** The delivery the address names, and the one it is compared with. Follows news from the agent. */
+/** Resolve a name or note once. Keep the reviewer on that version while the head advances. */
 export function useDelivery() {
-  const current = useQuery(revision(target))
+  const [ref, setRef] = useState(target)
+  const current = useQuery(revision(ref))
   const head = useQuery({ ...latest(id), enabled: !draft })
-  const comparison = useQuery(revision(base ? `${id}@${base}` : '', true))
+  const comparison = useQuery(revision(base ? `${id}/v${base}` : '', true))
   const view = current.data,
     original = comparison.data
+  const moved = head.data && 'moved' in head.data ? head.data.moved : undefined
   useEffect(() => {
     if (
-      head.data?.commit &&
+      head.data &&
+      'commit' in head.data &&
       view &&
       head.dataUpdatedAt > current.dataUpdatedAt &&
       (head.data.commit !== view.versions.at(-1)?.commit || head.data.feedback !== view.feedback)
@@ -28,20 +32,18 @@ export function useDelivery() {
   }, [head.dataUpdatedAt, current.dataUpdatedAt])
   useEffect(() => {
     if (!view) return
-    if (!draft && !version)
-      location.replace(urlFor(view.ref, params.get('file') ?? undefined, params.get('comment') ?? undefined))
+    if (!draft && view.ref !== ref) {
+      queries.setQueryData(revision(view.ref).queryKey, view)
+      setRef(view.ref)
+      const path = part ? `${view.ref.split('/')[0]}/${part}` : view.ref
+      history.replaceState(null, '', `/a/${path}${location.search}${location.hash}`)
+    }
     document.title = `${view.name} · Artiflux`
   }, [view])
   useEffect(() => {
-    if (current.isRefetchError) notify(errorMessage(current.error))
+    if (current.isRefetchError && !moved) notify(errorMessage(current.error))
   }, [current.isRefetchError, current.error])
-  return {
-    // An address without a version is about to be replaced.
-    view: (base && !original) || (!draft && !version) ? undefined : view,
-    original,
-    error: current.error ?? comparison.error,
-  }
+  return { view: base && !original ? undefined : view, original, moved, error: current.error ?? comparison.error }
 }
 
-/** A version together with what was said about it. */
 export type Delivery = NonNullable<ReturnType<typeof useDelivery>['view']>

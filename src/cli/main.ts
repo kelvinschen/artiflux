@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs'
-import { createInterface } from 'node:readline/promises'
-import { Writable } from 'node:stream'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 import { Desk } from '../app/desk.ts'
-import { Library } from '../app/library.ts'
-import { type Feedback, labelPattern, Problem, requireValue } from '../core/model.ts'
+import { type DeliveryOptions, Library } from '../app/library.ts'
+import { labelPattern, Problem, requireValue } from '../core/model.ts'
 import { web } from '../paths.ts'
+import { discussion } from './feedback.ts'
 import { skill } from './guide.ts'
+import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
 
 process.stdout.on('error', (err) => {
   if (err.code !== 'EPIPE') throw err
+  process.exit(0)
 })
 
 const program: Command = new Command()
@@ -32,9 +33,10 @@ const program: Command = new Command()
   .addHelpText(
     'afterAll',
     `
-  ID          show latest delivery / annotate open notes across versions
-  ID@N        one delivery and its full feedback
-  ID@N#note   a single discussion, including replies`,
+  night-review          latest delivery / open notes
+  night-review/v3       one specific version
+  night-review/note@5   a single discussion, including replies
+  Use an ID or full link to distinguish names on different sites.`,
   )
 
 function messageOption(description: string) {
@@ -49,26 +51,6 @@ const plain = (text: string) => text.replace(/[^\P{Cc}\n\t]/gu, '')
 
 function print(data: unknown, lines: () => string[]) {
   console.log(program.opts().json ? JSON.stringify(data) : plain(lines().join('\n')))
-}
-
-// Text from a page or a person can span lines. Keep every one of them under its own heading.
-const nested = (text: string) => text.replaceAll('\n', '\n    ')
-
-function discussion(data: Feedback) {
-  const scope = data.ref.includes('@') ? 'notes' : 'open notes'
-  const lines = [`${data.ref} · ${data.annotations.length} ${scope} · latest ${data.latest_ref}`]
-  for (const note of data.annotations) {
-    lines.push('', `${note.note_ref}  ${note.status}  ${note.author}  ${note.created_at}  ${note.target ?? ''}`)
-    for (const p of note.positions) lines.push(`  ${JSON.stringify(p)}`)
-    if (note.screenshot)
-      lines.push(`  PNG ${note.screenshot.width}×${note.screenshot.height} · artiflux show '${note.note_ref}'`)
-    lines.push(`  ${nested(note.text) || '[withdrawn]'}`)
-    for (const reply of note.replies)
-      lines.push(`  ↳ ${reply.action}  ${reply.author}  ${reply.created_at}  ${nested(reply.text ?? '')}`)
-  }
-  for (const result of data.results ?? [])
-    lines.push('', `${result.target}  ${result.key}  ${JSON.stringify(result.payload)}`)
-  return lines
 }
 
 // Help, the Skill and invalid invocations never open the store.
@@ -89,18 +71,6 @@ function author() {
   return name
 }
 const desk = () => new Desk(library(), author())
-
-/** Never an argument: those end up in the shell history and the process list. */
-async function readToken() {
-  if (!process.stdin.isTTY) return (await text(process.stdin)).trim()
-  process.stderr.write('Token: ')
-  const silent = new Writable({ write: (_chunk, _encoding, done) => done() })
-  const prompt = createInterface({ input: process.stdin, output: silent, terminal: true })
-  const token = await prompt.question('')
-  prompt.close()
-  process.stderr.write('\n')
-  return token.trim()
-}
 
 const offline = (serving: boolean) => (serving ? [] : ['Not serving. Check ARTIFLUX_PORT or run artiflux serve.'])
 
@@ -131,21 +101,24 @@ program
 
 program
   .command('list [query]')
-  .description('Find recent deliveries by name, directory or ID')
-  .action(async (query?: string) => {
-    const data = await desk().list(query)
-    print(data, () => [
-      ...data.artifacts.map((a) =>
+  .description('Find local and known team Artifacts by name, title, directory or ID')
+  .option('--size', 'sort by Git disk usage at this store')
+  .action((query: string | undefined, options: { size?: boolean }) => {
+    const data = library().list(query, options.size)
+    print(data, () =>
+      data.artifacts.map((a) =>
         [
-          a.latest_ref,
-          a.name,
-          `${a.open_annotations} open`,
-          ...('server' in a ? [`on ${a.server}`] : []),
-          a.working_directory ?? '(no directory here)',
-        ].join('  '),
+          a.latest_ref ?? a.name,
+          a.id,
+          a.title,
+          a.server ?? `${a.open_annotations} open`,
+          a.bytes === undefined ? '' : `${a.bytes} bytes`,
+          a.working_directory,
+        ]
+          .filter(Boolean)
+          .join('  '),
       ),
-      ...(data.unreachable?.map(({ server, reason }) => `${server} is missing: ${reason}`) ?? []),
-    ])
+    )
   })
 
 program
@@ -167,8 +140,10 @@ program
   .description('Pin a snapshot or reuse the current delivery')
   .addOption(messageOption('describe this delivery'))
   .option('--file <path>', 'open this relative file in the returned link')
-  .option('--to <ref>', 'continue this artifact from another directory or machine')
-  .action(async (dir: string, options: { message?: string; file?: string; to?: string }) => {
+  .addOption(new Option('--name <name>', 'choose a unique kebab-case name on first delivery').conflicts('to'))
+  .addOption(new Option('--title <title>', 'optional display title on first delivery').conflicts('to'))
+  .option('--to <ref>', 'continue an Artifact, optionally pinning the expected latest version')
+  .action(async (dir: string, options: DeliveryOptions) => {
     const receipt = await desk().deliver(dir, options)
     const data = {
       ...receipt,
@@ -188,12 +163,13 @@ program
   .action(async (ref: string, paths: string[]) => {
     const data = await desk().show(ref, paths)
     print(data, () => [
-      `${data.ref}  ${data.message}`,
+      `${data.ref}  ${data.title}  ${data.id}  ${data.message}`,
       data.url,
       `Work: ${data.working_directory ?? '(no directory here)'}${data.undelivered_changes ? '  (undelivered changes)' : ''}`,
       ...(data.versions?.map((v) => `${v.ref}  ${v.author}  ${v.created_at}  ${v.message}`) ?? []),
       ...(data.files || data.directories ? [] : data.root),
       ...(data.directories?.flatMap((d) => d.entries.map((child) => d.path + child)) ?? []),
+      ...(data.snapshot_directory && !data.files ? [data.snapshot_directory] : []),
       ...(data.screenshot_file ? [data.screenshot_file] : []),
       ...(data.files?.map((f) => f.snapshot_file) ?? []),
     ])
@@ -205,35 +181,28 @@ program
   .addOption(messageOption('new annotation, reply or optional resolution message'))
   .addOption(new Option('--resolve', 'mark a thread as resolved').conflicts('reopen'))
   .option('--reopen', 'return a thread to open')
-  .addOption(
-    new Option('--wait <seconds>', 'return the notes that need your answer as soon as there are any')
-      .conflicts(['message', 'resolve', 'reopen'])
-      .argParser((value) => {
-        if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
-        return Number(value)
-      }),
-  )
   .addHelpText(
     'after',
     `
-  artiflux annotate ID --wait 540
-  artiflux annotate ID@N review.md:5-7 -m 'Why this number?'
-  artiflux annotate 'ID@N#note' --resolve -m 'Verified'`,
+  artiflux annotate night-review          Open notes across versions and latest page results
+  artiflux annotate night-review/note@5   Original quote and full conversation
+  artiflux annotate night-review/v3       All notes and results on that version
+
+  artiflux annotate night-review/v3 review.md:5-7 -m 'Why this number?'
+  artiflux annotate night-review/note@5 --resolve -m 'Verified'`,
   )
   .action(
     async (
       ref: string,
       target: string | undefined,
-      options: { resolve?: boolean; reopen?: boolean; message?: string; wait?: number },
+      options: { resolve?: boolean; reopen?: boolean; message?: string },
     ) => {
       const action = options.resolve ? 'resolve' : options.reopen ? 'reopen' : undefined
       if (action || options.message) {
         const saved = await desk().annotate({ ref, target, action, message: options.message })
         print(saved, () => [`${saved.note_ref}  ${saved.status}`, saved.url])
       } else {
-        const data = options.wait
-          ? await desk().wait(ref, options.wait, target)
-          : await desk().feedback(ref, target)
+        const data = await desk().feedback(ref, target)
         print(data, () => discussion(data))
       }
     },
@@ -248,50 +217,60 @@ program
   })
 
 program
-  .command('publish <id> [server]')
-  .description('Move an artifact with its history and feedback to a server')
-  .option('--yes', 'upload it, instead of showing what would be uploaded')
-  .action(async (id: string, server: string | undefined, options: { yes?: boolean }) => {
-    const data = await desk().publish(id, server, options.yes ?? false)
-    print(data, () => [
-      `${data.id}  ${data.published ? 'published to' : 'would be published to'} ${data.server}`,
-      `${data.versions} versions, ${data.annotations} annotations, ${data.latest_bytes} bytes in the latest delivery. All files ever delivered:`,
-      ...data.files.map((path) => `  ${path}`),
-      data.published ? data.url : 'Everyone on that server can read all of it. Add --yes to upload.',
-    ])
+  .command('share <artifact> [server]')
+  .description('Preview or confirm sharing the entire history and feedback')
+  .option('--as <name>', 'use this name at both sites on first share')
+  .option('--yes', 'confirm the transfer')
+  .action(async (artifact: string, server: string | undefined, options: { yes?: boolean; as?: string }) => {
+    const data = await desk().share(artifact, server, options)
+    print(data, () =>
+      data.shared
+        ? [data.url]
+        : [
+            `${data.name}  ${data.server}`,
+            data.url,
+            `${data.versions} versions, ${data.annotations} annotations, ${data.results} results. All files ever delivered:`,
+            ...data.files.map((path) => `  ${path}`),
+            'All members can see this history and future deliveries. Add --yes to share.',
+          ],
+    )
   })
 
 program
-  .command('remove <id>')
-  .description('Delete an artifact with its history and feedback, also from its server')
-  .action(async (id: string) => {
-    const data = await desk().remove(id)
+  .command('remove <artifact>')
+  .description('Delete history and feedback at the owning site, keeping the working directory')
+  .action(async (artifact: string) => {
+    const data = await desk().remove(artifact)
     print(data, () => [`${data.id}  removed from ${data.removed_from}`])
   })
 
-const remote = program.command('remote').description('Servers this machine can publish to')
-remote
-  .command('add <name> <url>')
-  .description('Connect a server, reading its token from the terminal or standard input')
-  .action(async (name: string, url: string) => {
-    const data = await desk().addServer(name, url, await readToken())
-    print(data, () => [`${data.name}  ${data.url}  signed as ${data.signed_as}`])
+program
+  .command('login [url]')
+  .description('Authorize this device or list signed-in sites')
+  .option('--token', 'read a token from standard input')
+  .action(async (url: string | undefined, options: { token?: boolean }) => {
+    if (!url) {
+      requireValue(!options.token, 'USAGE', 'Specify the server URL.')
+      const servers = library()
+        .catalog.remotes()
+        .map(({ url, author }) => ({ url, author }))
+      print({ servers }, () => servers.map((s) => `${s.url}  ${s.author}`))
+      return
+    }
+    const data = await desk().login(
+      url,
+      options.token ? (await text(process.stdin)).trim() : await deviceToken(url),
+    )
+    print(data, () => [`${data.url}  signed as ${data.signed_as}`])
   })
-remote
-  .command('list')
-  .description('Show connected servers')
-  .action(() => {
-    const remotes = library()
-      .catalog.remotes()
-      .map(({ name, url, author }) => ({ name, url, author }))
-    print({ remotes }, () => remotes.map((r) => `${r.name}  ${r.url}  ${r.author}`))
-  })
-remote
-  .command('remove <name>')
-  .description('Forget a server and its token')
-  .action((name: string) => {
-    library().catalog.removeRemote(name)
-    print({ name }, () => [`${name}  forgotten`])
+
+program
+  .command('logout <host>')
+  .description('Forget this login and keep Artifact references')
+  .action((host: string) => {
+    const { url } = desk().server(host)
+    library().catalog.logout(url)
+    print({ url }, () => [`${url}  signed out`])
   })
 
 const token = program.command('token').description('On a shared server: who can sign in')
@@ -325,8 +304,9 @@ try {
   else {
     const code = error instanceof Problem ? error.code : error instanceof CommanderError ? 'USAGE' : 'FAILED'
     const message = error instanceof Error ? error.message : String(error)
-    if (process.argv.includes('--json')) console.log(JSON.stringify({ error: { code, message } }))
-    else console.error(plain(`${code}: ${message}`))
+    if (program.opts().json) {
+      console.log(JSON.stringify({ error: { code, message } }))
+    } else console.error(plain(`${code}: ${message}`))
     process.exitCode = code === 'USAGE' ? 2 : 1
   }
 } finally {

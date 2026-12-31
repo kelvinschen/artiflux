@@ -2,10 +2,14 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, symlinkSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { promisify } from 'node:util'
+import { Library } from '../src/app/library.ts'
+import { serveLocal } from '../src/cli/service.ts'
 import type { Instance } from '../src/server/auth.ts'
+import { application } from '../src/server/server.ts'
 import { freePort, workspace } from './support.ts'
 
 async function service(t: TestContext) {
@@ -36,7 +40,11 @@ test('concurrent launchers reuse one instance and an upgraded CLI only replaces 
   const preview = ['preview', dir]
   const other = join(root, 'other')
   try {
-    const receipts = await Promise.all([run(preview), run(preview), run(['deliver', dir])])
+    const receipts = await Promise.all([
+      run(preview),
+      run(preview),
+      run(['deliver', dir, '--name', 'night-review']),
+    ])
     for (const receipt of receipts) assert.equal(receipt.serving, true)
     const first = await instance()
     assert.equal(first.local, true)
@@ -77,5 +85,51 @@ test('foreground serve remains under user control', async (t) => {
   } finally {
     manual.kill()
     await end
+  }
+})
+
+test('the CLI recognizes a manually exposed service without exposing team logins or sharing to its visitors', async (t) => {
+  const { home } = workspace(t)
+  const origin = 'http://192.0.2.1:4319'
+  const lib = new Library({ home, origin })
+  const app = application(lib, resolve('dist/web'))
+  try {
+    t.mock.property(process, 'env', { ...process.env, ARTIFLUX_HOST: '192.0.2.1' })
+    lib.catalog.login('https://team.example.com', 'token', 'lin')
+    t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => app.fetch(new Request(url, init)))
+    const me = await (await fetch(`${origin}/api/me`)).json()
+    assert.deepEqual(me.servers, [])
+    assert.equal(me.instance?.home, undefined)
+    const res = await fetch(`${origin}/api/share`, {
+      method: 'POST',
+      headers: { origin, 'X-Artiflux': 'review', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'night-review', server: 'https://team.example.com', yes: true }),
+    })
+    assert.equal(res.status, 403)
+    assert.equal(await serveLocal(lib), true)
+  } finally {
+    app.close()
+    lib.close()
+  }
+})
+
+test('a busy port leaves all local commands usable without a web server', async (t) => {
+  const { dir, port, put, run } = await service(t)
+  const busy = createServer((_, res) => res.end('other service')).listen(port, '127.0.0.1')
+  await once(busy, 'listening')
+  try {
+    const one = await run(['deliver', dir, '--name', 'night-review'])
+    assert.equal(one.serving, false)
+    assert.equal((await run(['preview', dir])).serving, false)
+    put('index.html', 'two')
+    const two = await run(['deliver', dir])
+    assert.equal(two.ref, 'night-review/v2')
+    assert.equal((await run(['list'])).artifacts.length, 1)
+    assert.equal((await run(['show', one.ref])).id, one.id)
+    assert.equal((await run(['diff', one.ref, two.ref])).changes['index.html'], 'modified')
+    assert.equal((await run(['annotate', two.ref, '-m', 'offline'])).note_ref, 'night-review/note@1')
+  } finally {
+    busy.close()
+    busy.closeAllConnections()
   }
 })

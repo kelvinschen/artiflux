@@ -155,10 +155,10 @@ function draw() {
     const { left, top } = region(el, pin.spot)
     if (top < -20 || top > innerHeight) continue
     const button = document.createElement('button')
-    button.setAttribute('aria-label', `标注 ${pin.number}`)
+    button.setAttribute('aria-label', `标注 ${pin.id}`)
     button.dataset.artifluxOverlay = ''
     button.dataset.artifluxPin = pin.id
-    button.textContent = String(pin.number)
+    button.textContent = pin.id
     button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
     button.onclick = () => send('pin', { id: pin.id })
     document.documentElement.append(button)

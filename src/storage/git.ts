@@ -1,6 +1,6 @@
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempDisposableSync, statfsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -38,7 +38,7 @@ export class History {
     )
   }
 
-  private git(args: string[], input?: string, env?: NodeJS.ProcessEnv): Buffer {
+  private git(args: string[], input?: string | Buffer, env?: NodeJS.ProcessEnv): Buffer {
     const result = spawnSync('git', args, {
       env: { ...this.env, ...env },
       input,
@@ -152,9 +152,20 @@ export class History {
     return this.git(['cat-file', 'blob', oid])
   }
 
+  tree(commit: string) {
+    return this.git(['rev-parse', `${commit}^{tree}`])
+      .toString()
+      .trim()
+  }
+
+  size(id: string) {
+    const head = this.head(id)
+    return head ? Number(this.git(['rev-list', '--objects', '--disk-usage', head])) : 0
+  }
+
   /** Extract the whole delivery, so a page still finds its styles and images. */
-  materialize(commit: string) {
-    return createOnce(join(dirname(this.repo), 'cache', 'snapshots', commit), (path) => {
+  materialize(commit: string, destination = join(dirname(this.repo), 'cache', 'snapshots', commit)) {
+    return createOnce(destination, (path) => {
       const index = { GIT_INDEX_FILE: `${path}.index` }
       mkdirSync(path)
       this.git(['read-tree', commit], undefined, index)
@@ -184,12 +195,12 @@ export class History {
   }
 
   /** Rebuild the history under names a server will vouch for. Repeating it gives the same commits. */
-  sign(id: string, name: string) {
+  sign(versions: Version[], name: string) {
     let head = ''
-    for (const { commit, message, author, created_at } of this.versions(id)) {
+    for (const { commit, message, author, created_at } of versions) {
       const date = `@${Date.parse(created_at) / 1000} +0000`
       head = this.commit(`${commit}^{tree}`, head, message, {
-        GIT_AUTHOR_NAME: author.startsWith(`${name}/`) ? author : signed(name, author),
+        GIT_AUTHOR_NAME: signed(name, author),
         GIT_AUTHOR_DATE: date,
         GIT_COMMITTER_DATE: date,
       })
@@ -197,13 +208,13 @@ export class History {
     return head
   }
 
-  /** Stream everything `head` needs beyond `have`. A failure cuts the pack short, and the receiver rejects it. */
-  pack(head: string, have: string): Readable {
-    const args = ['pack-objects', '--revs', '--stdout', '--thin', '--delta-base-offset', '-q']
+  /** A commit transfers the full history. A tree transfers only one snapshot. */
+  pack(head: string): Readable {
+    const args = ['pack-objects', '--revs', '--stdout', '--delta-base-offset', '-q']
     const child = spawn('git', args, { env: this.env, stdio: ['pipe', 'pipe', 'ignore'] })
     child.on('error', (error) => child.stdout.destroy(error))
     child.stdin.on('error', () => {})
-    child.stdin.end(`${head}\n${have && `^${have}\n`}`)
+    child.stdin.end(`${head}\n`)
     return child.stdout
   }
 
@@ -219,15 +230,31 @@ export class History {
     requireValue(status === 0, 'INVALID_PACK', `The transfer was incomplete or invalid. ${reason.trim()}`)
   }
 
-  /** Accept only what `deliver` could have written: a straight line of plain files on top of `base`. */
-  check(head: string, base: string, name?: string) {
-    const range = base ? [head, `^${base}`] : [head]
+  /** A single series of deliveries signed by the sender, or a single plain snapshot tree. */
+  check(head: string, name?: string) {
     const refuse = 'The received history is not a plain series of deliveries.'
+    if (!name) {
+      const rows = split(this.git(['ls-tree', '-rz', head]))
+      requireValue(
+        rows.length &&
+          rows.every(
+            (row) =>
+              row.startsWith('100644 blob ') &&
+              row
+                .slice(row.indexOf('\t') + 1)
+                .split('/')
+                .every(included),
+          ),
+        'INVALID_PACK',
+        refuse,
+      )
+      return
+    }
     const format = '--format=%x00%H%x00%P%x00%T%x00%ct%x00%an'
     const fields = split(
-      this.git(['log', '--topo-order', '--reverse', '--root', '--no-renames', '--raw', '-z', format, ...range]),
+      this.git(['log', '--topo-order', '--reverse', '--root', '--no-renames', '--raw', '-z', format, head]),
     )
-    let parent = base
+    let parent = ''
     for (let i = 0; i < fields.length; ) {
       const [, commit, parents, tree, time, author] = fields.slice(i, i + 6)
       i += 6
@@ -237,9 +264,9 @@ export class History {
         refuse,
       )
       requireValue(
-        name === undefined || author.startsWith(`${name}/`),
+        author.startsWith(`${name}/`),
         'DENIED',
-        `This delivery is signed by ${author}, but the token belongs to ${name}. Add the server again.`,
+        `This delivery is signed by ${author}, but the token belongs to ${name}. Sign in again.`,
       )
       // Unchanged files passed this check with the delivery that added them.
       while (fields[i]) {
@@ -254,7 +281,7 @@ export class History {
       parent = commit
     }
     requireValue(parent === head, 'INVALID_PACK', refuse)
-    this.git(['rev-list', '--objects', '--quiet', ...range])
+    this.git(['rev-list', '--objects', '--quiet', head])
   }
 
   /** Move the branch. With `previous`, only if nobody else has. Empty means it must not exist yet. */
@@ -320,27 +347,19 @@ export class History {
     return files.some((f) => this.checked.get(key(f))?.oid !== delivered.get(f.path)!.oid)
   }
 
-  /** Write the directory as the next commit. Nobody sees it before `advance`. */
-  prepare({ id, name }: Artifact, directory: string, author: string, description?: string, file?: string) {
-    const [previous, previousTree, previousMessage] = this.git([
-      'for-each-ref',
-      '--format=%(objectname)%00%(tree)%00%(contents)',
-      branch(id),
-    ])
-      .toString()
-      .trim()
-      .split('\0')
-    const count = previous ? Number(this.git(['rev-list', '--first-parent', '--count', previous])) : 0
+  /** Remote deliveries only need object IDs here. The owning store writes the blobs. */
+  manifest(directory: string, file?: string, store = false) {
     const skipped: string[] = []
     const files = inventory(directory, skipped)
-    if (file !== undefined)
-      requireValue(
-        files.some((f) => f.path === file),
-        'FILE_NOT_FOUND',
-        `Unknown entry file: ${file}`,
-      )
-    // Use one hash-object invocation. No checkout, user index, attributes or clean filters.
-    const ids = this.git(['hash-object', '-w', '--no-filters', '--stdin-paths'], this.paths(directory, files))
+    requireValue(
+      file === undefined || files.some((f) => f.path === file),
+      'FILE_NOT_FOUND',
+      `Unknown entry file: ${file}`,
+    )
+    const ids = this.git(
+      ['hash-object', ...(store ? ['-w'] : []), '--no-filters', '--stdin-paths'],
+      this.paths(directory, files),
+    )
       .toString()
       .trim()
       .split('\n')
@@ -349,21 +368,24 @@ export class History {
       'CONFLICT',
       'The working directory changed during delivery. Retry once the files are stable.',
     )
+    return { files: files.map(({ path, size }, i) => ({ path, size, oid: ids[i] })), skipped }
+  }
 
-    const staging = mkdtempSync(join(this.repo, 'index-'))
-    try {
-      const index = { GIT_INDEX_FILE: join(staging, 'index') }
-      const records = files.map((file, i) => `100644 ${ids[i]}\t${file.path}\0`).join('')
-      this.git(['update-index', '-z', '--index-info'], records, index)
-      const tree = this.git(['write-tree'], undefined, index).toString().trim()
-      if (previous && previousTree === tree)
-        return { version: count, message: previousMessage, commit: previous, previous, created: false, skipped }
+  storeBlob(bytes: Buffer) {
+    return this.git(['hash-object', '-w', '--stdin'], bytes).toString().trim()
+  }
 
-      const message = description || (previous ? 'Update ' : 'Initial delivery of ') + name
-      const commit = this.commit(tree, previous, message, { GIT_AUTHOR_NAME: author })
-      return { version: count + 1, message, commit, previous, created: true, skipped }
-    } finally {
-      rmSync(staging, { recursive: true, force: true })
-    }
+  capacity() {
+    const { bavail, bsize } = statfsSync(this.repo)
+    requireValue(bavail * bsize >= 5 * 1024 ** 3, 'NO_SPACE', 'Less than 5 GiB free. Check artiflux list --size.')
+  }
+
+  prepare(files: FileEntry[], previous: string, message: string, author: string) {
+    using staging = mkdtempDisposableSync(join(this.repo, 'index-'))
+    const index = { GIT_INDEX_FILE: join(staging.path, 'index') }
+    const records = files.map((file) => `100644 ${file.oid}\t${file.path}\0`).join('')
+    this.git(['update-index', '-z', '--index-info'], records, index)
+    const tree = this.git(['write-tree'], undefined, index).toString().trim()
+    return this.commit(tree, previous, message, { GIT_AUTHOR_NAME: author })
   }
 }

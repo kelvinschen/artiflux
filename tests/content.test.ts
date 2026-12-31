@@ -14,7 +14,7 @@ test('a page with 120 concurrent resource requests uses one manifest without ext
   }))
   for (const { path, bytes } of assets) put(path, bytes)
   put('index.html', assets.map((f) => `<img src="${f.path}">`).join(''))
-  const { ref } = lib.deliver(dir)
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
   const ls = t.mock.method(lib.history, 'files')
   const content = new Content(lib)
   try {
@@ -34,8 +34,8 @@ test('a page with 120 concurrent resource requests uses one manifest without ext
 test('a missing blob fails immediately and the next read starts a fresh stream', { timeout: 5000 }, async (t) => {
   const { lib, dir, put } = workspace(t)
   put('data', 'ok')
-  const { ref } = lib.deliver(dir)
-  const file = lib.revision({ id: ref.split('@')[0] }).files[0]
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
+  const file = lib.revision({ id: ref.split('/v')[0] }).files[0]
   const reader = new BlobReader(lib.history)
   try {
     await assert.rejects(reader.read({ ...file, oid: '0'.repeat(file.oid.length) }), { code: 'GIT_ERROR' })
@@ -52,10 +52,10 @@ test('a working file can change without changing the pinned version or exposing 
   const outside = join(root, 'outside')
   writeFileSync(outside, 'private')
   symlinkSync(outside, join(dir, 'link'))
-  const { ref } = lib.deliver(dir)
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
   const content = new Content(lib)
   const key = (ref: string) => content.view(ref).content.split('/')[2]
-  const draft = key(`draft-${ref.split('@')[0]}`)
+  const draft = key(`draft:${ref.split('/v')[0]}`)
   try {
     put('index.html', 'v2')
     assert.equal((await content.file(draft, 'index.html')).toString(), 'v2')

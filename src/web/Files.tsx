@@ -183,6 +183,7 @@ export function Files({
   onFile,
   onDiscuss,
 }: Props) {
+  const [name, version] = view.ref.split('/')
   const threads = useMemo(() => Map.groupBy(pending ?? [], (n) => n.target ?? ''), [pending])
   const changes = useMemo(() => {
     const result = new Map<string, string>()
@@ -329,9 +330,11 @@ export function Files({
         />
       </nav>
       {pending && (
-        <Button className="rail-copy" onClick={() => copyRef(view.ref, notify)}>
+        <Button className="rail-copy" aria-label={view.ref} onClick={() => copyRef(view.ref, notify)}>
           <GitCommitHorizontal />
-          {view.ref}
+          <span title={view.ref}>
+            <span className="truncate">{name}</span>/{version}
+          </span>
           <Copy className="copy-glyph" />
         </Button>
       )}

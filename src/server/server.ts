@@ -95,14 +95,17 @@ export function application(lib: Library, web: string, automatic = false, auth?:
     }
     await next()
   })
-  const limits: Record<string, number> = { '/api/captures': 16, '/remote/import': 32 }
-  app.on('POST', ['/api/*', '/oauth/*', '/remote/import', '/remote/remove'], (c, next) =>
-    bodyLimit({
-      maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
-      onError: () => {
-        throw new Problem('TOO_LARGE', 'Request too large. Try a smaller selection.')
-      },
-    })(c, next),
+  const limits: Record<string, number> = { '/api/complete': 32, '/remote/import': 32, '/remote/deliver': 1024 }
+  app.on(
+    'POST',
+    ['/api/*', '/oauth/*', '/remote/import', '/remote/remove', '/remote/deliver', '/remote/finish'],
+    (c, next) =>
+      bodyLimit({
+        maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
+        onError: () => {
+          throw new Problem('TOO_LARGE', 'Request too large. Try a smaller selection.')
+        },
+      })(c, next),
   )
   app.use('/api/*', async (c, next) => {
     requireValue(
@@ -153,16 +156,24 @@ export function application(lib: Library, web: string, automatic = false, auth?:
     etag(),
     serveStatic({ root: web }),
   )
-  // Links from before an artifact was published keep working on this machine.
-  app.get('/a/:id{[a-z0-9]+}/:version?', async (c, next) => {
-    const moved = lib.catalog.known(c.req.param('id'))?.remote
-    return moved ? c.redirect(moved + c.req.path + new URL(c.req.url).search) : next()
-  })
+  const page = serveStatic({ root: web, path: 'index.html' })
   app.on(
     'GET',
-    ['/', '/connect', '/a/:id{[a-z0-9]+}', '/a/:id{[a-z0-9]+}/:version{[1-9][0-9]*}', '/preview/:id{[a-z0-9]+}'],
-    serveStatic({ root: web, path: 'index.html' }),
+    ['/a/:id{[a-z0-9_-]+}', '/a/:id{[a-z0-9_-]+}/:suffix{v[1-9][0-9]*|note@[1-9][0-9]*}'],
+    async (c, next) => {
+      if (lib.shared) return next()
+      const entry = lib.catalog.known(c.req.param('id'))
+      if (entry?.remote) {
+        const suffix = c.req.param('suffix')
+        return c.redirect(
+          `${entry.remote}/a/${entry.name}${suffix ? `/${suffix}` : ''}${new URL(c.req.url).search}`,
+        )
+      }
+      return next()
+    },
+    page,
   )
+  app.on('GET', ['/', '/connect', '/preview/:id{[a-z0-9_-]+}'], page)
   app.notFound((c) => c.json({ error: { code: 'NOT_FOUND', message: 'Unknown route.' } }, 404))
   app.onError((error, c) => {
     if (error instanceof Problem) {

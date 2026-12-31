@@ -88,7 +88,7 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
   // Match ::selection and ::highlight exactly. Commit the live range before the textarea takes focus.
   useLayoutEffect(() => {
     const ranges = hits.flatMap((h) => (h.range ? [h.range] : []))
-    const key = surface.readonly ? 'original' : 'review'
+    const key = surface.mode === 'original' ? 'original' : 'review'
     if (!ranges.length) return
     CSS.highlights.set(key, new Highlight(...ranges))
     return () => {

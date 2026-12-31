@@ -80,7 +80,7 @@ export function latest(ref: string) {
   })
 }
 export function revision(ref: string, base = false) {
-  const draft = ref.startsWith('draft-')
+  const draft = ref.startsWith('draft:')
   const query = base ? { ref, base: '1' as const } : { ref }
   return queryOptions({
     queryKey: [draft ? 'draft' : 'review', ref, base],
@@ -90,13 +90,21 @@ export function revision(ref: string, base = false) {
   })
 }
 
+export function annotations(ref: string, target?: string) {
+  return queryOptions({
+    queryKey: ['review', 'notes', ref, target],
+    queryFn: async ({ signal }) =>
+      (await parseResponse(api.feedback.$get({ query: { ref, target } }, { init: { signal } }))).annotations,
+    enabled: Boolean(ref),
+  })
+}
+
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
 
-export const writeAnnotation = ({ png, ...json }: NoteInput & { png?: string }) =>
-  png
-    ? parseResponse(api.captures.$post({ json: { ...json, png } }))
-    : parseResponse(api.annotations.$post({ json }))
+export const writeBatch = (json: InferRequestType<typeof api.complete.$post>['json']) =>
+  parseResponse(api.complete.$post({ json }))
+export const writeAnnotation = (json: NoteInput) => parseResponse(api.annotations.$post({ json }))
 export const changeNote = (json: InferRequestType<typeof api.change.$post>['json']) =>
   parseResponse(api.change.$post({ json }))
 
@@ -104,7 +112,7 @@ export const rawUrl = (view: Revision, file: string) => `${contentUrl(view, file
 export function original(view: Revision, file: string, oid: string) {
   const { ref } = view
   return queryOptions({
-    queryKey: ref.startsWith('draft-') ? ['original', ref, file, oid] : ['original', oid],
+    queryKey: ref.startsWith('draft:') ? ['original', ref, file, oid] : ['original', oid],
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const response = await fetch(rawUrl(view, file), { signal })
@@ -124,9 +132,7 @@ export function besideUrl(view: string, note: { ref: string; id: string; target?
   const older = parseRef(note.ref, location.origin).version!
   const current = parseRef(view, location.origin).version!
   if (older > current) return urlFor(note.ref, note.target, note.id)
-  const url = new URL(urlFor(view, note.target, note.id, older))
-  url.searchParams.set('side', 'base')
-  return url.href
+  return urlFor(view, note.target, note.id, older)
 }
 
 export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>

@@ -1,6 +1,6 @@
 import { CornerDownLeft } from 'lucide-react'
 import { useState } from 'react'
-import { writeAnnotation } from '../client.ts'
+import { writeBatch } from '../client.ts'
 import { Button } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
@@ -16,7 +16,7 @@ interface Props {
 
 /** Say something about a whole file or version, without selecting anything first. */
 export function Remark({ reference, file, hidden, onSaved }: Props) {
-  const [id, version] = reference.split('@')
+  const [id, version] = reference.split('/v')
   // Closing the panel or opening an older note must not cost a half-written remark.
   const key = `remark-${id}`
   const [text, setText] = useState(() => sessionStorage.getItem(key) ?? '')
@@ -24,13 +24,13 @@ export function Remark({ reference, file, hidden, onSaved }: Props) {
     setText(value)
     sessionStorage.setItem(key, value)
   }
-  const save = useReviewWrite(async (input: Parameters<typeof writeAnnotation>[0]) => {
-    const saved = await writeAnnotation(input)
+  const save = useReviewWrite(async (input: Parameters<typeof writeBatch>[0]) => {
+    const saved = await writeBatch(input)
     write('')
     return saved
   })
   // An unconfirmed remark keeps the file it was written for.
-  const target = save.locked ? save.variables?.target : file
+  const target = save.locked ? save.variables?.notes[0].target : file
   return (
     <form
       className="remark"
@@ -38,9 +38,12 @@ export function Remark({ reference, file, hidden, onSaved }: Props) {
       onSubmit={(e) => {
         e.preventDefault()
         if (save.isPending || !text.trim()) return
-        save.mutate(save.retry ?? { ref: reference, target, message: text.trim(), request_id: requestId() }, {
-          onSuccess: (saved) => onSaved(saved.id),
-        })
+        save.mutate(
+          save.retry ?? { ref: reference, notes: [{ target, message: text.trim() }], request_id: requestId() },
+          {
+            onSuccess: (saved) => onSaved(saved.notes[0].split('@')[1]),
+          },
+        )
       }}
     >
       <NoteField

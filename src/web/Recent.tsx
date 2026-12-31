@@ -18,17 +18,19 @@ export function Recent() {
         {me?.shared && (
           <div className="account">
             {me.name}
-            <Button
-              className="icon"
-              onClick={() =>
-                signOut().then(
-                  () => location.reload(),
-                  (error) => notify(errorMessage(error)),
-                )
-              }
-            >
-              退出
-            </Button>
+            {!me.sso && (
+              <Button
+                className="icon"
+                onClick={() =>
+                  signOut().then(
+                    () => location.reload(),
+                    (error) => notify(errorMessage(error)),
+                  )
+                }
+              >
+                退出
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -38,17 +40,17 @@ export function Recent() {
         <ul className="deliveries">
           {data.artifacts.map((item, i) => (
             <li key={item.id} style={{ '--i': Math.min(i, 10) } as CSSProperties}>
-              <a className="recent-item" href={urlFor(item.latest_ref)}>
+              <a className="recent-item" href={item.server ? item.url : urlFor(item.name)}>
                 <strong className="truncate" title={item.name}>
-                  {item.name}
+                  {item.title}
                 </strong>
                 <ArrowRight className="go" />
-                <span className="message truncate">{item.message}</span>
+                <span className="message truncate">{item.message ?? item.server}</span>
                 <span className="recent-state">
-                  {item.open_annotations > 0 && <b>{item.open_annotations} 条未解决</b>}
+                  {!!item.open_annotations && <b>{item.open_annotations} 条未解决</b>}
                   <span>{item.author}</span>
-                  <span>{when(item.created_at)}</span>
-                  <code>{item.latest_ref}</code>
+                  {item.created_at && <span>{when(item.created_at)}</span>}
+                  <code>{item.latest_ref ?? item.name}</code>
                 </span>
                 {item.working_directory && (
                   <span className="path truncate" dir="rtl" title={item.working_directory}>
@@ -62,7 +64,7 @@ export function Recent() {
       )}
       {data?.artifacts.length === 0 && (
         <p className="deliveries empty">
-          还没有交付。让 Agent 执行 <code>artiflux deliver 目录</code>，第一版就会出现在这里。
+          还没有交付。让 Agent 执行 <code>artiflux deliver 目录 --name 名称</code>，第一版就会出现在这里。
         </p>
       )}
     </main>

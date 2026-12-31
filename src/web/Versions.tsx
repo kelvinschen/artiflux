@@ -53,7 +53,7 @@ function InfoTip({ entry }: { entry?: Entry }) {
 }
 
 function Versions({ view, file, left, right }: Props) {
-  const [id, number] = view.ref.replace(/^draft-/, '').split('@')
+  const [id, number] = view.ref.replace(/^draft:/, '').split('/v')
   const { data, error } = useQuery(historyFor(id))
   const [filter, set] = useState(false)
   const compare = left || right
@@ -63,9 +63,9 @@ function Versions({ view, file, left, right }: Props) {
   const selected = Number(number)
   const from = new URL(location.href)
   function url(version: number, base?: number) {
-    const next = new URL(urlFor(`${id}@${version}`, file, undefined, base))
+    const next = new URL(urlFor(`${id}/v${version}`, file, undefined, base))
     if (base)
-      next.searchParams.set('return', from.searchParams.get('return') ?? right?.ref.split('@')[1] ?? number)
+      next.searchParams.set('return', from.searchParams.get('return') ?? right?.ref.split('/v')[1] ?? number)
     if (from.searchParams.has('source')) next.searchParams.set('source', '1')
     return next.href
   }
@@ -97,7 +97,7 @@ function Versions({ view, file, left, right }: Props) {
       )}
       {versions.map((entry) => {
         const n = entry.version
-        const other = compare && Number(compare.ref.split('@')[1])
+        const other = compare && Number(compare.ref.split('/v')[1])
         const disabled = other === n || selected === n
         return (
           <div className="version-entry" data-selected={selected === n || undefined} key={n}>
@@ -109,8 +109,8 @@ function Versions({ view, file, left, right }: Props) {
                 disabled
                   ? undefined
                   : right
-                    ? url(Number(right.ref.split('@')[1]), n)
-                    : url(n, left ? Number(left.ref.split('@')[1]) : undefined)
+                    ? url(Number(right.ref.split('/v')[1]), n)
+                    : url(n, left ? Number(left.ref.split('/v')[1]) : undefined)
               }
             >
               <code>#{n}</code>
@@ -139,7 +139,7 @@ function Versions({ view, file, left, right }: Props) {
 
 export function VersionMenu(props: Props) {
   const { view, left, right } = props
-  const number = view.ref.split('@')[1]
+  const number = view.ref.split('/v')[1]
   const shown = number ? `#${number}` : 'Agent 工作稿'
   return (
     <Picker
@@ -163,7 +163,7 @@ export function VersionMenu(props: Props) {
 
 /** Which Artifact this is, and which delivery of it. */
 export function About({ view, original, file }: Pick<Props, 'view' | 'file'> & { original?: Revision }) {
-  const [id, number] = view.ref.split('@')
+  const [id, number] = view.ref.split('/v')
   const latest = view.versions.length
   return (
     <div className="about">
@@ -174,7 +174,7 @@ export function About({ view, original, file }: Pick<Props, 'view' | 'file'> & {
         <div className="edition">
           <VersionMenu view={view} file={file} />
           {latest > Number(number) && (
-            <a className="latest" href={urlFor(`${id}@${latest}`, file)}>
+            <a className="latest" href={urlFor(`${id}/v${latest}`, file)}>
               最新 #{latest}
             </a>
           )}
@@ -193,8 +193,8 @@ export function Exit({ view, file }: Props) {
       render={
         <a
           href={urlFor(
-            view.versions[back - 1] ? `${view.ref.split('@')[0]}@${back}` : view.ref,
-            (!back || back === Number(view.ref.split('@')[1])) && view.files.some((f) => f.path === file)
+            view.versions[back - 1] ? `${view.ref.split('/v')[0]}/v${back}` : view.ref,
+            (!back || back === Number(view.ref.split('/v')[1])) && view.files.some((f) => f.path === file)
               ? file
               : undefined,
           )}

@@ -55,6 +55,11 @@
 .toolbar .bubble {
   --size: 22px;
 }
+.toolbar .back-version {
+  color: var(--accent);
+  white-space: nowrap;
+  font-weight: 550;
+}
 .view-switch {
   display: inline-flex;
   align-items: center;
@@ -115,6 +120,9 @@
     max-width: 100%;
   }
   .place .separator {
+    display: none;
+  }
+  .place:has(.back-version) .file {
     display: none;
   }
   .place :is(.name, .version) {

@@ -35,3 +35,36 @@
   position: absolute;
   inset: 0;
 }
+.session:has(> .moved) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.moved {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.moved + .app {
+  position: relative;
+}
+@media (max-width: 899px) {
+  .moved + .app .notes {
+    position: absolute;
+  }
+  body:has(.moved) .notices {
+    top: auto;
+    bottom: 90px;
+  }
+}
+.moved a,
+.moved button {
+  color: var(--accent);
+  font-weight: 550;
+}

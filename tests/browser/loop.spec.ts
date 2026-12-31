@@ -84,7 +84,7 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await thread.getByRole('textbox').fill('还是不对')
   await thread.getByRole('textbox').press('Enter')
   await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
-  const id = sample.ref.split('@')[0]
+  const id = sample.ref.split('/v')[0]
   expect(sample.cli('annotate', id).annotations[0].replies.at(-1)).toMatchObject({
     action: 'reopen',
     text: '还是不对',
@@ -95,12 +95,12 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   const two = sample.cli('deliver', sample.dir, '-m', '提亮余票')
   await page.goto(two.url)
   await expect(page.locator('.edition .message')).toHaveText('提亮余票')
-  const panel = page.getByRole('button', { name: /^标注( ·|$)/ })
+  const panel = page.getByRole('button', { name: '标注 · 1 条未解决', exact: true })
   await expect(panel).toHaveText('1 条未解决')
   await panel.click()
   await page.getByRole('button', { name: '查看全部文件的 1 条' }).click()
   await page.getByText('余票太暗').click()
-  await expect(page).toHaveURL(/\/2\?.*base=1/)
+  await expect(page).toHaveURL(/\/note@1\?.*base=1.*compare=2/)
 
   // Without a selection, a remark is about the file on screen or the whole version.
   const remark = page.getByLabel('直接写一条')
@@ -201,7 +201,7 @@ test('data and code reach the agent with the values and lines of the delivered f
   })
   const words = await mark('code.md', drag('中间', '中间'))
   expect(words).toMatchObject({ quote: '中间', line: 17 })
-  await page.goto(`${url}?comment=${sample.cli('annotate', ref).annotations.at(-1)!.id}`)
+  await page.goto(`${new URL('.', url).href}note@${sample.cli('annotate', ref).annotations.at(-1)!.id}`)
   await expect
     .poll(() => page.evaluate(() => [...(CSS.highlights.get('review') ?? [])].map(String).join()))
     .toBe('中间')

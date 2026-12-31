@@ -1,6 +1,6 @@
 import type { Position } from './inputs.ts'
 
-export type { AnnotationInput, ImportInput, Position } from './inputs.ts'
+export type { AnnotationInput, BatchInput, ImportInput, Position } from './inputs.ts'
 
 export const webFileLimit = 32 * 1024 * 1024
 export const lineFileLimit = 4 * 1024 * 1024
@@ -9,11 +9,40 @@ export const lineFileLimit = 4 * 1024 * 1024
 export interface Artifact {
   id: string
   name: string
+  title: string | null
   directory: string | null
-  /** The server this Artifact was published to. Its feedback lives there, not in this store. */
+  /** The last commit this working directory successfully delivered. */
+  base: string | null
+  /** Set on the original machine for browser redirects, including a share under the same name. */
+  local_name: string | null
   remote: string | null
+  incoming: string | null
+  outgoing: string | null
 }
 
+export type Identity = Pick<Artifact, 'id' | 'name' | 'title'>
+
+function excerpt(text: string) {
+  const chars = Array.from(text)
+  return chars.length > 120 ? `${chars.slice(0, 119).join('')}…` : text
+}
+
+/** Keep enough of a selection to identify it without sending browser anchors or page context. */
+export function positionSummary(p: Position, fullQuote = false) {
+  if (p.type === 'time' || p.type === 'point') return p
+  if (p.type === 'region') {
+    const { type, rect, time, end_time, quote } = p
+    return { type, rect, time, end_time, quote: quote && !fullQuote ? excerpt(quote) : quote }
+  }
+  const quote = fullQuote ? p.quote : excerpt(p.quote)
+  if (p.type === 'json') return { type: p.type, pointer: p.pointer, quote }
+  if (p.type === 'element') return { type: p.type, selector: p.selector.split(' > ').at(-1), quote }
+  const cell = p.type === 'cell' ? p : p.type === 'markdown' ? p.cell : undefined
+  const column_name = cell && (cell.column_name || `C${cell.column + 1}`)
+  return { type: p.type, line: p.line, end_line: p.end_line, column_name, quote }
+}
+
+export const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const protocol = 1
 
 export interface Version {
@@ -32,6 +61,7 @@ export interface FileEntry {
 
 export interface Revision {
   ref: string
+  id: string
   /** Where the browser loads this revision's files from. */
   content: string
   name: string

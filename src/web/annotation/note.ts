@@ -1,11 +1,7 @@
 import type { Annotation, Position } from '../../core/model.ts'
 import { clock, when } from '../format.ts'
 
-export type Note = Annotation & { number: number }
-
-export function numbered(notes: Annotation[] = []): Note[] {
-  return notes.map((note, i) => ({ ...note, number: i + 1 }))
-}
+export type { Annotation as Note }
 
 const period = (start: number, end = start) => (end > start ? `${clock(start)}–${clock(end)}` : clock(start))
 export function spotLabel(p: Position) {

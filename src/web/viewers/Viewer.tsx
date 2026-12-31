@@ -52,7 +52,7 @@ function TextFile({ surface: s, source, onFile, hash }: Props) {
           text={data}
           file={file}
           content={view.content}
-          assets={view.ref.startsWith('draft-') ? view.files : undefined}
+          assets={view.ref.startsWith('draft:') ? view.files : undefined}
           onFile={onFile}
           hash={hash}
         />
@@ -78,12 +78,12 @@ export function Viewer(props: Props) {
   const { surface: s, source } = props
   const kind = format(s.file)
   const record = s.view.files.find((f) => f.path === s.file)
-  if (!record) return <p className="empty">{s.readonly ? '原版' : '本版'}没有此文件</p>
+  if (!record) return <p className="empty">{s.mode === 'original' ? '原版' : '本版'}没有此文件</p>
   if (record.size > webFileLimit)
     return (
       <div className="empty">
         文件超过 32 MiB
-        {s.view.ref.startsWith('draft-') ? (
+        {s.view.ref.startsWith('draft:') ? (
           '，请查看工作目录中的原件'
         ) : (
           <>
@@ -95,7 +95,7 @@ export function Viewer(props: Props) {
         )}
       </div>
     )
-  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
+  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft:') ? `?v=${record.oid}` : '')
   if (kind === 'video') return <Video key={record.oid} surface={s} src={mediaUrl()} />
   if (kind === 'audio') return <Sound key={record.oid} surface={s} src={mediaUrl()} size={record.size} />
   if (kind === 'binary') return <Unavailable surface={s} label="暂不支持预览此格式" />

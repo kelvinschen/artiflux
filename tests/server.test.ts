@@ -20,8 +20,7 @@ function post(data: unknown, headers: Record<string, string> = {}) {
 test('the server entry point applies SSO only to web requests, leaving signed previews and CLI available', async (t) => {
   const { home, lib, dir, put } = workspace(t)
   put('index.html', 'hello')
-  const { ref } = lib.deliver(dir)
-  const [id] = ref.split('@')
+  const { ref, id } = lib.deliver(dir, { name: 'night-review' })
   const token = lib.catalog.addToken('cli-user')
   let calls = 0
   const app = createArtiflux({
@@ -41,7 +40,7 @@ test('the server entry point applies SSO only to web requests, leaving signed pr
   const user = { 'test-user': 'lin' }
   const cli = { authorization: `Bearer ${token}` }
   try {
-    const page = await request(`/a/${id}/1`)
+    const page = await request(`/a/${id}/v1`)
     assert.equal(page.status, 200)
     assert.equal(page.headers.get('location'), null)
     const guest = await request('/api/me')
@@ -55,8 +54,8 @@ test('the server entry point applies SSO only to web requests, leaving signed pr
     const view = await (await request(`/api/revision?ref=${ref}`, { headers: user })).json()
     const before = calls
     assert.equal((await request(`${view.content}index.html`)).status, 200)
-    assert.equal((await request(`/remote/pack/${id}`)).status, 401)
-    assert.equal((await request(`/remote/pack/${id}`, { headers: cli })).status, 200)
+    assert.equal((await request('/remote/find?ref=night-review')).status, 401)
+    assert.equal((await request('/remote/find?ref=night-review', { headers: cli })).status, 200)
     assert.equal((await (await request('/api/me', { headers: cli })).json()).name, 'cli-user/cli')
     assert.equal((await request('/')).status, 200)
     assert.equal(calls, before)

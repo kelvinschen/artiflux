@@ -149,7 +149,7 @@ export function Thread({
         )}
         {note.screenshot && (
           <Button className="shot" aria-label="定位框选截图" onClick={() => onFocus(note)}>
-            <img className="crop" loading="lazy" alt="" src={`/api/screenshots/${note.id}`} />
+            <img className="crop" loading="lazy" alt="" src={`/api/screenshots/${ref.split('/')[0]}/${note.id}`} />
           </Button>
         )}
         {context && (

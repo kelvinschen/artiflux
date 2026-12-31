@@ -5,7 +5,7 @@ import { type Revision, webFileLimit } from '../core/model.ts'
 import { Bubble } from './annotation/Bubble.tsx'
 import type { Note } from './annotation/note.ts'
 import { Brand } from './Brand.tsx'
-import { copyRef, original as fetchText, queries, rawUrl } from './client.ts'
+import { copyRef, original as fetchText, queries, rawUrl, urlFor } from './client.ts'
 import { Files, narrow } from './Files.tsx'
 import { format, hasSource } from './format.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
@@ -17,7 +17,7 @@ interface Props {
   original?: Revision
   file: string
   files: ReadonlySet<string>
-  /** Open notes across every version. A draft has none. */
+  /** Open notes in this review. A draft has none. */
   pending?: Note[]
   source: boolean
   onSource: (enabled: boolean) => void
@@ -77,6 +77,7 @@ export function Toolbar({
   const multi = paths.length > 1
   const name = file.lastIndexOf('/') + 1
   const current = view.files.find((f) => f.path === file)
+  const back = !original && Number(new URLSearchParams(location.search).get('return'))
   return (
     <>
       {multi && (
@@ -120,6 +121,11 @@ export function Toolbar({
             </>
           )}
           {original && <Exit view={view} file={file} />}
+          {back && view.versions[back - 1] ? (
+            <a className="back-version" href={urlFor(`${view.ref.split('/')[0]}/v${back}`, file)}>
+              返回 v{back}
+            </a>
+          ) : null}
           <span className="file truncate" title={file}>
             <span>{file.slice(0, name)}</span>
             {file.slice(name)}

@@ -33,7 +33,7 @@ test('fixed review discovers a new delivery, checks drafts on demand, and filter
   await expect(page.getByText('只更新样式')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByText('最新 #2').click()
-  await expect(page).toHaveURL(new RegExp(`${two.ref.split('@')[0]}/2`))
+  await expect(page).toHaveURL(new RegExp(`${two.ref.split('/v')[0]}/v2`))
   appendFileSync(style, '\n')
   await picker.click()
   await page.getByText('Agent 工作稿').click()
@@ -88,9 +88,9 @@ test('two-sided source comments reveal folded context across files, including de
   await expect(page.getByLabel('切换右侧版本')).toHaveText('#3更新常量')
   await page.getByLabel('切换右侧版本').click()
   await page.getByText('代码示例').click()
-  await expect(page).toHaveURL(/\/2\?.*base=1/)
+  await expect(page).toHaveURL(/\/v2\?.*base=1/)
   await page.getByLabel('退出对比').click()
-  await expect(page).toHaveURL(/\/3(\?|$)/)
+  await expect(page).toHaveURL(/\/v3(\?|$)/)
 })
 
 test('switching to source diff preserves both live previews and returning to each text tab restores its scroll', async ({
@@ -161,5 +161,5 @@ test('unchanged source downloads once only when focusing a line and old ranges g
   await page.getByText('原版行范围').click()
   // The older note opens beside the version under review instead of replacing it.
   await expect(page.locator('[data-line="3"][data-selected-line]')).toBeInViewport()
-  await expect(page).toHaveURL(/\/2\?.*comment=.*base=1/)
+  await expect(page).toHaveURL(/\/note@1\?.*base=1.*compare=2/)
 })

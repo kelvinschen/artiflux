@@ -100,13 +100,13 @@ export function Notes({
     groups[0]?.scrollIntoView({ block: 'start' })
   }, [reveal, whole])
   function show(n: Note) {
-    const version = `#${n.ref.split('@')[1]}`
+    const version = `#${n.ref.split('/v')[1]}`
     return (
       <Thread
         key={n.id}
         note={n}
         active={n.id === selected}
-        badge={!notes.includes(n) ? `来自 ${version}` : comparing ? version : n.number}
+        badge={!notes.includes(n) ? `来自 ${version}` : comparing ? version : n.id}
         onFocus={onFocus}
       />
     )

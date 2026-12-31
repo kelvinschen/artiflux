@@ -128,7 +128,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   expect((await page.locator('.line-ink').boundingBox())!.height).toBeCloseTo(before!.height, 0)
   await field.fill('源码选区')
   await page.route(
-    '**/api/annotations',
+    '**/api/complete',
     async (route) => {
       expect((await route.fetch()).ok()).toBeTruthy()
       await route.fulfill({ status: 503, json: { error: { code: 'FAILED', message: '连接中断' } } })
@@ -216,10 +216,10 @@ test('Shift reaches the line under the editor and deleting a focused note keeps 
   await expect(field).toHaveCount(0)
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
-  await expect(page).toHaveURL(/comment=/)
+  await expect(page).toHaveURL(/note@/)
   await page.getByLabel('删除标注').click()
   await expect(page.locator('.thread')).toHaveCount(0)
-  await expect(page).not.toHaveURL(/comment=/)
+  await expect(page).not.toHaveURL(/note@/)
   await expect(line).toBeVisible()
   await expect(page.getByText('找不到这条标注')).toHaveCount(0)
   await page.getByLabel('预览', { exact: true }).click()

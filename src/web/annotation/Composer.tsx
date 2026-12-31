@@ -2,7 +2,7 @@ import { CornerDownLeft } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { writeAnnotation } from '../client.ts'
+import { writeBatch } from '../client.ts'
 import { Button, expand } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf } from './note.ts'
@@ -38,7 +38,7 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
   const beside = useBeside(pick, body, closing)
   const { positions, png, box, extendable } = pick
   const aspectRatio = png && box?.height ? box.width / box.height : undefined
-  const save = useReviewWrite(writeAnnotation)
+  const save = useReviewWrite(writeBatch)
   function cancel() {
     save.cancel()
     if (reduced) onFinish()
@@ -125,10 +125,7 @@ export function Composer({ pick, reference, file, inline, closing, onCancel, onF
         if (disabled) return
         const input = {
           ref: reference,
-          target: file,
-          positions,
-          png,
-          message: text.trim(),
+          notes: [{ target: file, positions, png, message: text.trim() }],
           request_id: requestId(),
         }
         save.mutate(save.retry ?? input, {

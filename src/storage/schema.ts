@@ -4,30 +4,34 @@ import { DatabaseSync } from 'node:sqlite'
 
 export function createCatalog(path: string) {
   using db = new DatabaseSync(path)
-  // It holds credentials. SQLite gives its side files the same mode.
   chmodSync(path, 0o600)
   db.exec(`
   PRAGMA journal_mode = WAL;
   BEGIN;
   CREATE TABLE artifacts (
-    id TEXT PRIMARY KEY, directory TEXT UNIQUE, name TEXT NOT NULL, remote TEXT, touched INTEGER NOT NULL
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, directory TEXT UNIQUE, base TEXT,
+    remote TEXT, local_name TEXT UNIQUE, outgoing TEXT, incoming TEXT,
+    last_note INTEGER NOT NULL DEFAULT 0, stamp INTEGER NOT NULL DEFAULT 0, touched INTEGER NOT NULL
   ) STRICT;
+  CREATE UNIQUE INDEX local_names ON artifacts(name) WHERE remote IS NULL OR local_name IS NOT NULL;
+  CREATE UNIQUE INDEX team_names ON artifacts(remote, name);
+  CREATE TABLE previews (id TEXT PRIMARY KEY, directory TEXT UNIQUE NOT NULL) STRICT;
   CREATE TABLE notes (
-    id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id),
-    commit_sha TEXT NOT NULL, location TEXT NOT NULL,
+    artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, id INTEGER NOT NULL,
+    commit_sha TEXT NOT NULL, location TEXT NOT NULL, png BLOB,
     text TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','resolved')),
-    replies TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL
+    replies TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+    PRIMARY KEY (artifact,id)
+  ) STRICT;
+  CREATE TABLE receipts (
+    artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, request TEXT NOT NULL,
+    digest TEXT NOT NULL, first_note INTEGER NOT NULL, PRIMARY KEY (artifact,request)
   ) STRICT;
   CREATE TABLE results (
-    id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id), commit_sha TEXT NOT NULL,
+    id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, commit_sha TEXT NOT NULL,
     target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL
   ) STRICT;
-  CREATE TABLE screenshots (
-    note TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, png BLOB NOT NULL
-  ) STRICT;
-  CREATE TABLE remotes (
-    url TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, token TEXT NOT NULL, author TEXT NOT NULL
-  ) STRICT;
+  CREATE TABLE remotes (url TEXT PRIMARY KEY, token TEXT NOT NULL, author TEXT NOT NULL) STRICT;
   CREATE TABLE tokens (hash TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER) STRICT;
   CREATE UNIQUE INDEX permanent ON tokens(name) WHERE expires IS NULL;
   CREATE TABLE secret (key BLOB NOT NULL) STRICT;

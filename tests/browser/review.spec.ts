@@ -174,7 +174,7 @@ test('a draft refreshes on file changes with no feedback UI or new delivery', as
   await expect(page.getByRole('button', { name: /^标注( ·|$)/ })).toHaveCount(0)
   writeFileSync(join(sample.dir, 'index.html'), '<h1>工作稿已更新</h1>')
   await expect(guest.locator('h1')).toHaveText('工作稿已更新')
-  const [id] = sample.ref.split('@')
+  const [id] = sample.ref.split('/v')
   expect(sample.cli('show', id).ref).toBe(sample.ref)
   await page.goto(sample.url)
   await expect(guest.locator('#night-seat')).toHaveText('余 8 张')
@@ -195,7 +195,7 @@ test('CLI notes appear on focus and switching files releases the original deep l
   const band = await highlight.boundingBox()
   expect(band!.y).toBeCloseTo(row!.y, 0)
   expect(band!.height).toBeCloseTo(row!.height * 3, 0)
-  await expect(page).toHaveURL(new RegExp(`comment=${note.id}`))
+  await expect(page).toHaveURL(new RegExp(`note@${note.id}`))
   await page.reload()
   await expect(highlight).toBeVisible()
   await page.getByRole('button', { name: '打开 index.html' }).click()
@@ -211,7 +211,7 @@ test('CLI notes appear on focus and switching files releases the original deep l
     'src',
     /^\/content\/\w+@\w{40}\.\w+\/index.html$/,
   )
-  await expect(page).not.toHaveURL(/comment=/)
+  await expect(page).not.toHaveURL(/note@/)
 })
 test('Escape closes the active picker first and transient notices do not block cancelling selection', async ({
   page,
@@ -321,7 +321,7 @@ test('a pending save keeps the selection, input and retry through Escape and out
   const editor = page.getByLabel('标注意见')
   await editor.fill('点击后按 Esc')
   await page.route(
-    '**/api/annotations',
+    '**/api/complete',
     async (route) => {
       await page.keyboard.press('Escape')
       await page.mouse.click(120, 140)

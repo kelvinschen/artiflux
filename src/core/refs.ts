@@ -9,51 +9,50 @@ export interface Ref {
   origin?: string
 }
 
-const idPattern = '[a-z0-9]+'
-const pattern = new RegExp(`^(${idPattern})(?:@([1-9][0-9]*)(?:#(${idPattern}))?)?$`)
+const pattern = /^([a-z0-9]+(?:-[a-z0-9]+)*|af_[a-f0-9]{24})(?:\/(?:v([1-9]\d*)|note@([1-9]\d*)))?$/
 
-/** A copied link names a home for the artifact. Pass the only origin to accept, or check the returned one. */
+/** A short reference uses a name or a stable ID. A copied link additionally identifies its site. */
 export function parseRef(value: string, expected?: string): Ref {
-  let file: string | undefined
-  let origin: string | undefined
-  let raw = value
-  if (/^https?:/.test(value)) {
-    const url = URL.parse(value)
-    const path = url?.pathname.match(/^\/a\/([a-z0-9]+)(?:\/([1-9][0-9]*))?\/?$/)
+  const url = URL.parse(value)
+  if (url) {
     requireValue(
-      url && (!expected || url.origin === expected) && !url.username && !url.password && path,
+      /^https?:$/.test(url.protocol) &&
+        (!expected || url.origin === expected) &&
+        !url.username &&
+        !url.password &&
+        url.pathname.startsWith('/a/'),
       'INVALID_REF',
-      'Use an Artiflux link, ID or ID@version.',
+      'Use an Artiflux link on the right site.',
     )
-    origin = url.origin
-    const note = url.searchParams.get('comment')
-    file = url.searchParams.get('file') ?? undefined
-    const version = url.searchParams.get('side') === 'base' ? url.searchParams.get('base') : path[2]
-    raw = path[1] + (version ? `@${version}` : '') + (note == null ? '' : `#${note}`)
   }
-  const match = pattern.exec(raw)
+  const match = pattern.exec(url ? url.pathname.slice(3).replace(/\/$/, '') : value)
   requireValue(
-    match && (!match[2] || Number.isSafeInteger(Number(match[2]))),
+    match && Number.isSafeInteger(Number(match[2] ?? match[3] ?? 0)),
     'INVALID_REF',
-    'Expected ID, ID@version or ID@version#note.',
+    'Expected NAME, NAME/v3 or NAME/note@5.',
   )
-  return { id: match[1], version: match[2] ? Number(match[2]) : undefined, note: match[3], file, origin }
+  return {
+    id: match[1],
+    version: match[2] ? Number(match[2]) : undefined,
+    note: match[3],
+    file: url?.searchParams.get('file') ?? undefined,
+    origin: url?.origin,
+  }
 }
 
-/** The part of a reference that means the same on every machine. */
 export const shortRef = ({ id, version, note }: Ref) =>
-  id + (version ? `@${version}` : '') + (note ? `#${note}` : '')
+  note ? `${id}/note@${note}` : version ? `${id}/v${version}` : id
 
-export function fixed(ref: Ref): string {
-  requireValue(ref.version, 'VERSION_REQUIRED', `Use a fixed version. Run artiflux show ${ref.id} first.`)
-  return `${ref.id}@${ref.version}`
+export function fixed({ id, version }: Ref): string {
+  requireValue(version, 'VERSION_REQUIRED', `Use a fixed version. Run artiflux show ${id} first.`)
+  return shortRef({ id, version })
 }
 
 export function link(origin: string, ref: Ref, base?: number): string {
-  const url = new URL(`/a/${ref.id}${ref.version ? `/${ref.version}` : ''}`, origin)
+  const url = new URL(`/a/${shortRef(ref)}`, origin)
   if (ref.file) url.searchParams.set('file', ref.file)
-  if (ref.note) url.searchParams.set('comment', ref.note)
   if (base) url.searchParams.set('base', String(base))
+  if (base && ref.note && ref.version) url.searchParams.set('compare', String(ref.version))
   return url.href
 }
 

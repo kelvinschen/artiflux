@@ -46,7 +46,9 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   await expect(guest.locator('html>[data-artiflux-overlay]')).toBeVisible()
   await page.getByLabel('删除标注').click()
   await expect(page.locator('.shot')).toHaveCount(0)
-  expect((await page.request.get(new URL(`/api/screenshots/${note.id}`, sample.url).href)).status()).toBe(404)
+  expect(
+    (await page.request.get(new URL(`/api/screenshots/night-review/${note.id}`, sample.url).href)).status(),
+  ).toBe(404)
 })
 
 test('SVG and PNG retain pixels, zoom, point and rectangle positions', async ({ page, sample }) => {
@@ -67,7 +69,7 @@ test('SVG and PNG retain pixels, zoom, point and rectangle positions', async ({ 
     const [note] = sample.cli('annotate', delivery.ref).annotations
     expect(note.positions[0]).toMatchObject({ type: 'region' })
     const color = await page.evaluate(async (id) => {
-      const image = await createImageBitmap(await (await fetch(`/api/screenshots/${id}`)).blob())
+      const image = await createImageBitmap(await (await fetch(`/api/screenshots/night-review/${id}`)).blob())
       const ctx = new OffscreenCanvas(1, 1).getContext('2d')!
       ctx.drawImage(image, 0, 0)
       return Array.from(ctx.getImageData(0, 0, 1, 1).data)

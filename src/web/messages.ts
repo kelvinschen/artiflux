@@ -33,7 +33,7 @@ export type PageMessage = Messages<{
 export interface HostMessages {
   mode: { enabled: boolean; keys: boolean; ink: string }
   focus: { spot: Position }
-  pins: { pins: { id: string; spot?: Position; number: number }[]; ink: string }
+  pins: { pins: { id: string; spot?: Position }[]; ink: string }
   answer: { saved: boolean }
 }
 export type HostMessage = Messages<HostMessages>

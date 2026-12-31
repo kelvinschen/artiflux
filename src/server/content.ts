@@ -30,20 +30,21 @@ export class Content {
   private address = (key: string) => `/content/${key}.${this.lib.catalog.seal(`content:${key}`)}/`
 
   private draft(key: string) {
-    const { name, directory } = this.lib.catalog.find(key.slice(6))
+    const { name, title, directory } = this.lib.catalog.draft(key.slice(6))
     requireValue(directory && !this.lib.shared, 'NOT_FOUND', 'No working directory for this artifact.')
-    return { name, directory }
+    return { name: title ?? name, directory }
   }
 
   view(key: string): Revision {
-    if (key.startsWith('draft-')) {
+    if (key.startsWith('draft:')) {
       const artifact = this.draft(key)
       const root = directory(artifact.directory, this.lib.home)
       requireValue(root === artifact.directory, 'NO_DIRECTORY', 'The working directory has moved.')
       const files = inventory(root).map(({ path, size, stamp }) => ({ path, size, oid: stamp }))
       return {
         ref: key,
-        content: this.address(key),
+        id: key.slice(6),
+        content: this.address(`draft-${key.slice(6)}`),
         name: artifact.name,
         entry: entry(files),
         message: '',
@@ -52,12 +53,12 @@ export class Content {
       }
     }
     const target = parseRef(key, this.lib.origin)
-    this.lib.catalog.hosted(target.id)
     const { artifact, current, versions, files } = this.lib.revision(target)
     return {
-      ref: fixed({ id: artifact.id, version: current.version }),
+      id: artifact.id,
+      ref: fixed({ id: artifact.name, version: current.version }),
       content: this.address(`${artifact.id}@${current.commit}`),
-      name: artifact.name,
+      name: artifact.title ?? artifact.name,
       message: current.message,
       entry: entry(files),
       files,

@@ -45,7 +45,7 @@ export function MarkButton({
         aria-pressed={selectable ? active : undefined}
         aria-keyshortcuts={active ? 'Escape' : 'A'}
         data-expanded={active || peek}
-        onPointerEnter={(e) => setPeek(!active && e.pointerType === 'mouse')}
+        onPointerMove={(e) => setPeek(!active && e.pointerType === 'mouse')}
         onPointerLeave={() => setPeek(false)}
         onFocus={(e) => setPeek(!active && e.target.matches(':focus-visible'))}
         onBlur={() => setPeek(false)}

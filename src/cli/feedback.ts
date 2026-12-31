@@ -1,0 +1,70 @@
+import { type Annotation, type Feedback, positionSummary } from '../core/model.ts'
+
+type InputNote = Pick<Annotation, 'note_ref' | 'target' | 'text' | 'screenshot'> & {
+  positions: ReturnType<typeof positionSummary>[]
+}
+
+function location(p: InputNote['positions'][number]) {
+  if ('line' in p) {
+    const range = p.line === p.end_line ? p.line : `${p.line}-${p.end_line}`
+    return `${range}${p.column_name ? ` [${p.column_name}]` : ''}`
+  }
+  if (p.type === 'json') return `#${p.pointer || '/'}`
+  if (p.type === 'element') return p.selector
+  const time = (a: number, b?: number) => (b && b > a ? `${a}–${b}s` : `${a}s`)
+  if (p.type === 'time') return time(p.start, p.end)
+  const { x, y, width, height } = p.rect
+  const pct = (n: number) => `${Math.round(n * 100)}%`
+  return [
+    p.time === undefined ? '' : time(p.time, p.end_time),
+    `${p.type} ${pct(x)},${pct(y)}`,
+    p.type === 'region' ? `${pct(width)}×${pct(height)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+const indent = (s: string) => s.replaceAll('\n', '\n    ')
+const short = (ref: string) => ref.split('/')[1]
+
+function noteLines(note: InputNote, ...labels: (string | false)[]) {
+  const [first] = note.positions
+  const separator = !first || first.type === 'json' ? '' : 'line' in first ? ':' : ' '
+  const at = (note.target ?? '') + separator + note.positions.map(location).join(', ')
+  const lines = ['', [short(note.note_ref), at, ...labels].filter(Boolean).join('  ')]
+  for (const p of note.positions)
+    if ('quote' in p && p.quote) lines.push(`  > ${p.quote.replaceAll('\n', '\n  > ')}`)
+  if (note.screenshot) lines.push(`  PNG · artiflux show ${note.note_ref}`)
+  lines.push(`  ${indent(note.text) || '[withdrawn]'}`)
+  return lines
+}
+
+export function discussion(data: Feedback) {
+  const { annotations, ref, latest_ref } = data
+  const open = !ref.includes('/')
+  const thread = ref.includes('/note@')
+  const version = open ? latest_ref : thread ? annotations[0].ref : ref
+  const author = annotations.every((n) => n.author === annotations[0].author) && annotations[0]?.author
+  const count = annotations.length
+  const lines = [
+    [version, `${count} ${open ? 'open' : count === 1 ? 'note' : 'notes'}`, author].filter(Boolean).join(' · '),
+  ]
+  for (const n of annotations) {
+    const positions = n.positions.map((p) => positionSummary(p, thread))
+    lines.push(
+      ...noteLines({ ...n, positions }, n.ref !== version && short(n.ref), !author && n.author, !open && n.status),
+    )
+    if (open) {
+      const reply = n.replies.findLast((r) => r.text)
+      if (reply?.text) lines.push(`  ↳ ${reply.author}  ${indent(reply.text)}`)
+    } else {
+      for (const r of n.replies) {
+        const action = r.action === 'reply' ? '' : ` · ${r.action}`
+        lines.push(`  ↳ ${r.author}${action}  ${indent(r.text ?? '')}`.trimEnd())
+      }
+    }
+  }
+  for (const r of data.results ?? [])
+    lines.push('', `${r.author}  ${r.target}  ${r.key}  ${JSON.stringify(r.payload)}`)
+  return lines
+}

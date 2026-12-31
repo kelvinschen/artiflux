@@ -40,7 +40,7 @@ export type Surface = {
   selection?: Pick
   focus?: Focus
   pins: Note[]
-  readonly: boolean
+  mode: 'original' | 'readonly' | 'review'
   onPick: (pick: Pick, extend?: boolean) => void
   onFocus: (n: Note, i?: number) => void
   onCancel: () => void

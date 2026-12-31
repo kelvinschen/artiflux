@@ -4,14 +4,15 @@ export function clock(seconds: number) {
   return `${Math.floor(hundredths / 6000)}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`
 }
 
-export const when = (time: string) =>
-  new Date(time).toLocaleString('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+const shortDate = new Intl.DateTimeFormat('zh-CN', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+export const when = (time: string) => shortDate.format(new Date(time))
 
 export function format(file: string) {
   if (/\.html?$/i.test(file)) return 'html'

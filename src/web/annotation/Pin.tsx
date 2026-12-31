@@ -15,13 +15,8 @@ export function Pin({
   onClick: () => void
 }) {
   return (
-    <Button
-      className="pin"
-      aria-label={`标注 ${note.number}${at ? ` · ${at}` : ''}`}
-      style={style}
-      onClick={onClick}
-    >
-      {note.number}
+    <Button className="pin" aria-label={`标注 ${note.id}${at ? ` · ${at}` : ''}`} style={style} onClick={onClick}>
+      {note.id}
     </Button>
   )
 }

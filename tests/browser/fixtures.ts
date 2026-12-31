@@ -9,6 +9,7 @@ import type { Feedback } from '../../src/core/model.ts'
 import { createAppServer } from '../../src/server/server.ts'
 
 interface Sample {
+  lib: Library
   dir: string
   ref: string
   url: string
@@ -39,15 +40,21 @@ export const test = base.extend<{ sample: Sample }>({
       return JSON.parse(
         execFileSync(process.execPath, ['dist/cli.js', ...args, '--json'], {
           encoding: 'utf8',
-          env: { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: host, ARTIFLUX_PORT: String(port) },
+          env: {
+            ...process.env,
+            FORCE_COLOR: undefined,
+            ARTIFLUX_HOME: home,
+            ARTIFLUX_HOST: host,
+            ARTIFLUX_PORT: String(port),
+          },
         }),
       )
     }
     try {
       server.listen(port, host)
       await once(server, 'listening')
-      const { ref, url } = cli('deliver', dir, '-m', '核对票价')
-      await use({ dir, ref, url, cli })
+      const { ref, url } = cli('deliver', dir, '--name', 'night-review', '-m', '核对票价')
+      await use({ lib, dir, ref, url, cli })
       expect(errors).toEqual([])
     } finally {
       server.close()
