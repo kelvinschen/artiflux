@@ -1,7 +1,16 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Page } from '@playwright/test'
 import { annotate } from '../../src/app/annotations.ts'
 import { expect, test } from './fixtures.ts'
+
+const toolPositions = (page: Page) =>
+  page.locator('.toolbar .tools button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return [x, y, width, height]
+    }),
+  )
 
 test('one continuous resolved list keeps pending in view and filters by file and version', async ({
   page,
@@ -98,4 +107,204 @@ test('resolved notes fill a tall panel and keep the last follow-up in view', asy
   await reply.click()
   await expect(last.getByRole('textbox')).toBeFocused()
   await expect(last.getByRole('button', { name: '追问' })).toBeInViewport({ ratio: 1 })
+})
+
+test('a merged prompt opens only the latest reply inline among all files', async ({ page, sample }) => {
+  const { lib, ref } = sample
+  const notes = Array.from(
+    { length: 10 },
+    (_, i) => annotate(lib, { ref, target: i % 2 ? 'review.md' : 'index.html', message: `核对${i}` }).note_ref,
+  )
+  const answer = (index: number) =>
+    annotate(lib, { ref: notes[index], action: 'resolve', message: `已核对${index}` }, 'codex')
+  answer(0)
+  await page.goto(sample.url)
+  await expect(page.locator('.toolbar .talk')).toHaveAccessibleName('标注 · 9 条未解决')
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const button = page.locator('.toolbar .talk')
+  const before = await toolPositions(page)
+  await button.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('标注')
+  annotate(lib, { ref: notes[1], action: 'resolve' }, 'codex')
+  await refresh()
+  await expect(button).toHaveAccessibleName('codex 解决了 1 条标注')
+  await expect(button.getByRole('status')).toContainText('解决了 1 条标注')
+  for (let i = 2; i < 6; i++) answer(i)
+  await refresh()
+  await expect(button).toHaveAccessibleName('codex 回复了 5 条标注')
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await expect(button.locator('.bubble')).toContainText('4 条未解决')
+  await expect(button.getByRole('status')).toBeInViewport({ ratio: 1 })
+  await expect(button.getByRole('status')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  expect(await toolPositions(page)).toEqual(before)
+  expect(await button.evaluate((b) => getComputedStyle(b, '::after').content)).toBe('"!"')
+  annotate(lib, { ref: notes[2], message: '补充说明' }, 'codex')
+  for (let i = 6; i < 10; i++) answer(i)
+  await refresh()
+  await expect(button).toHaveAccessibleName('codex 回复了 9 条标注')
+  await expect(button.getByRole('status')).toContainText('回复了 9 条标注')
+  expect(await toolPositions(page)).toEqual(before)
+  const reads: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/api/feedback?')) reads.push(new URL(req.url()).searchParams.get('ref')!)
+  })
+  const original = page.url()
+  await button.getByRole('status').click()
+  await expect(page.getByRole('tab', { name: '全部文件 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.note-preview')).toHaveCount(10)
+  const latest = page.locator('.note-preview').first()
+  await expect(latest.locator('.reply')).toContainText('已核对9')
+  await expect(latest.locator('.reply')).toBeInViewport()
+  await expect(page.locator('.note-preview').last()).toContainText('核对0')
+  expect(reads).toEqual([notes[9]])
+  await latest.locator(':scope > button').click()
+  await expect(latest.locator('button')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page).toHaveURL(original)
+  await page.reload()
+  await expect(page.locator('.toolbar .talk')).toHaveAccessibleName('标注')
+  await page.locator('.toolbar .talk').click()
+  const first = page.locator('.note-preview').first()
+  await first.getByRole('button').click()
+  await first.getByRole('button', { name: '回复', exact: true }).click()
+  await first.getByRole('textbox').fill('还需核实这一点')
+  await first.getByRole('button', { name: '追问', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
+  await expect(page.locator('.thread')).toContainText('还需核实这一点')
+  await expect(page.locator('.note-preview')).toHaveCount(4)
+  await expect(page.locator('.resolved')).not.toContainText('还需核实这一点')
+})
+
+test('a late reply jumps deep into the current file without changing its version or resolution order', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref, dir } = sample
+  const old = annotate(lib, { ref, target: 'review.md', message: '第一处' })
+  annotate(lib, { ref: old.note_ref, action: 'resolve', message: '早先的回答' }, 'codex')
+  writeFileSync(join(dir, 'extra.md'), '新版本')
+  const next = lib.deliver(dir)
+  for (let i = 0; i < 30; i++) {
+    const n = annotate(lib, { ref: next.ref, target: 'review.md', message: `问题 ${i}` })
+    annotate(lib, { ref: n.note_ref, action: 'resolve', message: `回答 ${i}` }, 'codex')
+  }
+  await page.goto(`${next.url}?file=review.md`)
+  const button = page.locator('.toolbar .talk')
+  await expect(button).toHaveAccessibleName('标注')
+  const original = page.url()
+  const previews = page.locator('.note-preview')
+  const last = previews.last()
+  async function receive(message: string) {
+    annotate(lib, { ref: old.note_ref, message }, 'codex')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await button.getByRole('status').click()
+    await expect(previews).toHaveCount(31)
+    await expect(last.locator('.reply.arrived')).toContainText(message)
+    await expect(last.locator('.reply').last()).toBeInViewport({ ratio: 1 })
+  }
+  await receive('补充第一处的说明')
+  await button.click()
+  await expect(page.locator('.notes')).toHaveCount(0)
+  await receive('再补充一条')
+  await expect(page.getByRole('tab', { name: '当前文件 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(previews.first()).toContainText('问题 29')
+  await expect(page).toHaveURL(original)
+  await last.getByRole('button', { name: '回复', exact: true }).click()
+  await last.getByRole('textbox').fill('第一处仍需调整')
+  await last.getByRole('textbox').press('Enter')
+  await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
+  await expect(previews).toHaveCount(30)
+  await expect(page.locator('.thread')).toContainText('第一处仍需调整')
+})
+
+test('a prompt for an open discussion scrolls to its latest answer in the existing group', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref } = sample
+  for (let i = 0; i < 6; i++) annotate(lib, { ref, target: 'index.html', message: `待办 ${i}` })
+  const n = annotate(lib, { ref, target: 'review.md', message: '还没确定' })
+  await page.goto(sample.url)
+  const button = page.locator('.toolbar .talk')
+  await expect(button).toHaveAccessibleName('标注 · 7 条未解决')
+  annotate(lib, { ref: n.note_ref, message: '需要确认规则' }, 'codex')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(button).toHaveAccessibleName('codex 回复了 1 条标注')
+  await button.click()
+  await expect(page.locator('.note-group .thread')).toHaveCount(7)
+  const reply = page.locator('.thread .reply')
+  await expect(reply).toContainText('需要确认规则')
+  await expect(reply).toBeInViewport({ ratio: 1 })
+  await page.getByRole('tab', { name: '当前文件 6' }).click()
+  await expect(page.locator('.thread')).toHaveCount(6)
+})
+
+test('a new delivery and replies keep the current editor and expanded discussion in place', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref, dir } = sample
+  const old = annotate(lib, { ref, target: 'review.md', message: '旧版的疑问' })
+  writeFileSync(join(dir, 'extra.md'), '新版本')
+  const next = lib.deliver(dir)
+  const closed = annotate(lib, { ref: next.ref, target: 'review.md', message: '需要追问' })
+  annotate(lib, { ref: closed.note_ref, action: 'resolve', message: '此前的答复' }, 'codex')
+  await page.goto(`${next.url}?file=review.md`)
+  await page.locator('.toolbar .talk').click()
+  const card = page.locator(`[data-note="${old.id}"]`)
+  await card.getByRole('button', { name: '回复', exact: true }).click()
+  const editor = card.getByRole('textbox')
+  await editor.fill('正在写的反馈')
+  writeFileSync(join(dir, 'extra.md'), '再交付一次')
+  lib.deliver(dir)
+  annotate(lib, { ref: old.note_ref, action: 'resolve', message: '刚回答了旧版的问题' }, 'codex')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card.locator('.reply')).toContainText('刚回答了旧版的问题')
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('正在写的反馈')
+  await editor.press('Enter')
+  await expect(card).toContainText('正在写的反馈')
+  await expect(card.locator('.done')).toHaveCount(0)
+  const preview = page.locator('.note-preview').filter({ hasText: '需要追问' })
+  await preview.getByRole('button').click()
+  await preview.getByRole('button', { name: '回复', exact: true }).click()
+  const followUp = preview.getByRole('textbox')
+  await followUp.fill('追问内容')
+  for (let i = 0; i < 5; i++) {
+    const n = annotate(lib, { ref: next.ref, target: 'review.md', message: `问题 ${i}` })
+    annotate(lib, { ref: n.note_ref, action: 'resolve', message: '新回答' }, 'alex')
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText('已解决 · 6')).toBeVisible()
+  await expect(page.locator('.note-preview')).toHaveCount(6)
+  await expect(followUp).toBeFocused()
+  await expect(followUp).toBeInViewport()
+  await expect(followUp).toHaveValue('追问内容')
+  await followUp.press('Escape')
+  await preview.locator(':scope > button').click()
+  await expect(page.locator('.note-preview').last()).toContainText('此前的答复')
+})
+
+test('a temporary reply prompt leaves the mobile tools available, then clears itself', async ({
+  page,
+  sample,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { lib, ref } = sample
+  const note = annotate(lib, { ref, target: 'review.md', message: '手机验收' })
+  await page.goto(`${sample.url}?file=review.md`)
+  const button = page.locator('.toolbar .talk')
+  await expect(button).toHaveAccessibleName('标注 · 1 条未解决')
+  const before = await toolPositions(page)
+  annotate(lib, { ref: note.note_ref, action: 'resolve', message: '已验证' }, 'codex')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(button).toHaveAccessibleName('codex 回复了 1 条标注')
+  await expect(button.getByRole('status')).toBeInViewport({ ratio: 1 })
+  expect(await toolPositions(page)).toEqual(before)
+  await expect(page.getByRole('button', { name: '源码', exact: true })).toBeVisible()
+  await expect(button).toHaveAccessibleName('标注', { timeout: 9000 })
+  await expect(button.getByRole('status')).toHaveCount(0)
+  await expect.poll(() => button.evaluate((b) => getComputedStyle(b, '::after').visibility)).toBe('hidden')
+  expect(await toolPositions(page)).toEqual(before)
+  await button.click()
+  await expect(page.locator('.note-preview')).toContainText('已验证')
 })

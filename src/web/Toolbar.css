@@ -55,6 +55,92 @@
 .toolbar .bubble {
   --size: 22px;
 }
+.toolbar .talk {
+  position: relative;
+  width: 34px;
+}
+.toolbar .talk::after {
+  content: "!";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--paper);
+  font: 700 10px / 13px var(--sans);
+  visibility: hidden;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    visibility var(--quick),
+    opacity var(--quick) var(--ease),
+    scale var(--glide) var(--spring);
+}
+.toolbar .arriving::after {
+  visibility: visible;
+  opacity: 1;
+  scale: 1;
+}
+.reply-tip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 8px);
+  right: 0;
+  transform-origin: calc(100% - 17px) -4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding: 8px 10px 8px 13px;
+  border-radius: var(--corner);
+  background: var(--paper);
+  box-shadow: var(--shadow-md);
+  color: var(--sub);
+  font-size: var(--ui);
+  pointer-events: none;
+}
+.arriving .reply-tip {
+  pointer-events: auto;
+}
+.reply-tip::before {
+  content: "";
+  position: absolute;
+  right: 13px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  rotate: 45deg;
+  background: inherit;
+  box-shadow: -1px -1px rgb(27 31 44 / 6%);
+}
+.reply-tip .truncate {
+  max-width: 10em;
+  margin-right: 2px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.reply-tip b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  animation: count-in var(--glide) var(--ease);
+}
+.toolbar .reply-tip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--quiet);
+  transition:
+    translate var(--quick) var(--ease),
+    color var(--quick);
+}
+.toolbar .reply-tip:hover svg {
+  color: var(--accent);
+  translate: 2px 0;
+}
 .toolbar .back-version {
   color: var(--accent);
   white-space: nowrap;

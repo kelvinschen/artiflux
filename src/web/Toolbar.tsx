@@ -1,4 +1,6 @@
-import { CodeXml, Copy, Download, Ellipsis, Eye, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ChevronRight, CodeXml, Copy, Download, Ellipsis, Eye, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { type Revision, webFileLimit } from '../core/model.ts'
@@ -19,6 +21,7 @@ interface Props {
   files: ReadonlySet<string>
   /** Open notes in this review. A draft has none. */
   pending?: Note[]
+  notice?: { sender?: string; count: number; written: boolean }
   source: boolean
   onSource: (enabled: boolean) => void
   side: boolean
@@ -35,6 +38,7 @@ export function Toolbar({
   file,
   files,
   pending,
+  notice,
   side,
   toggle,
   onToggle,
@@ -78,6 +82,8 @@ export function Toolbar({
   const name = file.lastIndexOf('/') + 1
   const current = view.files.find((f) => f.path === file)
   const back = !original && Number(new URLSearchParams(location.search).get('return'))
+  const verb = notice?.written ? '回复了' : '解决了'
+  const prompt = notice && `${notice.sender ?? '有人'} ${verb} ${notice.count} 条标注`
   return (
     <>
       {multi && (
@@ -172,13 +178,34 @@ export function Toolbar({
           {pending && (
             <Tool
               ref={toggle}
-              className="talk"
-              label="标注"
-              aria-label={pending.length ? `标注 · ${pending.length} 条未解决` : '标注'}
+              className={notice ? 'talk arriving' : 'talk'}
+              label={prompt ?? (pending.length ? `标注 · ${pending.length} 条未解决` : '标注')}
+              hint={notice ? null : '标注'}
               aria-pressed={side}
               onClick={onToggle}
             >
               <Bubble notes={pending} />
+              <AnimatePresence>
+                {notice && (
+                  <m.span
+                    className="reply-tip"
+                    role="status"
+                    initial={{ opacity: 0, y: -10, scale: 0.65 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      type: 'spring',
+                      visualDuration: 0.28,
+                      bounce: 0.4,
+                      opacity: { duration: 0.14 },
+                    }}
+                    exit={{ opacity: 0, y: -6, scale: 0.88, transition: { duration: 0.16, ease: 'easeIn' } }}
+                  >
+                    <span className="truncate">{notice.sender ?? '有人'}</span>
+                    {verb} <b key={notice.count}>{notice.count}</b> 条标注
+                    <ChevronRight />
+                  </m.span>
+                )}
+              </AnimatePresence>
             </Tool>
           )}
         </div>

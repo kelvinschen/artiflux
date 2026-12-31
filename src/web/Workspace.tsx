@@ -34,6 +34,18 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
   const { files, pins, file, source, linked, focus, hash, open } = usePlace(view, original, showPins)
   const [side, setSide] = useState(() => location.pathname.includes('/note@'))
   const [reveal, setReveal] = useState<Reveal>()
+  const [arrivals, setArrivals] = useState<NonNullable<Delivery['arrivals']>>([])
+  useEffect(() => {
+    if (!side && view.arrivals?.length) setArrivals((previous) => [...previous, ...view.arrivals!])
+  }, [view.feedback])
+  useEffect(() => {
+    if (!arrivals.length) return
+    if (side) return setArrivals([])
+    const timer = window.setTimeout(() => setArrivals([]), 6500)
+    return () => clearTimeout(timer)
+  }, [arrivals, side])
+  const count = new Set(arrivals.map((r) => r.id)).size
+  const sender = arrivals.every((r) => r.author === arrivals[0].author) ? arrivals[0]?.author : undefined
   const toggle = useRef<HTMLButtonElement>(null)
   const annotating = useAnnotating(view.ref, file, side, !!moved)
   const { mark, setMark, selection, leave, batch } = annotating
@@ -65,7 +77,8 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
   function toggleSide() {
     if (annotating.busy) return
     annotating.settle()
-    setReveal(undefined)
+    const last = arrivals.at(-1)
+    setReveal(!side && last ? { note: last.id, whole: arrivals.some((r) => r.target !== file) } : undefined)
     setSide(!side)
   }
   const openFile = useCallback(
@@ -171,6 +184,7 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
           files={files}
           pending={draft ? undefined : pending}
           side={side}
+          notice={count && !side ? { sender, count, written: arrivals.some((r) => r.written) } : undefined}
           toggle={toggle}
           onToggle={toggleSide}
           onFile={openFile}
