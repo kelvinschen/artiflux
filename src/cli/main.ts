@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 import { Desk, type WatchOptions } from '../app/desk.ts'
 import { type DeliveryOptions, Library } from '../app/library.ts'
 import { labelPattern, Problem, requireValue } from '../core/model.ts'
-import { web } from '../paths.ts'
+import { skill, web } from '../paths.ts'
 import { discussion, notice } from './feedback.ts'
-import { skill } from './guide.ts'
 import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
 
@@ -20,15 +20,10 @@ const program: Command = new Command()
   .name('artiflux')
   .description('Artifact delivery and review, on this machine or a shared server')
   .option('--json', 'print machine-readable output')
-  .option('--skill', 'print the workflow for agents')
   .helpCommand(false)
   .configureHelp({ showGlobalOptions: true })
   .exitOverride()
   .configureOutput({ writeErr: () => {} })
-  .on('option:skill', () => {
-    console.log(skill)
-    throw new CommanderError(0, 'artiflux.skill', '')
-  })
   .action(() => program.outputHelp())
   .addHelpText(
     'afterAll',
@@ -73,6 +68,21 @@ function author() {
 const desk = () => new Desk(library(), author())
 
 const offline = (serving: boolean) => (serving ? [] : ['Not serving. Check ARTIFLUX_PORT or run artiflux serve.'])
+
+function readSkill(path: string) {
+  const file = join(skill, path)
+  requireValue(
+    (path === 'SKILL.md' || /^references\/[a-z0-9-]+\.md$/.test(path)) && existsSync(file),
+    'NOT_FOUND',
+    'Choose a document listed in artiflux skill.',
+  )
+  process.stdout.write(readFileSync(file))
+}
+const guide = program
+  .command('skill')
+  .description('Read the Artiflux agent workflow')
+  .action(() => readSkill('SKILL.md'))
+guide.command('read <path>').description('Read a topic such as references/feedback.md').action(readSkill)
 
 program
   .command('stop')

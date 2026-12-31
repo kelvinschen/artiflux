@@ -33,7 +33,7 @@ test('help, agent guidance and invalid commands need no database or web service'
   put('review.md', 'pending')
   assert.match(run('--help').stdout, /deliver/)
   assert.match(run('annotate', '--help').stdout, /--reopen/)
-  assert.match(run('--skill', 'deliver', dir).stdout, /Working with Artiflux/)
+  assert.match(run('skill').stdout, /Working with Artiflux/)
   assert.equal(cli(home, 'list', 'one', 'two').error.code, 'USAGE')
   assert.equal(cli(home, 'deliver', dir, '-m', '  ').error.code, 'USAGE')
   assert.equal(cli(home, 'show', 'k1', '--resolve').error.code, 'USAGE')

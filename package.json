@@ -17,7 +17,7 @@
       "import": "./dist/server.js"
     }
   },
-  "files": ["dist", "src/server/public.d.ts"],
+  "files": ["dist", "src/server/public.d.ts", "skills/artiflux"],
   "scripts": {
     "artiflux": "node src/cli/main.ts",
     "dev": "node --watch-path=src --watch-path=scripts scripts/dev.mjs",
