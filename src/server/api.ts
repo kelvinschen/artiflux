@@ -1,7 +1,15 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { annotate, change, complete, confirmResult, feedback, reviewFeedback } from '../app/annotations.ts'
+import {
+  annotate,
+  change,
+  complete,
+  confirmResult,
+  feedback,
+  resolved,
+  reviewFeedback,
+} from '../app/annotations.ts'
 import { Desk } from '../app/desk.ts'
 import type { Library } from '../app/library.ts'
 import { annotationInput, batchInput, changeInput, resultInput, validate } from '../core/inputs.ts'
@@ -10,6 +18,9 @@ import { type Auth, type Env, type Instance, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
 const reference = z.object({ ref: z.string() })
+const positive = z.coerce.number().int().positive().optional()
+const discussion = reference.extend({ compare: positive })
+
 export function api(lib: Library, content: Content, instance?: Instance, auth?: Auth) {
   return new Hono<Env>()
     .route('/', sessions(lib, instance, auth))
@@ -47,22 +58,28 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
       const { ref, target } = c.req.valid('query')
       return c.json(feedback(lib, ref, target))
     })
+    .get('/resolved', zValidator('query', discussion.extend({ target: z.string().optional() }), validate), (c) =>
+      c.json(resolved(lib, c.req.valid('query'))),
+    )
     .get(
       '/revision',
-      zValidator('query', reference.extend({ base: z.literal('1').optional() }), validate),
+      zValidator(
+        'query',
+        discussion.extend({
+          base: z.literal('1').optional(),
+          scope: z.literal('all').optional(),
+          after: z.coerce.number().int().nonnegative().optional(),
+        }),
+        validate,
+      ),
       (c) => {
-        const { ref, base } = c.req.valid('query')
+        const { ref, base, ...options } = c.req.valid('query')
         const view = content.view(ref)
-        // Read the stamp first. Feedback that lands in between then triggers one more read.
-        const feedback = view.versions.length ? lib.catalog.stamp(view.id) : undefined
-        const panel = view.versions.length ? reviewFeedback(lib, view, !!base) : undefined
-        return c.json({
-          ...view,
-          feedback,
-          annotations: panel?.annotations,
-          pending: panel?.pending,
-          results: panel?.results,
-        })
+        const panel =
+          view.versions.length && !base
+            ? reviewFeedback(lib, view, { ...options, author: c.var.author })
+            : undefined
+        return c.json({ ...view, ...panel })
       },
     )
     .post('/complete', zValidator('json', batchInput, validate), (c) => {

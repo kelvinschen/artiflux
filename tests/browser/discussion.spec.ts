@@ -1,0 +1,101 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { annotate } from '../../src/app/annotations.ts'
+import { expect, test } from './fixtures.ts'
+
+test('one continuous resolved list keeps pending in view and filters by file and version', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref, dir } = sample
+  const old = annotate(lib, { ref, target: 'review.md:5', message: '余票数字？' })
+  const hidden = annotate(lib, { ref, target: 'index.html', message: '只有状态' })
+  annotate(lib, { ref: hidden.note_ref, action: 'resolve' })
+  annotate(lib, { ref, target: 'review.md', message: '仍需核对' })
+  writeFileSync(join(dir, 'extra.md'), '更多说明')
+  const next = lib.deliver(dir)
+  for (let i = 0; i < 6; i++) {
+    const n = annotate(lib, { ref: next.ref, target: i < 3 ? 'index.html' : 'review.md', message: `问题${i}` })
+    annotate(lib, { ref: n.note_ref, action: 'resolve', message: `回复${i}` }, 'codex')
+  }
+  annotate(lib, { ref: old.note_ref, message: '过程记录' }, 'codex')
+  annotate(lib, { ref: old.note_ref, action: 'resolve', message: '旧问题刚得到回答' }, 'codex')
+  annotate(lib, { ref: next.ref, target: 'index.html', message: '新版待办' })
+  const reads: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/api/feedback?')) reads.push(req.url())
+  })
+  await page.goto(next.url)
+  await page.locator('.toolbar .talk').click()
+  const previews = page.locator('.note-preview')
+  const title = page.locator('.resolved > summary span')
+  await expect(title).toHaveText('已解决 · 4')
+  await expect(previews).toHaveCount(4)
+  await expect(previews.last()).toContainText('只有状态')
+  await expect(previews.last().locator('.answer')).toHaveText('cli 已解决')
+  await expect(previews.last().locator('time')).toBeVisible()
+  await page.getByRole('tab', { name: '全部文件 2' }).click()
+  await expect(title).toHaveText('已解决 · 8')
+  await expect(previews).toHaveCount(8)
+  await expect(previews.first()).toContainText('旧问题刚得到回答')
+  await expect(previews.first()).not.toContainText('过程记录')
+  expect(reads).toHaveLength(0)
+  const panel = page.locator('.discussion')
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await title.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  const titleY = () => title.evaluate((el) => el.getBoundingClientRect().y)
+  const expandedY = await titleY()
+  await title.click()
+  await expect(previews.first()).toBeHidden()
+  expect(await titleY()).toBe(expandedY)
+  await title.click()
+  await expect(previews.first()).toBeVisible()
+  expect(await titleY()).toBe(expandedY)
+  await previews.last().scrollIntoViewIfNeeded()
+  await expect(previews.last()).toBeInViewport()
+  await expect(previews.last()).toContainText('只有状态')
+  await expect(page.getByText('新版待办')).toBeVisible()
+  await page.getByRole('button', { name: '筛选标注版本' }).click()
+  await page.locator('.options .option').filter({ hasText: 'v1' }).click()
+  await expect(previews).toHaveCount(2)
+  await expect(page.getByText('新版待办')).toBeVisible()
+  await expect(title).toHaveText('已解决 · 2')
+  await previews.first().getByRole('button').click()
+  await expect(previews.first()).toContainText('过程记录')
+  await previews.first().locator('.location').click()
+  await expect(page).toHaveURL(/note@1\?return=2/)
+  await expect(page.locator('.thread[data-active]')).toContainText('旧问题刚得到回答')
+  await expect(page.getByRole('tab', { name: '全部文件 1' })).toBeVisible()
+  await expect(page.locator('.notes')).not.toContainText('新版待办')
+  await page.getByRole('link', { name: '返回 v2' }).click()
+  await expect(page).toHaveURL(/\/v2\?file=review.md/)
+  await page.goto(hidden.url)
+  await expect(page.locator('.thread[data-active]')).toContainText('只有状态')
+})
+
+test('resolved notes fill a tall panel and keep the last follow-up in view', async ({ page, sample }) => {
+  const { lib, ref } = sample
+  for (let i = 1; i <= 45; i++) {
+    const n = annotate(lib, { ref, target: 'review.md', message: `问题 ${i}` })
+    annotate(lib, { ref: n.note_ref, action: 'resolve', message: `回答 ${i}` }, 'codex')
+  }
+  await page.setViewportSize({ width: 1280, height: 2350 })
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.toolbar .talk').click()
+  await expect(page.locator('.resolved > summary')).toContainText('已解决 · 45')
+  const panel = page.locator('.discussion')
+  await expect.poll(() => panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const previews = page.locator('.note-preview')
+  await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(previews).toHaveCount(45)
+  const last = previews.last()
+  await expect(last.locator('.question')).toHaveText('问题 1')
+  await last.getByRole('button').click()
+  const reply = last.getByRole('button', { name: '回复', exact: true })
+  await expect(reply).toBeInViewport({ ratio: 1 })
+  await reply.click()
+  await expect(last.getByRole('textbox')).toBeFocused()
+  await expect(last.getByRole('button', { name: '追问' })).toBeInViewport({ ratio: 1 })
+})

@@ -54,7 +54,7 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await page.getByPlaceholder('写下回复…').fill('已提亮')
   await page.getByRole('button', { name: '回复并标为已解决' }).click()
   await expect(page.getByRole('tab', { name: '当前文件 0' })).toBeVisible()
-  await page.getByText('已解决 · 1').click()
+  await expect(page.locator('.thread .done')).toBeVisible()
   await page.getByRole('button', { name: '重新打开' }).click()
   await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
   expect(sample.cli('annotate', notes[0].note_ref).annotations[0].replies).toMatchObject([
@@ -380,7 +380,7 @@ test('a lost reply receipt keeps its editor through a refresh and retries only t
   expect(ids[0]).toMatch(/^[a-f0-9]{24}$/)
   expect(ids).toEqual([ids[0], ids[0]])
   await thread.getByRole('button', { name: '标为已解决', exact: true }).click()
-  await expect(page.getByText('已解决 · 1')).toBeVisible()
+  await expect(thread.locator('.done')).toHaveText('已解决')
   expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '已调整' },
     { action: 'resolve' },
@@ -440,8 +440,7 @@ test('Enter retries the original reply and resolve, and a status-only retry send
   await expect(input).toHaveValue('已提亮')
   await expect(thread.getByRole('alert')).toHaveText('提交结果未确认，可安全重试')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('已解决 · 1')).toBeVisible()
-  await page.getByText('已解决 · 1').click()
+  await expect(thread.locator('.done')).toHaveText('已解决')
   await thread.getByRole('button', { name: '重新打开' }).click()
   await expect(actions).toHaveText(['取消', '重试 · 重新打开'])
   await expect(thread.getByRole('button', { name: '重试 · 重新打开' })).toBeFocused()
@@ -489,7 +488,7 @@ test('cancelling an unconfirmed reply ends the attempt without retrying or retra
   await expect(input).toHaveValue('')
   await input.fill('第二条')
   await thread.getByRole('button', { name: '回复并标为已解决' }).click()
-  await expect(page.getByText('已解决 · 1')).toBeVisible()
+  await expect(thread.locator('.done')).toHaveText('已解决')
   expect(new Set(ids).size).toBe(2)
   expect(sample.cli('annotate', note.note_ref).annotations[0].replies).toMatchObject([
     { action: 'reply', text: '第一条' },

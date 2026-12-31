@@ -78,8 +78,10 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await expect(thread.getByRole('button', { name: '删除标注' })).toHaveCount(0)
   // No focus change here: the reviewer simply keeps looking.
   sample.cli('annotate', note.note_ref, '--resolve', '-m', '已提亮')
-  await expect(page.getByText('已解决 · 1')).toBeVisible({ timeout: 9000 })
-  await page.getByText('已解决 · 1').click()
+  await expect(thread.locator('.reply p')).toHaveText('已提亮', { timeout: 9000 })
+  await expect(thread.locator('.done')).toHaveText('已解决')
+  await expect(page.getByRole('tab', { name: '当前文件 0' })).toBeVisible()
+  await expect(page.locator('.resolved')).toHaveCount(0)
   await thread.getByRole('button', { name: '回复', exact: true }).click()
   await thread.getByRole('textbox').fill('还是不对')
   await thread.getByRole('textbox').press('Enter')

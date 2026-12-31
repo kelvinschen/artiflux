@@ -14,7 +14,7 @@ const target = draft ? `draft:${id}` : compare ? `${id}/v${compare}` : part ? `$
 /** Resolve a name or note once. Keep the reviewer on that version while the head advances. */
 export function useDelivery() {
   const [ref, setRef] = useState(target)
-  const current = useQuery(revision(ref))
+  const current = useQuery(revision(ref, false, base))
   const head = useQuery({ ...latest(id), enabled: !draft })
   const comparison = useQuery(revision(base ? `${id}/v${base}` : '', true))
   const view = current.data,
@@ -33,7 +33,7 @@ export function useDelivery() {
   useEffect(() => {
     if (!view) return
     if (!draft && view.ref !== ref) {
-      queries.setQueryData(revision(view.ref).queryKey, view)
+      queries.setQueryData(revision(view.ref, false, base).queryKey, view)
       setRef(view.ref)
       const path = part ? `${view.ref.split('/')[0]}/${part}` : view.ref
       history.replaceState(null, '', `/a/${path}${location.search}${location.hash}`)

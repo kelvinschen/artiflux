@@ -6,7 +6,7 @@ import {
   QueryClient,
   queryOptions,
 } from '@tanstack/react-query'
-import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
+import { DetailedError, hc, type InferRequestType, type InferResponseType, parseResponse } from 'hono/client'
 import type { Revision } from '../core/model.ts'
 import { link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
@@ -79,12 +79,22 @@ export function latest(ref: string) {
     refetchInterval: 5000,
   })
 }
-export function revision(ref: string, base = false) {
+export function revision(ref: string, base = false, compare?: string) {
   const draft = ref.startsWith('draft:')
-  const query = base ? { ref, base: '1' as const } : { ref }
   return queryOptions({
-    queryKey: [draft ? 'draft' : 'review', ref, base],
-    queryFn: ({ signal }) => parseResponse(api.revision.$get({ query }, { init: { signal } })),
+    queryKey: [draft ? 'draft' : 'review', ref, base, compare],
+    queryFn: ({ signal, client, queryKey }) => {
+      const previous = client.getQueryData<{ feedback?: number; scope?: string }>(queryKey)
+      const query = {
+        ref,
+        base: base ? ('1' as const) : undefined,
+        compare,
+        after: previous?.feedback?.toString(),
+        // An incoming delivery shouldn't narrow a window already following the whole Artifact.
+        scope: previous?.scope === ref.split('/')[0] ? ('all' as const) : undefined,
+      }
+      return parseResponse(api.revision.$get({ query }, { init: { signal } }))
+    },
     refetchInterval: draft ? 1400 : false,
     enabled: Boolean(ref),
   })
@@ -96,6 +106,16 @@ export function annotations(ref: string, target?: string) {
     queryFn: async ({ signal }) =>
       (await parseResponse(api.feedback.$get({ query: { ref, target } }, { init: { signal } }))).annotations,
     enabled: Boolean(ref),
+  })
+}
+
+export type ResolvedNote = InferResponseType<typeof api.resolved.$get>[number]
+
+export function resolved(ref: string, target?: string, compare?: string) {
+  const query = { ref, target, compare }
+  return queryOptions({
+    queryKey: ['review', 'resolved', query],
+    queryFn: ({ signal }) => parseResponse(api.resolved.$get({ query }, { init: { signal } })),
   })
 }
 

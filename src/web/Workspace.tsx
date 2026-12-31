@@ -2,7 +2,7 @@ import { AnimatePresence } from 'motion/react'
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
 import { MarkButton } from './annotation/MarkButton.tsx'
-import { Notes } from './annotation/Notes.tsx'
+import { Notes, type Reveal } from './annotation/Notes.tsx'
 import type { Note } from './annotation/note.ts'
 import type { Surface } from './annotation/surface.ts'
 import { useAnnotating } from './annotation/useAnnotating.tsx'
@@ -33,7 +33,7 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
   const [showPins, setPins] = useState(false)
   const { files, pins, file, source, linked, focus, hash, open } = usePlace(view, original, showPins)
   const [side, setSide] = useState(() => location.pathname.includes('/note@'))
-  const [reveal, setReveal] = useState<{ path: string }>()
+  const [reveal, setReveal] = useState<Reveal>()
   const toggle = useRef<HTMLButtonElement>(null)
   const annotating = useAnnotating(view.ref, file, side)
   const { mark, setMark, selection, leave } = annotating
@@ -193,10 +193,12 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
             <Notes
               pending={pending}
               results={view.results}
-              selected={linked?.id}
+              selected={linked}
               reveal={reveal}
-              notes={[...(view.annotations ?? []), ...(original?.annotations ?? [])]}
-              comparing={!!original}
+              compare={original?.ref.split('/v')[1]}
+              scope={view.scope!}
+              versions={view.versions}
+              arrivals={view.arrivals!}
               file={file}
               reference={view.ref}
               files={files}

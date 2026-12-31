@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, MessageSquare, Pencil, RotateCcw, Trash2 } from 'lucide-react'
-import { useIsPresent } from 'motion/react'
+import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Action } from '../../core/model.ts'
 import { changeNote, copyRef, identity, writeAnnotation } from '../client.ts'
 import { Button, expand, notify, Tool } from '../ui/index.tsx'
@@ -28,7 +28,8 @@ export function Thread({
 }: {
   note: Note
   active: boolean
-  badge: ReactNode
+  /** Without a surrounding file group, show the original version and file together. */
+  badge?: string
   onFocus: (note: Note, i?: number) => void
 }) {
   const present = useIsPresent()
@@ -74,6 +75,10 @@ export function Thread({
     )
   }
   const statusAction = done ? 'reopen' : 'resolve'
+  function send() {
+    // Following up on a resolved thread returns it to the agent's open notes.
+    if (editing && (retry || text.trim())) submit(editing === 'reply' && done ? 'reopen' : editing)
+  }
   const prefix = text.trim() ? '回复并' : ''
   const labels = {
     reply: '回复',
@@ -83,11 +88,15 @@ export function Thread({
     reopen: `${prefix}重新打开`,
   }
   useLayoutEffect(() => {
-    if (editing) field.current?.focus()
-    else if (retry && write.isError) retryButton.current?.focus()
+    if (editing) {
+      field.current?.focus({ preventScroll: true })
+      field.current?.scrollIntoView({ block: 'nearest' })
+    } else if (retry && write.isError) retryButton.current?.focus()
   }, [editing, retry, write.isError])
   const p = note.positions[0]
-  const label = labelOf(note.positions) ?? (note.target ? '整个文件' : '整个版本')
+  const path = badge ? undefined : note.target
+  const label =
+    [path, labelOf(note.positions)].filter(Boolean).join(' · ') || (note.target ? '整个文件' : '整个版本')
   const context = contextOf(note.positions)
   const own = note.author === useQuery(identity).data?.name
   return (
@@ -96,7 +105,7 @@ export function Thread({
       data-note={note.id}
       data-active={active || undefined}
       inert={!present}
-      // Handled notes arrive inside a folded section, where nothing would play.
+      data-resolved={done || undefined}
       initial={!done && folded}
       animate={{ opacity: 1, height: 'auto', paddingBottom: 12, transitionEnd: { overflow: 'visible' } }}
       exit={folded}
@@ -110,11 +119,17 @@ export function Thread({
             onClick={() => onFocus(note)}
             title={[note.target, p && 'selector' in p && p.selector].filter(Boolean).join('\n')}
           >
-            <span className="badge">{badge}</span>
-            <span className="sr">{p && note.target}</span>
+            <span className="badge">{badge ?? note.ref.split('/')[1]}</span>
+            <span className="sr">{badge && p && note.target}</span>
             <code className="truncate">{label}</code>
           </Button>
           <div className="note-tools">
+            {done && (
+              <small className="done">
+                <Check />
+                已解决
+              </small>
+            )}
             <Tool label="复制标注引用" onClick={() => copyRef(ref, notify)}>
               <Copy />
             </Tool>
@@ -166,21 +181,28 @@ export function Thread({
             <small>已撤回</small>
           ))}
         <small className="signature">{signature(note)}</small>
-        {note.replies.map((r, i) => (
-          <div className="reply" key={i}>
-            <small>
-              {r.action !== 'reply' && `${r.action === 'resolve' ? '已解决' : '重新打开'} · `}
-              {signature(r)}
-            </small>
-            {r.text && <p>{r.text}</p>}
-          </div>
-        ))}
+        <AnimatePresence initial={false}>
+          {note.replies.map((r, i) => (
+            <m.div
+              className="reply"
+              key={i}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              transition={expand}
+            >
+              <small>
+                {r.action !== 'reply' && `${r.action === 'resolve' ? '已解决' : '重新打开'} · `}
+                {signature(r)}
+              </small>
+              {r.text && <p>{r.text}</p>}
+            </m.div>
+          ))}
+        </AnimatePresence>
         {editing && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              // A reply to a handled note usually disputes it. Reopen, or the agent would never see it.
-              if (retry || text.trim()) submit(editing === 'reply' && done ? 'reopen' : editing)
+              send()
             }}
           >
             <NoteField
@@ -213,8 +235,8 @@ export function Thread({
               {labels[retry.action]}
             </Button>
           ) : editing ? (
-            <Button disabled={write.isPending || !text.trim()} onClick={() => submit(editing)}>
-              {labels[editing]}
+            <Button disabled={write.isPending || !text.trim()} onClick={send}>
+              {editing === 'reply' && done ? '追问' : labels[editing]}
             </Button>
           ) : (
             <Button disabled={write.isPending} onClick={() => setEditing('reply')}>
@@ -222,7 +244,7 @@ export function Thread({
               回复
             </Button>
           )}
-          {!retry && editing !== 'change' && (
+          {!retry && editing !== 'change' && !(done && editing) && (
             <Button
               disabled={write.isPending}
               className={done ? '' : 'accent'}

@@ -70,16 +70,45 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
   return response
 }
 
-export function reviewFeedback(lib: Library, view: Revision, base: boolean) {
+export function reviewFeedback(
+  lib: Library,
+  view: Revision,
+  { compare, after, author, scope }: { compare?: number; after?: number; author: string; scope?: 'all' },
+) {
   const ref = parseRef(view.ref, lib.origin)
-  const annotations = notes(lib, view.id, ref, view.versions)
-  if (base) return { annotations }
-  const { commit } = select(view.versions, ref.version)
+  const current = select(view.versions, ref.version)
+  const across = !compare && (scope === 'all' || current.version === view.versions.length)
+  const versions = across ? view.versions : compare ? [current, select(view.versions, compare)] : [current]
+  // Read the stamp first. A concurrent write triggers another refresh.
+  const feedback = lib.catalog.stamp(view.id)
+  const arrivals =
+    after !== undefined && after < feedback
+      ? lib.catalog
+          .repliesSince(view.id, after, feedback, author)
+          .filter((r) => versions.some((v) => v.commit === r.commit))
+          .map(({ commit, ...reply }) => reply)
+      : []
   return {
-    annotations,
-    pending: notes(lib, view.id, { id: ref.id }, view.versions),
-    results: lib.catalog.results(view.id, commit),
+    feedback,
+    scope: across ? ref.id : view.ref,
+    pending: notes(lib, view.id, { id: ref.id }, versions),
+    results: lib.catalog.results(view.id, current.commit),
+    arrivals,
   }
+}
+
+export function resolved(
+  lib: Library,
+  { ref, compare, target }: { ref: string; compare?: number; target?: string },
+) {
+  const { id: key, version } = parseRef(ref, lib.origin)
+  const { id, name } = lib.catalog.hosted(key)
+  const versions = lib.history.versions(id)
+  const commits = [version, compare].flatMap((v) => (v ? [select(versions, v).commit] : []))
+  const labels = new Map(versions.map((v) => [v.commit, fixed({ id: name, version: v.version })]))
+  return lib.catalog
+    .resolved(id, commits, target)
+    .map(({ commit, ...item }) => ({ ...item, ref: labels.get(commit)! }))
 }
 
 function location(lib: Library, files: FileEntry[], { target, positions = [] }: Partial<Location>): Location {

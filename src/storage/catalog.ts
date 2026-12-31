@@ -426,6 +426,62 @@ export class Catalog {
     })
   }
 
+  /** Only the references that changed while the window was open. CLI replies never enter watch. */
+  repliesSince(id: string, after: number, through: number, author: string) {
+    return this.db
+      .prepare(`
+      SELECT n.id,n.commit_sha,n.location->>'target' AS target,
+        r.value->>'author' AS author,r.value->>'text' IS NOT NULL AS written
+      FROM notes n, json_each(n.replies) r
+      WHERE n.artifact=? AND r.value->>'stamp' BETWEEN ? AND ? AND r.value->>'author'<>?
+      ORDER BY r.value->>'stamp'
+    `)
+      .all(id, after + 1, through, author)
+      .map((r) => ({
+        id: String(r.id),
+        commit: String(r.commit_sha),
+        author: String(r.author),
+        target: r.target === null ? undefined : String(r.target),
+        written: Boolean(r.written),
+      }))
+  }
+
+  /** The last resolution owns the time and optional comment. Earlier replies stay in the thread. */
+  resolved(id: string, commits: string[], target?: string) {
+    const args = [id, ...commits, ...(target ? [target] : [])]
+    const where = [
+      "artifact=? AND status='resolved'",
+      commits.length && `commit_sha IN (${commits.map(() => '?').join(',')})`,
+      target && "location->>'target'=?",
+    ]
+      .filter(Boolean)
+      .join(' AND ')
+    return this.db
+      .prepare(`
+      SELECT id,commit_sha,location->>'target' AS target,location->>'$.positions[0].line' AS line,
+        substr(text,1,160) AS question, resolution->>'author' AS author,
+        coalesce(resolution->>'created_at',strftime('%Y-%m-%dT%H:%M:%fZ',updated/1000.0,'unixepoch')) AS time,
+        substr(resolution->>'text',1,240) AS answer
+      FROM (
+        SELECT *, (SELECT value FROM json_each(replies)
+          WHERE value->>'action'='resolve' ORDER BY key DESC LIMIT 1) AS resolution
+        FROM notes WHERE ${where}
+      )
+      ORDER BY time DESC,resolution->>'stamp' DESC,id DESC
+    `)
+      .all(...args)
+      .map((row) => ({
+        id: String(row.id),
+        commit: String(row.commit_sha),
+        target: row.target === null ? undefined : String(row.target),
+        line: row.line === null ? undefined : Number(row.line),
+        question: String(row.question),
+        resolved_at: String(row.time),
+        resolver: row.author === null ? undefined : String(row.author),
+        comment: row.answer === null ? undefined : String(row.answer),
+      }))
+  }
+
   /** Omit the commit for the Artifact's open issues across the entire history. */
   notes(id: string, commit?: string, note?: string): StoredNote[] {
     const base = 'SELECT id,commit_sha,location,text,status,replies,author,created FROM notes WHERE artifact=? '

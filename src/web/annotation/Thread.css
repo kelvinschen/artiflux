@@ -8,7 +8,7 @@
   /* A little wider than a control's shadow, or white on white would not show. */
   --raise: var(--hairline), 0 1px 2px rgb(28 32 52 / 4%), 0 5px 12px -5px rgb(28 32 52 / 10%);
 }
-.closed .card {
+:where(.thread[data-resolved]) .card {
   --raise: var(--hairline);
 }
 .card:hover {
@@ -23,11 +23,21 @@
   display: inline-flex;
   align-items: center;
 }
+.note-tools .done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--good);
+  white-space: nowrap;
+}
+.note-tools .done svg {
+  width: 14px;
+}
 @media (hover: hover) {
-  .note-tools {
+  .note-tools button {
     transition: opacity var(--quick) var(--ease);
   }
-  .thread:not(:hover, :focus-within, [data-active]) .note-tools {
+  .thread:not(:hover, :focus-within, [data-active]) .note-tools button {
     opacity: 0;
   }
 }
@@ -133,10 +143,24 @@
 .thread textarea {
   margin-top: 10px;
 }
+.thread textarea {
+  scroll-margin-block: 48px;
+}
 .reply {
+  overflow: hidden;
   padding-left: 10px;
   border-left: 2px solid var(--rule);
   color: var(--sub);
+}
+.reply.arrived {
+  animation: reply-arrival calc(5 * var(--glide)) var(--ease);
+}
+@keyframes reply-arrival {
+  0%,
+  30% {
+    border-color: var(--accent);
+    background: var(--tint);
+  }
 }
 .reply small {
   color: var(--quiet);

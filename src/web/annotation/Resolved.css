@@ -1,0 +1,126 @@
+.resolved {
+  padding: 2px 1px;
+}
+/* Keep the full scroll range while fading, including jumps to older replies. */
+.discussion .resolved::details-content {
+  block-size: auto;
+  transition:
+    opacity var(--expand) ease-out,
+    translate var(--expand) var(--ease),
+    content-visibility var(--expand) allow-discrete;
+}
+.discussion .resolved:not([open])::details-content {
+  opacity: 0;
+  translate: 0 -6px;
+  transition-duration: var(--quick);
+}
+.discussion > .resolved + .empty {
+  display: none;
+}
+.resolved > summary {
+  min-height: 38px;
+  font-weight: 570;
+  font-size: var(--ui);
+  color: var(--ink);
+}
+/* Keep the current scroll position possible when the rows disappear. */
+.resolved > summary::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--fold-offset, 0px);
+  pointer-events: none;
+}
+.resolved .filter {
+  margin-left: auto;
+  padding: 4px 7px;
+  background: var(--desk);
+  color: var(--quiet);
+  font-size: var(--meta);
+  transition-property: color, background-color, scale, opacity, visibility;
+}
+.resolved .filter:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.resolved:not([open]) .filter {
+  opacity: 0;
+  visibility: hidden;
+}
+.resolved :where(.filter, .preview-location, .answer) svg {
+  width: 14px;
+  height: 14px;
+}
+.note-preview + .note-preview {
+  border-top: 1px solid var(--rule);
+}
+.note-preview > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+  padding: 8px 6px;
+  white-space: normal;
+  text-align: left;
+  font-size: var(--meta);
+  color: var(--sub);
+  animation: reply-in var(--expand) var(--ease);
+}
+@keyframes reply-in {
+  from {
+    opacity: 0;
+    transform: translateX(5px);
+  }
+}
+.note-preview > button:hover {
+  background: var(--desk);
+}
+.note-preview .thread {
+  animation: reply-in var(--expand) var(--ease);
+}
+.preview-location {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--quiet);
+}
+.preview-location code {
+  border-radius: 4px;
+  padding-inline: 5px;
+  background: var(--well);
+  color: var(--sub);
+}
+.preview-location time {
+  margin-left: auto;
+  flex: none;
+}
+.preview-location svg {
+  transition: rotate var(--quick) var(--ease);
+}
+:where(.note-preview > [aria-expanded="true"]) .preview-location svg {
+  rotate: 180deg;
+}
+.note-preview .question {
+  font-size: var(--ui);
+  color: var(--ink);
+  font-weight: 520;
+}
+.note-preview .answer {
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.answer svg {
+  color: var(--good);
+  stroke-width: 2;
+  vertical-align: -0.25em;
+  margin-right: 4px;
+}
+.answer b {
+  color: var(--accent);
+  margin-right: 3px;
+  font-weight: 600;
+}

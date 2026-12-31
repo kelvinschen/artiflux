@@ -23,6 +23,7 @@
   flex: none;
 }
 .discussion {
+  position: relative;
   flex: 1;
   /* With the scrollbar, as wide on the right as on the left. */
   padding: 4px 11px 14px 14px;
