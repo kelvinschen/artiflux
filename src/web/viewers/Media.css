@@ -97,7 +97,6 @@
   inset-block: 0;
   width: 24px;
   translate: -50%;
-  outline: none;
   cursor: ew-resize;
   touch-action: none;
 }
@@ -124,12 +123,9 @@
   height: 10px;
   background: rgb(255 255 255 / 75%);
 }
-.time-handle:is(:hover, :active)::before {
+.time-handle:is(:hover, :active)::before,
+[data-navigating] .time-handle:focus::before {
   scale: 1.15;
-}
-.time-handle:focus-visible::before {
-  outline: 2px solid var(--focus-ink);
-  outline-offset: 3px;
 }
 .sound {
   margin: auto;
@@ -188,10 +184,9 @@
 .sound .track .pin {
   top: 0;
 }
-.track:has(input:focus-visible) {
+[data-navigating] .track:has(input:focus) {
   border-radius: var(--radius);
-  outline: 2px solid var(--focus-ink);
-  outline-offset: 3px;
+  background: var(--hover);
 }
 @media (max-width: 500px) {
   .timeline {

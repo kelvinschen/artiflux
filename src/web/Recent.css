@@ -78,7 +78,8 @@
     opacity var(--quick) var(--ease),
     translate var(--glide) var(--spring);
 }
-.recent-item:is(:hover, :focus-visible) .go {
+.recent-item:hover .go,
+[data-navigating] .recent-item:focus .go {
   opacity: 1;
   translate: 0;
 }

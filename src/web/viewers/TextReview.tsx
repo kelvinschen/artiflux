@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { flushSync } from 'react-dom'
 import type { Position } from '../../core/model.ts'
 import { Pin } from '../annotation/Pin.tsx'
 import type { Surface } from '../annotation/surface.ts'
@@ -141,6 +140,15 @@ export function TextReview({
   const live = useRef<HTMLDivElement>(null)
   const scrollFrame = useRef(0)
   const cursor = useRef<HTMLElement>(undefined)
+  function clearCursor() {
+    cursor.current?.removeAttribute('tabindex')
+    cursor.current = undefined
+  }
+  function candidate() {
+    return (
+      cursor.current ?? root?.querySelector<HTMLElement>(`:is(${selectable}):hover:not(:has([data-block]:hover))`)
+    )
+  }
   useLayoutEffect(() => {
     const guide = live.current
     if (!native || !root || !guide) return
@@ -168,6 +176,7 @@ export function TextReview({
   useLayoutEffect(() => {
     if (!mark) {
       start.current = null
+      clearCursor()
       setNative(false)
       setDrag(undefined)
     }
@@ -177,7 +186,7 @@ export function TextReview({
   function step(by: number) {
     const items = [...root!.querySelectorAll<HTMLElement>(selectable)]
     const { top } = root!.parentElement!.getBoundingClientRect()
-    let at = items.indexOf(cursor.current!)
+    let at = items.indexOf(candidate()!)
     if (at < 0) {
       at = items.findIndex((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > top)
       by = 0
@@ -185,21 +194,22 @@ export function TextReview({
     do at += by
     while (items[at] && !items[at].checkVisibility())
     if (!items[at]) return
+    if (cursor.current !== items[at]) clearCursor()
     cursor.current = items[at]
     items[at].tabIndex = -1
-    items[at].focus()
+    items[at].focus({ preventScroll: by === 0 })
   }
   useLayoutEffect(() => {
-    if (!keys) cursor.current = undefined
-    else if (root && !selection) step(0)
+    if (keys && root && !selection) step(0)
   }, [root, keys, !selection])
   function key(e: KeyboardEvent<HTMLElement>) {
     if (!mark || selection) return
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
     if (by) step(by)
-    else if (e.key === 'Enter' && e.target === cursor.current) {
+    else if (e.key === 'Enter' && (e.target === cursor.current || e.target === e.currentTarget)) {
+      const el = candidate()
+      if (!el) return
       getSelection()?.removeAllRanges()
-      const el = cursor.current!
       const hit = source ? sourceSpan(el, el, true) : pick(el)
       if (!hit) return
       const box = el.getBoundingClientRect()
@@ -225,9 +235,9 @@ export function TextReview({
     const el = target.closest<HTMLElement>(selectable) ?? root?.querySelector<HTMLElement>('.prose')
     if (!el) return
     start.current = el
-    window.getSelection()?.removeAllRanges()
     e.currentTarget.setPointerCapture(e.pointerId)
     if (el.closest('.prose')) {
+      getSelection()?.removeAllRanges()
       setNative(true)
     } else {
       e.preventDefault()
@@ -237,6 +247,11 @@ export function TextReview({
     }
   }
   function move(e: PointerEvent<HTMLElement>) {
+    // A stationary pointer must not compete with the arrow keys. Moving it hands control back.
+    if (cursor.current === document.activeElement && !e.buttons) {
+      clearCursor()
+      e.currentTarget.focus({ preventScroll: true })
+    }
     if (!start.current || !source || !mark || !e.buttons) return
     const area = e.currentTarget
     const { clientY: y } = e
@@ -260,22 +275,15 @@ export function TextReview({
     if (!first || !mark || !root) return
     const hit = source ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(first)
     const loc = hit && locateSpot(root, hit)
-    flushSync(() => {
-      setDrag(undefined)
-      setNative(false)
-      if (hit)
-        onPick(
-          {
-            extendable: true,
-            positions: [hit],
-            x: e.clientX,
-            y: e.clientY,
-            box: loc?.rect,
-          },
-          Boolean(selection),
-        )
-    })
-    window.getSelection()?.removeAllRanges()
+    // Clearing the page selection after the editor takes focus also erases its caret.
+    if (native) getSelection()?.removeAllRanges()
+    setDrag(undefined)
+    setNative(false)
+    if (hit)
+      onPick(
+        { extendable: true, positions: [hit], x: e.clientX, y: e.clientY, box: loc?.rect },
+        Boolean(selection),
+      )
   }
   return (
     <section

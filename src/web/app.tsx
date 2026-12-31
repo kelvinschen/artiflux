@@ -56,6 +56,17 @@ function App() {
   )
 }
 
+// Escape can make a mouse-focused control match :focus-visible without moving focus.
+window.addEventListener(
+  'keydown',
+  ({ key }) => {
+    const navigating = key === 'Tab' || key.startsWith('Arrow')
+    if (navigating || key === 'Escape') document.documentElement.toggleAttribute('data-navigating', navigating)
+  },
+  true,
+)
+window.addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-navigating'), true)
+
 createRoot(document.getElementById('app')!).render(
   <QueryClientProvider client={queries}>
     <UIProvider>

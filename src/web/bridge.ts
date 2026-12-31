@@ -1,5 +1,6 @@
 import { dequal } from 'dequal/lite'
 import type { Position } from '../core/model.ts'
+import { markShortcut } from './annotation/surface.ts'
 import { capture } from './capture.ts'
 import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
 
@@ -173,7 +174,11 @@ window.addEventListener('message', (event) => {
   if (data.type === 'artiflux:mode') {
     ink = data.ink
     enabled = Boolean(data.enabled)
-    if (!enabled) cursor = undefined
+    if (!enabled) {
+      cursor = undefined
+      lent?.removeAttribute('tabindex')
+      lent = undefined
+    }
     epoch++
     pinned = false
     selected = undefined
@@ -351,7 +356,7 @@ window.addEventListener(
   (e) => {
     if (!enabled) return
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' || markShortcut(e)) {
       epoch++
       send('cancel', {})
     } else if (!pinned && by) step(by)

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Composer } from './Composer.tsx'
 import { Receipt } from './Receipt.tsx'
 import { ResultDialog } from './ResultDialog.tsx'
-import type { Pick, Result } from './surface.ts'
+import { markShortcut, type Pick, type Result } from './surface.ts'
 
 function extend(current: Pick, next: Pick) {
   const picked = next.positions[0]
@@ -26,7 +26,7 @@ export function useAnnotating(reference: string, file: string, side: boolean) {
   useEffect(() => {
     if (busy || !mark) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) setMark(undefined)
+      if ((e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) || markShortcut(e)) setMark(undefined)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

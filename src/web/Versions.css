@@ -131,7 +131,6 @@ button.version:is(:hover, [data-popup-open]) {
   max-height: 260px;
   overflow: auto;
   overflow-wrap: anywhere;
-  outline: none;
 }
 .version-tip time {
   opacity: 0.77;

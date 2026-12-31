@@ -48,15 +48,13 @@
 .talk:hover .bubble {
   scale: 1.12;
   rotate: -7deg;
+  --line: var(--accent);
+  --fill: var(--accent);
+  color: var(--paper);
 }
 .talk:active .bubble {
   scale: 0.92;
   rotate: 0deg;
-}
-.talk:is(:hover, :focus-visible) .bubble {
-  --line: var(--accent);
-  --fill: var(--accent);
-  color: var(--paper);
 }
 @media (forced-colors: active) {
   .talk .bubble > svg {

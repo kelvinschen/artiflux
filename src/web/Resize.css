@@ -24,9 +24,10 @@
 .resize[data-edge="right"]::after {
   right: 0;
 }
-.resize:is(:hover, :focus-visible, [data-dragging])::after {
+.resize:is(:hover, [data-dragging])::after {
   opacity: 1;
 }
-.resize:focus-visible {
-  outline: none;
+[data-navigating] .resize:focus::after {
+  opacity: 1;
+  background: var(--quiet);
 }

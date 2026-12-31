@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/index.tsx'
+import { markShortcut } from './surface.ts'
 import './MarkButton.css'
 
 export function MarkButton({
@@ -25,15 +26,9 @@ export function MarkButton({
   const Icon = active ? X : MessageSquarePlus
 
   useEffect(() => {
+    if (active) return
     function shortcut(e: KeyboardEvent) {
-      if (e.key !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || e.defaultPrevented)
-        return
-      if (
-        e.target instanceof Element &&
-        e.target.closest('input:not([type="range"]), textarea, [contenteditable]')
-      )
-        return
-      if (!active && !document.querySelector('[role="dialog"]')) button.current?.click()
+      if (markShortcut(e)) button.current?.click()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)

@@ -1,6 +1,14 @@
 import type { Position, Revision } from '../../core/model.ts'
 import type { Note } from './note.ts'
 
+export function markShortcut(e: KeyboardEvent) {
+  if (e.key.toLowerCase() !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false
+  if (e.repeat || e.isComposing || e.defaultPrevented) return false
+  if (e.target instanceof Element && e.target.closest('input:not([type="range"]), textarea, [contenteditable]'))
+    return false
+  return !document.querySelector('[role="dialog"]')
+}
+
 export type Pick = {
   x: number
   y: number

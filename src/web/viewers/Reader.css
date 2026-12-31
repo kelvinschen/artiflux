@@ -17,12 +17,6 @@
   --pad: clamp(30px, 4vw, 68px);
   background: var(--paper);
 }
-.reader :is([data-block], [data-source], [data-pointer], td):focus {
-  outline: 2px solid var(--focus-ink);
-  outline-offset: 1px;
-  border-radius: 4px;
-  background: var(--mark-over);
-}
 .sheet {
   position: relative;
   animation: appear var(--expand) var(--ease);
@@ -245,10 +239,13 @@
   background: var(--mark-paper);
   color: inherit;
 }
-.reader[data-mark]:not([data-selecting]):not(:has(.margin-ink, .line-ink))
-  :is([data-source], [data-pointer], [data-record] td, [data-block]):hover:not(:has([data-block]:hover)) {
-  background: var(--mark-over);
-  border-radius: 4px;
+.reader[data-mark]:not([data-selecting]):not(:has(.margin-ink, .line-ink)) {
+  & [tabindex="-1"]:focus,
+  &:not(:has([tabindex="-1"]:focus))
+    :is([data-source], [data-pointer], [data-record] td, [data-block]):hover:not(:has([data-block]:hover)) {
+    background: var(--mark-over);
+    border-radius: 4px;
+  }
 }
 .margin-ink,
 .line-ink {
@@ -418,15 +415,13 @@
   border: 0;
   color: var(--ink);
   font: inherit;
-  outline: none;
   min-width: 80px;
   flex: 1;
   background: transparent;
   padding: 6px 0;
 }
-.data-tools:focus-within {
-  color: var(--accent);
-  box-shadow: 0 1px var(--accent);
+[data-navigating] .data-tools:focus-within {
+  background: var(--hover);
 }
 .sheet:has(.grid-data, .json) {
   padding: 14px 23px 96px;
