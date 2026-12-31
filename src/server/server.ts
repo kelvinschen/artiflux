@@ -9,10 +9,11 @@ import { bodyLimit } from 'hono/body-limit'
 import { etag } from 'hono/etag'
 import { HTTPException } from 'hono/http-exception'
 import { getMimeType } from 'hono/utils/mime'
-import { config, type Library } from '../app/library.ts'
+import { config, Library } from '../app/library.ts'
 import { Problem, requireValue } from '../core/model.ts'
+import { buildId } from '../paths.ts'
 import { api } from './api.ts'
-import { type Env, identify } from './auth.ts'
+import { type Env, identify, instanceProof } from './auth.ts'
 import { Content } from './content.ts'
 import { remote } from './remote.ts'
 
@@ -37,11 +38,14 @@ const hostPolicy =
 
 const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 
-export function createAppServer(lib: Library, web: string) {
+export function application(lib: Library, web: string, automatic = false) {
   const content = new Content(lib)
   const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
   const configured = new URL(lib.origin)
   const local = !lib.shared && loopback.test(configured.hostname)
+  const instance = lib.shared
+    ? undefined
+    : { local, pid: process.pid, build: buildId(), automatic, proof: instanceProof(lib, process.pid, automatic) }
   const app = new Hono<Env>({ strict: false })
 
   app.use('*', async (c, next) => {
@@ -98,7 +102,7 @@ export function createAppServer(lib: Library, web: string) {
     )
     await next()
   })
-  app.route('/api', api(lib, content))
+  app.route('/api', api(lib, content, instance))
   app.route('/remote', remote(lib))
 
   app.get('/content/:key{[\\w@.-]+}/:file{.+}', async (c) => {
@@ -173,24 +177,38 @@ export function createAppServer(lib: Library, web: string) {
     return c.json({ error: { code: 'FAILED', message: 'The request could not be completed.' } }, 500)
   })
 
+  return { fetch: app.fetch, close: () => content.close() }
+}
+
+export function createAppServer(lib: Library, web: string, automatic = false) {
+  const app = application(lib, web, automatic)
   // A large history may need longer to arrive than Node allows by default.
   const server = createServer(
     { requestTimeout: 0 },
     getRequestListener(app.fetch, { overrideGlobalObjects: false }),
   )
-  server.once('close', () => content.close())
+  server.once('close', app.close)
   return server
 }
 
-export async function start(lib: Library, web: string) {
-  const server = createAppServer(lib, web)
-  server.listen(config().listen)
-  await once(server, 'listening')
+export async function start(web: string, automatic = false) {
+  const settings = config()
+  const lib = new Library(settings)
+  const server = createAppServer(lib, web, automatic)
+  server.listen(settings.listen)
+  try {
+    await once(server, 'listening')
+  } catch (error) {
+    lib.close()
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+    const { host, port } = settings.listen
+    throw new Problem('PORT_IN_USE', `${host} port ${port} is taken, perhaps by another artiflux serve.`)
+  }
   function stop() {
     server.close(() => lib.close())
     server.closeAllConnections()
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  return stop
+  return lib
 }

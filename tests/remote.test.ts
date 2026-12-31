@@ -553,7 +553,12 @@ test('the bundled CLI serves a team and works against it', async (t) => {
   const url = `http://127.0.0.1:${port}`
   const clean = { PATH: process.env.PATH, HOME: root }
   const host = { ...clean, ARTIFLUX_HOME: join(root, 'hub'), ARTIFLUX_PORT: port, ARTIFLUX_URL: url }
-  const mine = { ...clean, ARTIFLUX_HOME: join(root, 'mine'), ARTIFLUX_AUTHOR: 'Claude Code' }
+  const mine = {
+    ...clean,
+    ARTIFLUX_HOME: join(root, 'mine'),
+    ARTIFLUX_AUTHOR: 'Claude Code',
+    ARTIFLUX_HOST: '127.0.0.1',
+  }
   const run = (env: NodeJS.ProcessEnv, args: string[], input = '') => {
     const { stdout, stderr } = spawnSync(process.execPath, [binary, ...args, '--json'], {
       env,

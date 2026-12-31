@@ -12,6 +12,18 @@ export type Env = { Variables: { origin: string; author: string; sender?: string
 const cookie = 'artiflux'
 const lifetime = 30 * 24 * 60 * 60
 
+export interface Instance {
+  local: boolean
+  build: string
+  pid: number
+  automatic: boolean
+  proof: string
+}
+
+export function instanceProof(lib: Library, pid: number, automatic: boolean) {
+  return lib.catalog.seal(`serve:${pid}:${automatic}:${lib.home}`)
+}
+
 export function identify(lib: Library): MiddlewareHandler<Env> {
   function visitor(c: Context<Env>) {
     const [, token] = c.req.header('Authorization')?.match(/^Bearer (\S+)$/) ?? []
@@ -36,9 +48,9 @@ export function identify(lib: Library): MiddlewareHandler<Env> {
   }
 }
 
-export function sessions(lib: Library) {
+export function sessions(lib: Library, instance?: Instance) {
   return new Hono<Env>()
-    .get('/me', (c) => c.json({ name: c.var.author, shared: lib.shared }))
+    .get('/me', (c) => c.json({ name: c.var.author, shared: lib.shared, instance }))
     .post('/login', zValidator('json', z.object({ token: z.string() }), validate), (c) => {
       const name = lib.catalog.holder(c.req.valid('json').token.trim())
       requireValue(name, 'UNAUTHORIZED', 'This token is not valid here.')

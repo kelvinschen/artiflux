@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 import { Desk } from '../app/desk.ts'
-import { config, Library } from '../app/library.ts'
+import { Library } from '../app/library.ts'
 import { type Feedback, labelPattern, Problem, requireValue } from '../core/model.ts'
-import { parseRef } from '../core/refs.ts'
+import { web } from '../paths.ts'
 import { skill } from './guide.ts'
+import { serveLocal, stop } from './service.ts'
 
 process.stdout.on('error', (err) => {
   if (err.code !== 'EPIPE') throw err
@@ -89,12 +89,6 @@ function author() {
 }
 const desk = () => new Desk(library(), author())
 
-/** Whether a receipt opens right now. A server that just answered certainly does. */
-async function opens(receipt: { ref: string; url: string }) {
-  const { origin } = library()
-  return !receipt.url.startsWith(`${origin}/`) || serving(parseRef(receipt.ref, origin).id)
-}
-
 /** Never an argument: those end up in the shell history and the process list. */
 async function readToken() {
   if (!process.stdin.isTTY) return (await text(process.stdin)).trim()
@@ -107,40 +101,31 @@ async function readToken() {
   return token.trim()
 }
 
-/** Whether the returned link opens right now, from this same store. */
-async function serving(id: string) {
-  const { origin, history } = library()
-  try {
-    const response = await fetch(`${origin}/api/head?ref=${id}`, { signal: AbortSignal.timeout(1500) })
-    return response.ok && ((await response.json()) as { commit: string }).commit === history.head(id)
-  } catch {
-    return false
-  }
-}
-const offline = (serving: boolean) => (serving ? [] : ['Not serving yet. Run: artiflux serve'])
+const offline = (serving: boolean) => (serving ? [] : ['Not serving. Check ARTIFLUX_PORT or run artiflux serve.'])
+
+program
+  .command('stop')
+  .description('Stop the background server for this store')
+  .action(async () => {
+    const stopped = await stop(library())
+    print({ stopped }, () => [stopped ? 'Stopped.' : 'No matching background server.'])
+  })
 
 program
   .command('serve')
   .description('Open the review window for people, until interrupted')
   .action(async () => {
-    const web = join(import.meta.dirname, 'web')
     requireValue(existsSync(web), 'NOT_BUILT', 'Run pnpm build, then dist/cli.js serve.')
     const { start } = await import('../server/server.ts')
-    const { origin } = library()
-    try {
-      await start(library(), web)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
-      const { host, port } = config().listen
-      throw new Problem('PORT_IN_USE', `${host} port ${port} is taken, perhaps by another artiflux serve.`)
+    const { origin, shared, catalog } = await start(web, Boolean(process.send))
+    if (process.send) {
+      process.send('listening')
+      process.disconnect()
     }
-    const { shared, catalog } = library()
     print({ url: origin, shared }, () => [
       `Artiflux  ${origin}`,
       ...(shared && !catalog.tokens().length ? ['Nobody can sign in yet. Run: artiflux token add NAME'] : []),
     ])
-    // The server now owns the store and closes it when stopped.
-    lib = undefined
   })
 
 program
@@ -166,8 +151,8 @@ program
   .command('preview <dir>')
   .description('Preview the working directory without delivering')
   .action(async (dir: string) => {
-    const { id, ...draft } = library().preview(dir)
-    const data = { ...draft, serving: await serving(id) }
+    const draft = library().preview(dir)
+    const data = { ...draft, serving: await serveLocal(library()) }
     print(data, () => [
       data.entry,
       ...data.skipped.map((path) => `skipped  ${path}`),
@@ -184,7 +169,10 @@ program
   .option('--to <ref>', 'continue this artifact from another directory or machine')
   .action(async (dir: string, options: { message?: string; file?: string; to?: string }) => {
     const receipt = await desk().deliver(dir, options)
-    const data = { ...receipt, serving: await opens(receipt) }
+    const data = {
+      ...receipt,
+      serving: new URL(receipt.url).origin !== library().origin || (await serveLocal(library())),
+    }
     print(data, () => [
       `${data.ref}  ${data.created ? 'delivered' : 'unchanged'}  ${data.message}`,
       ...data.skipped.map((path) => `skipped  ${path}`),

@@ -28,7 +28,7 @@ function cli(home: string, ...args: string[]) {
 test('help, agent guidance and invalid commands need no database or web service', (t) => {
   const { root, dir, put } = workspace(t)
   const home = join(root, 'not-created')
-  const env = { ...process.env, ARTIFLUX_HOME: home }
+  const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: '127.0.0.1' }
   const run = (...args: string[]) => spawnSync(process.execPath, [binary, ...args], { env, encoding: 'utf8' })
   put('review.md', 'pending')
   assert.match(run('--help').stdout, /deliver/)
@@ -257,7 +257,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
 test('concurrent first deliveries publish one complete Git and SQLite store', async (t) => {
   const { root, dir, put } = workspace(t)
   const home = join(root, 'fresh')
-  const env = { ...process.env, ARTIFLUX_HOME: home }
+  const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: '127.0.0.1' }
   const refs = await Promise.all(
     Array.from({ length: 6 }, async (_, i) => {
       put(`page-${i}/index.md`, `Page ${i}`)
@@ -281,7 +281,7 @@ test('concurrent agents preserve all replies and only advance a branch once per 
   const [id] = ref.split('@')
   put('index.html', 'second')
   const invoke = async (...args: string[]) => {
-    const env = { ...process.env, ARTIFLUX_HOME: home }
+    const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: '127.0.0.1' }
     try {
       const { stdout } = await promisify(execFile)(process.execPath, [binary, ...args, '--json'], { env })
       return JSON.parse(stdout)
