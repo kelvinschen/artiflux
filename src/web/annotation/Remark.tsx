@@ -1,78 +1,98 @@
-import { CornerDownLeft } from 'lucide-react'
-import { useState } from 'react'
-import { writeBatch } from '../client.ts'
-import { Button } from '../ui/index.tsx'
+import { CornerDownLeft, Trash2 } from 'lucide-react'
+import { Button, Tool } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
-import { requestId, useReviewWrite } from './useReviewWrite.ts'
+import { labelOf } from './note.ts'
+import type { Batch } from './useBatch.ts'
 import './Remark.css'
 
-interface Props {
-  reference: string
-  /** Without one, the remark is about the whole version. */
-  file?: string
-  hidden: boolean
-  onSaved: (id: string) => void
+export function Staged({ batch }: { batch: Batch }) {
+  if (!batch.staged.length) return null
+  return (
+    <section className="staged" aria-label="暂存标注">
+      <h3>
+        暂存 · {batch.staged.length} <small>仅此页面可见</small>
+      </h3>
+      {batch.staged.map((note, i) => (
+        <div className="draft-note" key={i}>
+          <div className="between">
+            <small className="truncate" title={note.target}>
+              {[note.target ?? '整个版本', labelOf(note.positions ?? [])].filter(Boolean).join(' · ')}
+            </small>
+            <Tool label={`删除暂存标注 ${i + 1}`} disabled={batch.save.locked} onClick={() => batch.edit(i)}>
+              <Trash2 />
+            </Tool>
+          </div>
+          {note.positions?.map((p, j) => 'quote' in p && p.quote && <blockquote key={j}>{p.quote}</blockquote>)}
+          {note.png && <img className="crop" src={note.png} alt="框选截图" />}
+          <textarea
+            aria-label={`暂存标注 ${i + 1}`}
+            rows={1}
+            value={note.message}
+            readOnly={batch.save.locked}
+            onChange={(e) => batch.edit(i, e.target.value)}
+            aria-invalid={!note.message.trim()}
+          />
+        </div>
+      ))}
+    </section>
+  )
 }
 
-/** Say something about a whole file or version, without selecting anything first. */
-export function Remark({ reference, file, hidden, onSaved }: Props) {
-  const [id, version] = reference.split('/v')
-  // Closing the panel or opening an older note must not cost a half-written remark.
-  const key = `remark-${id}`
-  const [text, setText] = useState(() => sessionStorage.getItem(key) ?? '')
-  function write(value: string) {
-    setText(value)
-    sessionStorage.setItem(key, value)
-  }
-  const save = useReviewWrite(async (input: Parameters<typeof writeBatch>[0]) => {
-    const saved = await writeBatch(input)
-    write('')
-    return saved
-  })
-  // An unconfirmed remark keeps the file it was written for.
-  const target = save.locked ? save.variables?.notes[0].target : file
+/** A file or version remark is one more note in the same submission. */
+export function Remark({ reference, file, batch }: { reference: string; file?: string; batch: Batch }) {
+  const { remark, save } = batch
+  const target = remark?.message.trim() ? remark.target : file
+  const complete = () => batch.submit()
   return (
     <form
       className="remark"
-      hidden={hidden}
       onSubmit={(e) => {
         e.preventDefault()
-        if (save.isPending || !text.trim()) return
-        save.mutate(
-          save.retry ?? { ref: reference, notes: [{ target, message: text.trim() }], request_id: requestId() },
-          {
-            onSuccess: (saved) => onSaved(saved.notes[0].split('@')[1]),
-          },
-        )
+        if (remark) batch.stage(remark)
       }}
     >
       <NoteField
         save={save}
-        onText={write}
+        onComplete={complete}
+        value={remark?.message ?? ''}
+        onText={(message) => batch.setRemark(message ? { message, target } : undefined)}
         aria-label="直接写一条"
         aria-describedby="remark-about"
-        placeholder="写下想法或疑问…"
+        placeholder="写下意见…"
         rows={1}
-        value={text}
       />
       {save.warning && <p role="alert">{save.warning}</p>}
       <div className="between">
         <small className="truncate" id="remark-about" title={target}>
-          关于 {target?.split('/').at(-1) ?? `整个版本 #${version}`}
+          关于 {target?.split('/').at(-1) ?? `整个版本 #${reference.split('/v')[1]}`}
         </small>
         <div className="actions">
-          {save.retry && (
+          {save.retry ? (
             <Button disabled={save.isPending} onClick={save.cancel}>
               取消
             </Button>
+          ) : (
+            remark && (
+              <Button
+                type="submit"
+                disabled={save.locked || !remark.message.trim()}
+                aria-description="暂存这条，继续标注"
+              >
+                标注 <CornerDownLeft />
+              </Button>
+            )
           )}
-          <Button type="submit" className="primary" disabled={save.isPending || !text.trim()}>
-            {save.retry ? (
-              '重试'
-            ) : (
-              <>
-                发送 <CornerDownLeft />
-              </>
+          <Button
+            className="primary"
+            disabled={save.isPending || batch.invalid || !batch.notes.length}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            onClick={complete}
+          >
+            {batch.submitLabel}
+            {batch.notes.length > 0 && (
+              <span key={batch.notes.length} className="note-count">
+                {batch.notes.length}
+              </span>
             )}
           </Button>
         </div>

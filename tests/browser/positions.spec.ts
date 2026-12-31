@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 async function drag(page: Page, from: string, to: string) {
   const a = (await page.locator(from).boundingBox())!,
@@ -23,13 +23,15 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
   await page.mouse.up()
   const editor = page.getByLabel('标注意见')
   await expect(editor).toBeFocused()
+  // A focused textarea can still have no caret if the viewer cleared the document selection.
+  expect(await page.evaluate(() => getSelection()?.rangeCount)).toBe(1)
   await expect(page.locator('.margin-ink')).toHaveCount(1)
   await expect(page.locator('.composer blockquote')).toHaveText(during!)
-  await editor.fill('一条意见')
+  await page.keyboard.insertText('一条意见')
   await page.locator('.prose h1').click({ modifiers: ['Shift'] })
   await expect(page.locator('.margin-ink')).toHaveCount(2)
   await expect(editor).toHaveValue('一条意见')
-  await editor.press('Enter')
+  await submitNote(page)
   await expect(editor).toHaveCount(0)
   const [note] = sample.cli('annotate', sample.ref).annotations
   expect(note.positions).toMatchObject([
@@ -45,6 +47,23 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
   await expect(page.locator('.pin')).toHaveCount(0)
   await page.getByLabel('显示标记').click()
   await expect(page.locator('.pin')).toHaveCount(2)
+})
+
+test('releasing Shift before the mouse keeps the exact text being added', async ({ page, sample }) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  await page.locator('.capsule').click()
+  await page.locator('.prose h1').click()
+  const field = page.getByLabel('标注意见')
+  await expect(field).toBeFocused()
+  await page.keyboard.down('Shift')
+  await expect(field).toBeHidden()
+  await drag(page, '.prose > p:first-of-type', '.prose > p:first-of-type')
+  const quote = await page.evaluate(() => getSelection()!.toString().trim())
+  expect(quote).not.toBe('')
+  await page.keyboard.up('Shift')
+  await page.mouse.up()
+  await expect(field).toBeFocused()
+  await expect(page.locator('.composer blockquote').nth(1)).toHaveText(quote)
 })
 
 test('Markdown drags starting in the page margin open an anchored editor for the actual selection', async ({
@@ -71,7 +90,7 @@ test('Markdown drags starting in the page margin open an anchored editor for the
   await expect(page.locator('.floating-editor blockquote')).toHaveText(quote!)
   await expect(page.locator('.margin-ink:not(.live-guide)')).toBeVisible()
   await field.fill('检查整段')
-  await field.press('Enter')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   expect(sample.cli('annotate', sample.ref).annotations[0].positions).toMatchObject([
     { type: 'markdown', line: 3, end_line: 7, quote },
@@ -102,6 +121,9 @@ test('Markdown accepts drags from between blocks and link text with the sidebar 
     await page.mouse.up()
     await expect(field).toBeFocused()
     await expect(field).toBeInViewport()
+    expect(await page.evaluate(() => getSelection()?.rangeCount)).toBe(1)
+    await page.keyboard.insertText('直接输入')
+    await expect(field).toHaveValue('直接输入')
     await expect(page.locator('.inline-editor blockquote')).toHaveText(quote!)
     await field.press('Escape')
     await expect(field).toHaveCount(0)
@@ -126,7 +148,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   await expect(field).toBeFocused()
   await expect(page.locator('.notes .inline-editor')).toBeVisible()
   expect((await page.locator('.line-ink').boundingBox())!.height).toBeCloseTo(before!.height, 0)
-  await field.fill('源码选区')
+  await page.keyboard.insertText('源码选区')
   await page.route(
     '**/api/complete',
     async (route) => {
@@ -135,7 +157,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
     },
     { times: 1 },
   )
-  await field.press('Enter')
+  await submitNote(page)
   await expect(page.getByText('连接中断')).toBeVisible()
   await expect(field).toHaveValue('源码选区')
   await expect(page.locator('.line-ink')).toBeVisible()
@@ -174,17 +196,16 @@ test('Markdown preserves local assets, rendered quotes, tables, math and diagram
   await page.locator('td strong').click()
   const field = page.getByLabel('标注意见')
   await field.fill('结果')
-  await field.press('Enter')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   expect(sample.cli('annotate', delivered.ref).annotations[0].positions).toMatchObject([
     { type: 'markdown', quote: '正确', line: 5, cell: { row: 1, column: 1, column_name: '结果' } },
   ])
-  await page.keyboard.press('Escape')
   await page.getByText('验收', { exact: true }).click()
   await expect(page.locator('.prose h1')).toContainText('湖畔快线')
 })
 
-test('Shift reaches the line under the editor and deleting a focused note keeps the source open', async ({
+test('holding Shift uncovers the page for multiple picks and returns to the same caret', async ({
   page,
   sample,
 }) => {
@@ -198,21 +219,26 @@ test('Shift reaches the line under the editor and deleting a focused note keeps 
   await page.locator('.capsule').click()
   await line.click()
   const field = page.getByLabel('标注意见')
-  await field.fill('不要失去输入内容')
-  const box = (await page.locator('.floating-editor').boundingBox())!
-  const x = box.x + box.width / 2,
-    y = box.y + 52
+  await expect(field).toBeFocused()
+  await page.keyboard.insertText('不要失去内容')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  const editor = page.locator('.floating-editor')
+  await expect(editor).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Shift')
+  await expect(editor).toBeVisible()
+  await expect(field).toBeFocused()
   await page.keyboard.down('Shift')
-  const nextLine = await page.evaluate(
-    ([x, y]) => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-source]')?.dataset.source,
-    [x, y],
-  )
-  expect(Number(nextLine)).toBeGreaterThan(3)
-  await page.mouse.click(x, y)
+  await expect(editor).toBeHidden()
+  await page.locator('[data-source="1"]').click()
+  await page.locator('[data-source="2"]').click()
+  await expect(page.locator('.line-ink')).toHaveCount(3)
+  await expect(editor).toBeHidden()
   await page.keyboard.up('Shift')
-  await expect(page.locator('.line-ink')).toHaveCount(2)
+  await expect(field).toBeFocused()
+  await page.keyboard.insertText('输入')
   await expect(field).toHaveValue('不要失去输入内容')
-  await field.press('Enter')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.opinion').click()
@@ -427,7 +453,7 @@ test('code gets its colors in source and in Markdown, while notes keep their pla
   await page.mouse.up()
   await expect(page.locator('.composer blockquote')).toHaveText('fare')
   await page.getByLabel('标注意见').fill('核对票价')
-  await page.getByLabel('标注意见').press('Enter')
+  await submitNote(page)
   await expect(page.getByLabel('标注意见')).toHaveCount(0)
   expect(await colored('keyword')).toEqual(['const', 'const'])
   const [note] = sample.cli('annotate', ref).annotations

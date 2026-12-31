@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 async function crop(page: Page, element: Locator) {
   await page.locator('.capsule').click()
@@ -15,7 +15,7 @@ async function crop(page: Page, element: Locator) {
   const src = (await image.getAttribute('src'))!
   const field = page.getByLabel('标注意见')
   await field.fill('核对画面')
-  await field.press('Enter')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   return Buffer.from(src.split(',')[1], 'base64')
 }
@@ -76,10 +76,11 @@ test('SVG and PNG retain pixels, zoom, point and rectangle positions', async ({ 
     }, note.id)
     expect(color).toEqual([144, 57, 45, 255])
     if (name.endsWith('svg')) writeFileSync(join(sample.dir, 'poster.png'), bytes)
+    await page.locator('.capsule').click()
     await img.click()
     const field = page.getByLabel('标注意见')
     await field.fill('定位')
-    await field.press('Enter')
+    await submitNote(page)
     await expect(field).toHaveCount(0)
     expect(sample.cli('annotate', delivery.ref).annotations.at(-1)?.positions[0].type).toBe('point')
   }
@@ -100,7 +101,7 @@ test('a stable semantic location checks the sample context even when rendered te
   await el.click()
   const editor = page.getByLabel('标注意见')
   await editor.fill('反馈 A')
-  await editor.press('Enter')
+  await submitNote(page)
   await expect(editor).toHaveCount(0)
   const [note] = sample.cli('annotate', two.ref).annotations
   expect(note.positions[0]).toMatchObject({ type: 'element', selector: '[data-testid="title"]' })

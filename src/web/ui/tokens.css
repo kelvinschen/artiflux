@@ -17,8 +17,6 @@
   --paper: #fff;
   --well: #f2f2f1;
   --rule: #e9e9e8;
-  /* The edge of a field has to be visible by itself. */
-  --field: color-mix(in srgb, var(--ink) 54%, white);
   --hover: rgb(33 31 27 / 5%);
   --ink: #232324;
   --sub: #565558;
@@ -48,6 +46,7 @@
   --pill: 999px;
 
   --hairline: 0 0 0 1px rgb(27 31 44 / 7.5%);
+  --shadow-field: inset 0 1px 3px rgb(28 32 52 / 7%), 0 1px 1px rgb(28 32 52 / 4%);
   --shadow-sm: var(--hairline), 0 1px 1px rgb(28 32 52 / 4%), 0 2px 4px -1px rgb(28 32 52 / 7%);
   --shadow-md:
     var(--hairline), 0 1px 2px rgb(28 32 52 / 5%), 0 3px 6px -2px rgb(28 32 52 / 8%),

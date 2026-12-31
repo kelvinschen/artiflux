@@ -9,37 +9,48 @@ test('the keyboard alone can mark a page, a document and a picture', async ({ pa
   const guest = page.frameLocator('iframe[title=Artifact]')
   await expect(guest.locator('#seat')).toBeVisible()
   const field = page.getByLabel('标注意见')
-  async function note(text: string) {
-    await field.fill(text)
-    await field.press('Enter')
+  async function note(text: string, shortcut: string) {
+    await expect(field).toBeFocused()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press(shortcut)
     await expect(field).toHaveCount(0)
+    await expect(page.locator('.capsule')).toHaveAttribute('aria-pressed', 'false')
   }
+  await page.keyboard.press('a')
+  await expect(guest.locator('h1')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(guest.locator('h1')).not.toHaveAttribute('tabindex')
   await page.keyboard.press('a')
   await expect(guest.locator('h1')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(guest.locator('#seat')).toBeFocused()
   await page.keyboard.press('Enter')
-  await note('页面里的意见')
-  // Marking goes on from the same place.
+  await expect(field).toBeFocused()
+  await page.keyboard.insertText('页面里的意见')
+  await page.keyboard.press('Enter')
   await expect(guest.locator('#seat')).toBeFocused()
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('a')
+  await expect(page.locator('.capsule')).toHaveAccessibleName('标注 1')
+  await page.keyboard.press('a')
+  await page.getByRole('button', { name: '提交 1' }).press('Enter')
   await expect(page.locator('.capsule')).toHaveAttribute('aria-pressed', 'false')
 
   await page.goto(`${url}?file=review.md`)
   await expect(page.locator('.prose h1')).toBeVisible()
   await page.keyboard.press('a')
   await expect(page.locator('.prose h1')).toBeFocused()
+  await expect(page.locator('.capsule .multi-hint')).toHaveText('Shift 多选')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await note('文档里的意见')
-  await page.keyboard.press('Escape')
+  await note('文档里的意见', 'Control+Enter')
 
   await page.goto(`${url}?file=route.svg`)
   await expect(page.locator('.picture img')).toBeVisible()
   await page.keyboard.press('a')
   await expect(page.locator('.picture')).toBeFocused()
+  await expect(page.locator('.picture')).toHaveCSS('outline-style', 'none')
   await page.keyboard.press('Enter')
-  await note('整张图的意见')
+  await note('整张图的意见', 'Meta+Enter')
 
   const notes = sample.cli('annotate', ref).annotations
   expect(notes.map((n) => [n.text, n.target, n.positions[0]?.type])).toEqual([
@@ -66,10 +77,10 @@ test('mouse and arrow keys share one highlight and Enter picks that block', asyn
   await expect(heading).toHaveCSS('background-color', rest)
   await expect(paragraph).not.toHaveCSS('background-color', rest)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.composer .between')).toHaveText('L3')
+  await expect(page.locator('.composer-head')).toHaveText('L3')
 })
 
-test('A toggles marking outside the editor', async ({ page, sample }) => {
+test('A toggles marking outside the editor and keeps staged notes private', async ({ page, sample }) => {
   await page.goto(`${sample.url}?file=review.md`)
   const mark = page.locator('.capsule')
   await expect(page.locator('.prose h1')).toBeVisible()
@@ -83,6 +94,11 @@ test('A toggles marking outside the editor', async ({ page, sample }) => {
   await expect(field).toBeFocused()
   await page.keyboard.press('a')
   await expect(field).toHaveValue('a')
+  await page.keyboard.press('Enter')
+  await expect(mark).toHaveAccessibleName('提交 1')
+  await page.keyboard.press('a')
+  await expect(mark).toHaveAccessibleName('标注 1')
+  expect(sample.cli('annotate', sample.ref).annotations).toEqual([])
 })
 
 test('Escape leaves the capsule and a dismissed menu trigger at rest without losing focus', async ({

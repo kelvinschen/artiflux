@@ -35,16 +35,16 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
   const [side, setSide] = useState(() => location.pathname.includes('/note@'))
   const [reveal, setReveal] = useState<Reveal>()
   const toggle = useRef<HTMLButtonElement>(null)
-  const annotating = useAnnotating(view.ref, file, side)
-  const { mark, setMark, selection, leave } = annotating
+  const annotating = useAnnotating(view.ref, file, side, !!moved)
+  const { mark, setMark, selection, leave, batch } = annotating
   function unsubmitted() {
     const other = Array.from(
-      document.querySelectorAll<HTMLTextAreaElement>(
-        '.composer:not([inert]) textarea,.thread textarea,.remark textarea',
-      ),
+      document.querySelectorAll<HTMLTextAreaElement>('.composer:not([inert]) textarea,.thread textarea'),
       (field) => field.value.trim(),
     )
-    return other.filter(Boolean).join('\n\n')
+    return [...batch.notes.map((n) => `${n.target ?? '整个版本'}\n${n.message}`), ...other]
+      .filter(Boolean)
+      .join('\n\n')
   }
   const [teamPage, setTeamPage] = useState<string>()
   useEffect(() => {
@@ -53,6 +53,9 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
     if (unsubmitted()) setTeamPage(page)
     else location.replace(page)
   }, [moved])
+  useEffect(() => {
+    if (batch.save.isError && !selection) setSide(true)
+  }, [batch.save.error])
   const pending = view.pending ?? []
   const kind = format(file)
   const lines = source || kind === 'markdown' || kind === 'data'
@@ -131,7 +134,9 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
         />
         {!readonly && !(original && source) && files.has(file) && (
           <MarkButton
-            keys={mark === 'keys'}
+            batch={batch}
+            editing={!!selection}
+            side={side}
             multi={lines}
             html={kind === 'html' && !source}
             selectable={!fileOnly}
@@ -191,6 +196,7 @@ export function Workspace({ view, original, moved }: { view: Delivery; original?
         <AnimatePresence initial={false}>
           {side && !draft && (
             <Notes
+              batch={batch}
               pending={pending}
               results={view.results}
               selected={linked}

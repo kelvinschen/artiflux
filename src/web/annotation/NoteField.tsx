@@ -4,10 +4,10 @@ import type { useReviewWrite } from './useReviewWrite.ts'
 interface Props extends Omit<ComponentProps<'textarea'>, 'onChange' | 'readOnly'> {
   save: Pick<ReturnType<typeof useReviewWrite>, 'locked' | 'isError' | 'reset'>
   onText: (text: string) => void
+  onComplete?: () => void
 }
 
-/** Where words are written. Enter submits the form around it. */
-export function NoteField({ save, onText, onKeyDown, ...props }: Props) {
+export function NoteField({ save, onText, onComplete, onKeyDown, ...props }: Props) {
   return (
     <textarea
       {...props}
@@ -20,6 +20,7 @@ export function NoteField({ save, onText, onKeyDown, ...props }: Props) {
         onKeyDown?.(e)
         if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
         e.preventDefault()
+        if (onComplete && (e.metaKey || e.ctrlKey)) return onComplete()
         e.currentTarget.form?.requestSubmit()
       }}
     />

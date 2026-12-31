@@ -1,6 +1,6 @@
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 test('a selection opens one focused editor, dismisses without clicking through and saves to the CLI', async ({
   page,
@@ -16,6 +16,11 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await mark.click()
   await seat.click()
   await expect(editor).toBeFocused()
+  const context = page.locator('.composer details > code')
+  await expect(context).toBeHidden()
+  await page.locator('.composer summary').click()
+  await expect(context).toBeVisible()
+  await expect(context).toContainText('night-028')
   await editor.fill('取消这条')
   await page.keyboard.press('Escape')
   await expect(editor).toHaveCount(0)
@@ -29,7 +34,7 @@ test('a selection opens one focused editor, dismisses without clicking through a
 
   await seat.click()
   await editor.fill('余票太暗')
-  await editor.press('Enter')
+  await submitNote(page)
   await expect(editor).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
   await expect(radio).toBeChecked()
@@ -48,7 +53,7 @@ test('a selection opens one focused editor, dismisses without clicking through a
     text: '余票太暗',
   })
 
-  await mark.click()
+  await expect(mark).toHaveAttribute('aria-pressed', 'false')
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.getByRole('button', { name: '回复', exact: true }).click()
   await page.getByPlaceholder('写下回复…').fill('已提亮')
@@ -72,7 +77,7 @@ test('reduced motion shows the confirmation in place and a new pick interrupts i
   const field = page.getByLabel('标注意见')
   await field.fill('核对标题')
   const from = (await page.locator('.floating-editor').boundingBox())!
-  await field.press('Enter')
+  await submitNote(page)
   const receipt = page.getByRole('status').filter({ hasText: '已提交' })
   await expect(receipt).toBeVisible()
   const pill = (await receipt.boundingBox())!
@@ -80,6 +85,7 @@ test('reduced motion shows the confirmation in place and a new pick interrupts i
   expect(pill.x + pill.width / 2).toBeCloseTo(from.x + from.width / 2, 0)
   expect(pill.height).toBeLessThan(from.height)
   await expect(receipt).toHaveCSS('pointer-events', 'none')
+  await page.locator('.capsule').click()
   await page.locator('.prose li').first().click()
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')
@@ -317,8 +323,11 @@ test('a pending save keeps the selection, input and retry through Escape and out
 }) => {
   await page.goto(`${sample.url}?file=style.css`)
   await page.locator('.capsule').click()
-  await page.locator('[data-source="3"]').click()
   const editor = page.getByLabel('标注意见')
+  await page.locator('[data-source="2"]').click()
+  await editor.fill('调整背景')
+  await editor.press('Enter')
+  await page.locator('[data-source="3"]').click()
   await editor.fill('点击后按 Esc')
   await page.route(
     '**/api/complete',
@@ -329,7 +338,8 @@ test('a pending save keeps the selection, input and retry through Escape and out
     },
     { times: 1 },
   )
-  await page.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(page.getByRole('button', { name: '提交 2' })).toBeEnabled()
+  await editor.press('Control+Enter')
   await expect(page.getByRole('alert')).toHaveText('未收到回执')
   await expect(editor).not.toBeEditable()
   await page.locator('[data-source="1"]').click({ modifiers: ['Shift'] })
@@ -337,9 +347,11 @@ test('a pending save keeps the selection, input and retry through Escape and out
   await expect(page.locator('.line-ink')).toBeVisible()
   await page.getByRole('button', { name: /^标注( ·|$)/ }).press('Enter')
   await expect(editor).toHaveValue('点击后按 Esc')
-  await page.getByRole('button', { name: '重试' }).click()
+  await page.getByRole('button', { name: '重试 2' }).click()
   await expect(editor).toHaveCount(0)
+  await expect(page.locator('.capsule')).toHaveAttribute('aria-pressed', 'false')
   expect(sample.cli('annotate', sample.ref).annotations).toMatchObject([
+    { text: '调整背景', positions: [{ type: 'source', line: 2, end_line: 2 }] },
     { text: '点击后按 Esc', positions: [{ type: 'source', line: 3, end_line: 3 }] },
   ])
 })

@@ -7,7 +7,7 @@
   position: absolute;
   bottom: 21px;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   height: 44px;
   gap: 0;
   padding-inline: 13px;
@@ -16,13 +16,21 @@
   color: var(--ink);
   background-color: var(--paper);
   box-shadow: var(--hairline), var(--tone), var(--cast);
+  transition-property: background-color, color, box-shadow, opacity, translate, scale;
+  transition-duration: var(--expand);
+}
+.capsule[inert] {
+  opacity: 0;
+  translate: -50% 9px;
+  scale: 0.84;
+  pointer-events: none;
 }
 .capsule:hover {
   --cast:
     0 1px 2px rgb(22 29 54 / 6%), 0 3px 5px -1px rgb(22 29 54 / 8%), 0 7px 14px -3px rgb(22 29 54 / 12%),
     0 16px 30px -6px rgb(22 29 54 / 14%);
 }
-.capsule[aria-pressed="true"] {
+.capsule[data-active="true"] {
   --tone: var(--accent-tone);
   --cast:
     0 1px 2px rgb(73 27 11 / 14%), 0 3px 6px -2px rgb(86 30 15 / 15%),
@@ -30,8 +38,28 @@
   color: var(--paper);
   background-color: var(--accent);
 }
+@media (hover: hover) {
+  .capsule[data-active="true"][data-expanded="true"]:enabled:hover:not(:active) {
+    --cast:
+      0 1px 2px rgb(73 27 11 / 12%), 0 4px 7px -2px rgb(86 30 15 / 16%),
+      0 10px 19px -4px rgb(105 38 14 / 22%), 0 19px 35px -7px rgb(91 28 13 / 17%);
+    @media (prefers-reduced-motion: no-preference) {
+      & .lucide-x {
+        rotate: 12deg;
+      }
+      & .lucide-send {
+        translate: 1px -1px;
+      }
+    }
+  }
+}
 .capsule:active {
   box-shadow: var(--control-tone), var(--shadow-md);
+  transition-duration: calc(var(--quick) / 2);
+}
+.capsule[aria-busy="true"]:not([inert]) {
+  opacity: 1;
+  cursor: progress;
 }
 .glyph {
   display: grid;
@@ -43,22 +71,88 @@
 .glyph svg {
   width: 18px;
   height: 18px;
+  transition:
+    rotate var(--quick) var(--ease),
+    translate var(--quick) var(--ease);
 }
-.mark-label,
-.capsule kbd {
-  overflow: hidden;
+.mark-copy {
+  interpolate-size: allow-keywords;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: clip;
+  overflow-clip-margin: 2px;
   opacity: 0;
   width: 0;
   transition:
     width var(--glide) var(--spring),
-    margin var(--glide) var(--spring),
+    margin-left var(--glide) var(--spring),
     opacity var(--quick) var(--ease);
+}
+.mark-copy > * {
+  flex: none;
+}
+.capsule[data-expanded="true"] .mark-copy {
+  width: max-content;
+  margin-left: 7px;
+  opacity: 1;
+}
+.capsule[data-expanded="true"][data-active="false"] .mark-copy:not(:has(.note-count)) {
+  width: calc(2em + 28px);
+}
+.mark-label {
+  animation: mark-in var(--expand) var(--ease);
+}
+.note-count {
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding-inline: 5px;
+  border-radius: var(--pill);
+  background: rgb(255 255 255 / 20%);
+  font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.capsule .note-count {
+  min-width: 21px;
+  height: 21px;
+  color: var(--accent);
+  background: var(--tint);
+  transition: background-color var(--quick);
+  animation: count-in var(--expand) var(--ease) var(--quick) backwards;
+}
+.remark .note-count {
+  animation: count-in var(--glide) var(--ease);
+}
+.capsule[data-active="true"] .note-count {
+  background: var(--paper);
+}
+@keyframes mark-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@keyframes count-in {
+  0% {
+    opacity: 0;
+    scale: 0.65;
+    translate: 0 5px;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.06;
+    translate: 0 -1px;
+  }
 }
 .capsule kbd {
   display: grid;
   place-content: center;
   border-radius: 6px;
   height: 19px;
+  width: 20px;
   font-size: 10.5px;
   color: var(--quiet);
   background: var(--well);
@@ -66,20 +160,7 @@
 .multi-hint kbd {
   min-width: 36px;
 }
-.capsule[data-expanded="true"] .mark-label {
-  margin-left: 7px;
-  width: 2em;
-  opacity: 1;
-}
-.capsule[data-expanded="true"] kbd {
-  margin-left: 10px;
-  width: 19px;
-  opacity: 1;
-}
-.capsule[aria-pressed="true"] .mark-label {
-  width: 3em;
-}
-.capsule[aria-pressed="true"] kbd {
+.capsule[data-active="true"] kbd {
   width: 30px;
   color: var(--paper);
   background: rgb(255 255 255 / 15%);

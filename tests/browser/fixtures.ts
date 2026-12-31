@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { test as base, expect } from '@playwright/test'
+import { test as base, expect, type Page } from '@playwright/test'
 import type { annotate } from '../../src/app/annotations.ts'
 import { Library } from '../../src/app/library.ts'
 import type { Feedback } from '../../src/core/model.ts'
@@ -63,5 +63,12 @@ export const test = base.extend<{ sample: Sample }>({
     }
   },
 })
+
+export async function submitNote(page: Page) {
+  const button = page.getByRole('button', { name: '提交', exact: true })
+  // The expanding editor clips the button even after its position is stable.
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await button.click()
+}
 
 export { expect }

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { Library } from '../../src/app/library.ts'
 import { createAppServer } from '../../src/server/server.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 test('a team signs in, reviews a shared page and answers its agent', async ({ page, browser }, info) => {
   const port = 44900 + info.workerIndex
@@ -59,9 +59,8 @@ test('a team signs in, reviews a shared page and answers its agent', async ({ pa
     await page.locator('.capsule').click()
     await guest.locator('#seat').click()
     await page.getByLabel('标注意见').fill('再亮一点')
-    await page.keyboard.press('Enter')
+    await submitNote(page)
     await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
-    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
     const mine = page.locator('.thread', { hasText: '再亮一点' })
     const theirs = page.locator(`[data-note="${own.id}"]`)

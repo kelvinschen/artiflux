@@ -121,7 +121,7 @@ details[open] > summary .disclosure {
   transform: rotate(90deg);
 }
 /* Not for the JSON tree, which has to measure its rows at once. */
-:is(.rail, .blocked, .discussion) details,
+:is(.rail, .blocked, .discussion, .composer) details,
 details.blocked {
   interpolate-size: allow-keywords;
   &::details-content {
@@ -209,15 +209,19 @@ button.primary:enabled:hover {
   color: var(--paper);
 }
 textarea,
+.field,
+.remark {
+  background: var(--desk);
+  box-shadow: var(--shadow-field);
+}
+textarea,
 .field {
   display: block;
   width: 100%;
-  border: 1px solid var(--field);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--paper);
   color: var(--ink);
-  padding: 9px 11px;
-  outline: none;
+  padding: 10px 12px;
   caret-color: var(--accent);
   font-size: var(--body);
   line-height: 1.6;
@@ -333,7 +337,6 @@ textarea {
   background: var(--paper);
   border-radius: var(--corner);
   box-shadow: var(--shadow-lg);
-  outline: none;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -442,6 +445,9 @@ textarea {
 @media (forced-colors: active) {
   [data-navigating] :focus {
     outline: revert;
+  }
+  :is(textarea, .field, .remark) {
+    border: 1px solid FieldText;
   }
   :is(.version, .capsule, button.primary, .options, .dialog, .notes, .rail, .deliveries, .sign-in) {
     border: 1px solid;

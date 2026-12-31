@@ -6,8 +6,9 @@ import type { PageResult, Version } from '../../core/model.ts'
 import { Resize } from '../Resize.tsx'
 import { Button, Tabs, Tool } from '../ui/index.tsx'
 import { type Note, signature } from './note.ts'
-import { Remark } from './Remark.tsx'
+import { Remark, Staged } from './Remark.tsx'
 import { Discussion, Resolved } from './Resolved.tsx'
+import type { Batch } from './useBatch.ts'
 import './Notes.css'
 
 export type Reveal = { path: string } | { note: string; whole: boolean }
@@ -15,6 +16,7 @@ export type Reveal = { path: string } | { note: string; whole: boolean }
 interface Props {
   /** The delivery that new remarks are about. */
   reference: string
+  batch: Batch
   files: ReadonlySet<string>
   scope: string
   versions: Version[]
@@ -52,6 +54,7 @@ function hold(group: HTMLDetailsElement) {
 
 export function Notes({
   reference,
+  batch,
   files,
   scope,
   versions,
@@ -96,7 +99,7 @@ export function Notes({
   const here = all.filter((n) => n.target === file)
   const groups = [...Map.groupBy(all, (n) => n.target ?? '')].sort(([a], [b]) => a.localeCompare(b))
   const shownResults = results?.filter((r) => whole || r.target === file)
-  const [sent, setSent] = useState<string>()
+  const { sent } = batch
   function release() {
     if (held.size) setRows(pending.map((note) => ({ note, held: false })))
   }
@@ -195,6 +198,7 @@ export function Notes({
           }}
         >
           {editor}
+          <Staged batch={batch} />
           {whole
             ? groups.map(([path, items]) => (
                 <details className="note-group" key={path} open onToggle={(e) => hold(e.currentTarget)}>
@@ -217,7 +221,7 @@ export function Notes({
             arrival={arrival}
             onFocus={onFocus}
           />
-          {!editor && !(whole ? all : here).length && (
+          {!editor && !batch.staged.length && !(whole ? all : here).length && (
             <div className="empty">
               <MessageSquareDashed />
               {whole ? '还没有标注' : '这个文件还没有标注'}
@@ -245,12 +249,9 @@ export function Notes({
             </section>
           )}
         </Tabs.Panel>
-        <Remark
-          reference={reference}
-          file={!whole && files.has(file) ? file : undefined}
-          hidden={Boolean(editor)}
-          onSaved={setSent}
-        />
+        {!editor && (
+          <Remark reference={reference} file={!whole && files.has(file) ? file : undefined} batch={batch} />
+        )}
       </Tabs.Root>
     </m.aside>
   )

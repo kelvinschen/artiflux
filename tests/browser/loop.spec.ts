@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 test('a sandboxed page runs its own modules, data and fonts, and names what is missing', async ({
   page,
@@ -58,7 +58,7 @@ test('a note names the page on screen after a link moved the frame', async ({ pa
   await page.locator('.capsule').click()
   await guest.locator('h1').click()
   await page.getByLabel('标注意见').fill('第二页的标题')
-  await page.keyboard.press('Enter')
+  await submitNote(page)
   await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
   const [note] = sample.cli('annotate', ref).annotations
   expect(note.target).toBe('detail page.html')
@@ -110,13 +110,13 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await page.getByRole('button', { name: '收起标注' }).click()
   await panel.click()
   await expect(remark).toHaveValue('颜色可以了')
-  await remark.press('Enter')
+  await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '颜色可以了' })).toBeInViewport()
   await expect(remark).toHaveValue('')
   await page.getByRole('tab', { name: /^全部文件/ }).click()
   await expect(remark).toHaveAccessibleDescription('关于 整个版本 #2')
   await remark.fill('整版都可以')
-  await remark.press('Enter')
+  await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '整版都可以' })).toBeInViewport()
   const said = sample.cli('annotate', two.ref).annotations
   expect(said.map((n) => [n.text, n.target, n.positions])).toEqual([
@@ -159,7 +159,7 @@ test('data and code reach the agent with the values and lines of the delivered f
     await page.locator('.capsule').click()
     await pick()
     await page.getByLabel('标注意见').fill(file)
-    await page.keyboard.press('Enter')
+    await submitNote(page)
     await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
     return sample.cli('annotate', ref).annotations.at(-1)!.positions[0]
   }

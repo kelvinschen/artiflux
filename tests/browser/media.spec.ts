@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 /** Two seconds of a quiet tone that turns loud half way. */
 function tone() {
@@ -42,7 +42,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   const track = page.locator('.track')
   async function note(text: string) {
     await field.fill(text)
-    await field.press('Enter')
+    await submitNote(page)
     await expect(field).toHaveCount(0)
   }
   const last = () => sample.cli('annotate', ref).annotations.at(-1)!
@@ -61,6 +61,9 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await expect(position).toHaveAttribute('aria-valuetext', /^0:01\.[45]/)
   await expect(page.locator('video')).toHaveJSProperty('seeking', false)
   // The track has the focus now, and the shortcut still works.
+  await page.keyboard.press('Escape')
+  await expect(position).toBeFocused()
+  await expect(track).toHaveCSS('outline-style', 'none')
   await page.keyboard.press('a')
   const video = (await page.locator('video').boundingBox())!
   await page.mouse.move(video.x + video.width * 0.25, video.y + video.height * 0.25)
@@ -77,6 +80,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await click(page, track, 0.25)
   await expect(position).toHaveAttribute('aria-valuetext', /^0:00\.[45]/)
   await expect(page.locator('video')).toHaveJSProperty('seeking', false)
+  await page.locator('.capsule').click()
   await page.locator('video').click()
   // Pulling the handle makes it last, without losing the words or the first frame.
   await field.fill('这一点')
@@ -95,7 +99,8 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await handle.press('ArrowLeft')
   await expect.poll(end).toBeLessThan(pulled)
   await expect(handle).toBeFocused()
-  await field.press('Enter')
+  expect(await handle.evaluate((el) => getComputedStyle(el, '::before').outlineStyle)).toBe('none')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   expect(last().positions[0]).toMatchObject({
     type: 'point',
@@ -114,6 +119,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await page.keyboard.press('Enter')
   await note('这个时刻')
   expect(last().positions).toEqual([{ type: 'time', start: 0.1, end: 0.1 }])
+  await page.locator('.capsule').click()
   const wave = (await track.boundingBox())!
   await page.mouse.move(wave.x + wave.width * 0.75, wave.y + 40)
   await page.mouse.down()
@@ -122,8 +128,6 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await note('这一段太响')
   const span = last()
   expect(span.positions).toEqual([{ type: 'time', start: expect.closeTo(1, 1), end: expect.closeTo(1.5, 1) }])
-  await page.keyboard.press('Escape')
-
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.getByRole('tab', { name: /^全部文件/ }).click()
   await page.getByText('这一块').click()
