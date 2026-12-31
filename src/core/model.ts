@@ -42,6 +42,17 @@ export function positionSummary(p: Position, fullQuote = false) {
   return { type: p.type, line: p.line, end_line: p.end_line, column_name, quote }
 }
 
+export type WatchInput = { ref: string; author: string } & (
+  | {
+      type: 'note'
+      notes: (Pick<Annotation, 'note_ref' | 'target' | 'text' | 'screenshot'> & {
+        positions: ReturnType<typeof positionSummary>[]
+      })[]
+    }
+  | { type: 'reply'; note_ref: string; text: string; status: Status }
+  | { type: 'result'; target: string; key: string; payload: unknown }
+)
+
 export const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const protocol = 1
 

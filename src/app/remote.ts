@@ -65,10 +65,16 @@ export class Remote {
   }
 
   me = () => answer(this.url, parseResponse(this.api.me.$get()))
-  find = (ref: string) => answer(this.url, parseResponse(this.sync.find.$get({ query: { ref } })))
+  find = (ref: string, signal?: AbortSignal) =>
+    answer(this.url, parseResponse(this.sync.find.$get({ query: { ref } }, { init: { signal } })))
   revision = (ref: string) => answer(this.url, parseResponse(this.sync.revision.$get({ query: { ref } })))
   diff = (from: string, to: string) =>
     answer(this.url, parseResponse(this.sync.diff.$get({ query: { from, to } })))
+  inputs = (ref: string, after?: number, signal?: AbortSignal) =>
+    answer(
+      this.url,
+      parseResponse(this.sync.watch.$get({ query: { ref, after: after?.toString() } }, { init: { signal } })),
+    )
   feedback = (ref: string, target?: string) =>
     answer(this.url, parseResponse(this.api.feedback.$get({ query: { ref, target } })))
   annotate = (json: AnnotationInput) => answer(this.url, parseResponse(this.api.annotations.$post({ json })))

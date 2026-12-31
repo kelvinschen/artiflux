@@ -2,11 +2,11 @@
 import { existsSync } from 'node:fs'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
-import { Desk } from '../app/desk.ts'
+import { Desk, type WatchOptions } from '../app/desk.ts'
 import { type DeliveryOptions, Library } from '../app/library.ts'
 import { labelPattern, Problem, requireValue } from '../core/model.ts'
 import { web } from '../paths.ts'
-import { discussion } from './feedback.ts'
+import { discussion, notice } from './feedback.ts'
 import { skill } from './guide.ts'
 import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
@@ -33,7 +33,7 @@ const program: Command = new Command()
   .addHelpText(
     'afterAll',
     `
-  night-review          latest delivery / open notes
+  night-review          latest delivery / open notes / watch all versions
   night-review/v3       one specific version
   night-review/note@5   a single discussion, including replies
   Use an ID or full link to distinguish names on different sites.`,
@@ -217,6 +217,30 @@ program
   })
 
 program
+  .command('watch <ref>')
+  .description('Stream new browser feedback without replaying past submissions')
+  .addOption(new Option('--only <type>', 'filter by type').choices(['note', 'reply', 'result']))
+  .option('--once', 'exit after the first matching submission')
+  .option('--timeout <seconds>', 'exit successfully after this many seconds', (value) => {
+    if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
+    return Number(value)
+  })
+  .addHelpText(
+    'after',
+    `
+  artiflux watch night-review --json
+  artiflux watch night-review/v3 --only note --once --timeout 540
+  artiflux watch night-review/note@5 --once
+
+  With --json, stdout contains one JSON object per line. Notes submitted
+  together share one line. Readiness and errors go to stderr.`,
+  )
+  .action(async (ref: string, options: WatchOptions) => {
+    const ready = () => console.error(plain(`Watching ${ref}`))
+    for await (const input of desk().watch(ref, options, ready)) print(input, () => notice(input))
+  })
+
+program
   .command('share <artifact> [server]')
   .description('Preview or confirm sharing the entire history and feedback')
   .option('--as <name>', 'use this name at both sites on first share')
@@ -305,7 +329,9 @@ try {
     const code = error instanceof Problem ? error.code : error instanceof CommanderError ? 'USAGE' : 'FAILED'
     const message = error instanceof Error ? error.message : String(error)
     if (program.opts().json) {
-      console.log(JSON.stringify({ error: { code, message } }))
+      const output = JSON.stringify({ error: { code, message } })
+      if (program.args[0] === 'watch') console.error(output)
+      else console.log(output)
     } else console.error(plain(`${code}: ${message}`))
     process.exitCode = code === 'USAGE' ? 2 : 1
   }

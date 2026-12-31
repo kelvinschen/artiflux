@@ -339,6 +339,40 @@ test('a partial transfer stays closed, and a lost finish receipt does not re-imp
   assert.equal((await desk.show(local.ref, [])).ref, local.ref)
 })
 
+test('listeners follow a first share by ID with no imported inputs and no duplicate sends', async (t) => {
+  const { lib, put, dir, hub, enrol, url, machine } = await team(t)
+  const { desk } = await enrol('kai', lib)
+  const other = machine('other')
+  const { desk: lin } = await enrol('lin', other)
+  put('index.html', 'page')
+  const { id, ref } = await desk.deliver(dir, { name: 'night-review' })
+  complete(lib, { ref, request_id: 'f'.repeat(24), notes: [{ message: 'before' }] })
+  const ready = Promise.withResolvers<void>()
+  const first = desk.watch('night-review', { only: 'note', once: true, timeout: 6 }, ready.resolve).next()
+  await ready.promise
+  const continuousReady = Promise.withResolvers<void>()
+  const continuous = desk.watch('night-review', { timeout: 6 }, continuousReady.resolve)
+  const pending = continuous.next()
+  await continuousReady.promise
+  annotate(lib, { ref: 'night-review/note@1', message: 'just before sharing' }, 'web', true)
+  const shared = await desk.share(id, url, { as: 'rail-night', yes: true })
+  const secondReady = Promise.withResolvers<void>()
+  const second = lin.watch(shared.url, { once: true, timeout: 6 }, secondReady.resolve).next()
+  await secondReady.promise
+  assert.equal(other.catalog.find(id).directory, null)
+  assert.equal(other.history.head(id), '')
+  await desk.annotate({ ref: 'rail-night/v1', message: 'CLI write' })
+  complete(hub, { ref: 'rail-night/v1', request_id: 'd'.repeat(24), notes: [{ message: 'after' }] }, 'lin')
+  const received = await first
+  assert.deepEqual(received, await second)
+  assert.equal((await pending).value?.type, 'reply')
+  assert.deepEqual(await continuous.next(), received)
+  await continuous.return()
+  assert.ok(received.value?.type === 'note')
+  assert.equal(received.value.notes[0].note_ref, 'rail-night/note@3')
+  assert.equal(received.value.notes[0].text, 'after')
+})
+
 test('a page that answers everything is not mistaken for the server', async (t) => {
   const { lib, dir, put, port, enrol, stop, url } = await team(t)
   const { desk } = await enrol('kyran', lib)

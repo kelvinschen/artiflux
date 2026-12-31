@@ -173,7 +173,7 @@ export function complete(lib: Library, input: BatchInput, author = 'web') {
   const { artifact, current, files } = lib.revision(ref)
   const pinned = fixed({ ...ref, id: artifact.name })
   const notes = input.notes.map((n) => prepareNote(lib, files, n))
-  const first = lib.catalog.create(artifact, current.commit, notes, author, input.request_id)
+  const first = lib.catalog.create(artifact, current.commit, pinned, notes, author, input.request_id)
   return { ref: pinned, notes: notes.map((_, i) => shortRef({ id: artifact.name, note: String(first + i) })) }
 }
 
@@ -199,13 +199,20 @@ export function annotate(lib: Library, input: AnnotationInput, author = 'cli', w
     requireValue(input.target === undefined, 'INVALID_TARGET', 'Replies inherit the original target.')
     const [current] = lib.catalog.notes(id, undefined, note)
     pinned = fixed({ id: name, version: lib.history.number(current.commit) })
-    status = lib.catalog.append(id, note, { action: action ?? 'reply', text: message, author }, request_id)
+    const note_ref = shortRef({ id: name, note })
+    status = lib.catalog.append(
+      id,
+      note,
+      { action: action ?? 'reply', text: message, author },
+      request_id,
+      web ? { ref: pinned, note_ref } : undefined,
+    )
   } else {
     requireValue(!web && !action, 'NOTE_REQUIRED', 'Choose a discussion, e.g. night-review/note@5.')
     pinned = fixed({ ...ref, id: name })
     const { current, files } = lib.revision(ref)
     const at = location(lib, files, { target: input.target ?? ref.file })
-    note = String(lib.catalog.create(artifact, current.commit, [{ location: at, text: message! }], author))
+    note = String(lib.catalog.create(artifact, current.commit, pinned, [{ location: at, text: message! }], author))
   }
   return {
     ref: pinned,
@@ -237,7 +244,7 @@ export function confirmResult(
   )
   return {
     ref: pinned,
-    id: lib.catalog.confirm(artifact.id, current.commit, { target, key, payload, author }, requestId),
+    id: lib.catalog.confirm(artifact.id, current.commit, { target, key, payload, author }, pinned, requestId),
   }
 }
 

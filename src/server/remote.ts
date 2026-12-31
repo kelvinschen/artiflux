@@ -92,6 +92,14 @@ export function remote(lib: Library) {
       return c.json(lib.diff(from, to))
     })
     .get(
+      '/watch',
+      zValidator('query', ref.extend({ after: z.string().regex(/^\d+$/).optional() }), validate),
+      (c) => {
+        const { ref, after } = c.req.valid('query')
+        return c.json(lib.inputs(parseRef(ref, lib.origin), after === undefined ? undefined : Number(after)))
+      },
+    )
+    .get(
       '/snapshot/:id/:version',
       zValidator('param', id.extend({ version: z.string().regex(/^[1-9]\d*$/) }), validate),
       (c) => {

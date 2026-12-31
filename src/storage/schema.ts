@@ -31,6 +31,11 @@ export function createCatalog(path: string) {
     id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, commit_sha TEXT NOT NULL,
     target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE inputs (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+    created INTEGER NOT NULL, data TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX watch ON inputs(artifact,seq);
   CREATE TABLE remotes (url TEXT PRIMARY KEY, token TEXT NOT NULL, author TEXT NOT NULL) STRICT;
   CREATE TABLE tokens (hash TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER) STRICT;
   CREATE UNIQUE INDEX permanent ON tokens(name) WHERE expires IS NULL;

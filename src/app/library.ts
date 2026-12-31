@@ -239,6 +239,15 @@ export class Library {
     }
   }
 
+  inputs(ref: Ref, after?: number) {
+    const { id } = this.catalog.hosted(ref.id)
+    if (after === undefined) {
+      if (ref.version) select(this.history.versions(id), ref.version)
+      if (ref.note) this.catalog.notes(id, undefined, ref.note)
+    }
+    return this.catalog.inputs(id, after)
+  }
+
   revision(ref: Ref) {
     const { id, name, title } = this.catalog.hosted(ref.id)
     const versions = this.history.versions(id)

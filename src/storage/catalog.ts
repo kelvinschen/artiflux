@@ -10,9 +10,11 @@ import {
   type Location,
   type PageResult,
   Problem,
+  positionSummary,
   type Reply,
   requireValue,
   signed,
+  type WatchInput,
 } from '../core/model.ts'
 import { createOnce } from './files.ts'
 import { createCatalog } from './schema.ts'
@@ -310,14 +312,37 @@ export class Catalog {
     })
   }
 
+  /** A short-lived inbox shared by the CLI and HTTP processes. Each listener owns its cursor. */
+  inputs(id: string, after?: number) {
+    if (after === undefined)
+      return {
+        cursor: Number(this.db.prepare('SELECT max(seq) AS seq FROM inputs WHERE artifact=?').get(id)!.seq),
+        inputs: [],
+      }
+    const rows = this.db
+      .prepare('SELECT seq,data FROM inputs WHERE artifact=? AND seq>? ORDER BY seq')
+      .all(id, after)
+    return {
+      cursor: Number(rows.at(-1)?.seq ?? after),
+      inputs: rows.map((row) => JSON.parse(String(row.data)) as WatchInput),
+    }
+  }
+
+  private emit(id: string, input: WatchInput) {
+    const now = Date.now()
+    this.db.prepare('DELETE FROM inputs WHERE created<?').run(now - 3600000)
+    this.db.prepare('INSERT INTO inputs(artifact,created,data) VALUES (?,?,?)').run(id, now, JSON.stringify(input))
+  }
+
   create(
     artifact: Identity,
     commit: string,
+    ref: string,
     notes: { location: Location; text: string; image?: Buffer }[],
     author: string,
     request?: string,
   ) {
-    const { id } = artifact
+    const { id, name } = artifact
     const signature =
       request &&
       digest(
@@ -360,6 +385,18 @@ export class Catalog {
       this.db.prepare('UPDATE artifacts SET last_note=last_note+? WHERE id=?').run(notes.length, id)
       if (request) {
         this.db.prepare('INSERT INTO receipts VALUES (?,?,?,?)').run(id, request, signature!, first)
+        this.emit(id, {
+          type: 'note',
+          ref,
+          author,
+          notes: notes.map(({ location, text }, i) => ({
+            note_ref: `${name}/note@${first + i}`,
+            target: location.target,
+            positions: location.positions.map((p) => positionSummary(p)),
+            screenshot: location.screenshot,
+            text,
+          })),
+        })
       }
       return first
     })
@@ -394,7 +431,13 @@ export class Catalog {
   }
 
   /** Resolve/reopen and the optional message are one mutation, even with concurrent clients. */
-  append(id: string, note: string, reply: Omit<Reply, 'created_at'>, request_id?: string) {
+  append(
+    id: string,
+    note: string,
+    reply: Omit<Reply, 'created_at'>,
+    request_id?: string,
+    web?: { ref: string; note_ref: string },
+  ) {
     return this.write(id, (stamp) => {
       const [saved] = this.notes(id, undefined, note)
       const prior = request_id && saved.replies.find((r) => r.request_id === request_id)
@@ -422,6 +465,8 @@ export class Catalog {
       this.db
         .prepare('UPDATE notes SET status=?,replies=?,updated=? WHERE artifact=? AND id=?')
         .run(status, JSON.stringify(replies), now, id, note)
+      if (web && reply.text)
+        this.emit(id, { type: 'reply', ...web, author: reply.author, text: reply.text, status })
       return status
     })
   }
@@ -507,6 +552,7 @@ export class Catalog {
     id: string,
     commit: string,
     { target, key, payload, author }: Omit<PageResult, 'id' | 'created_at'>,
+    ref: string,
     result = uid(),
   ): string {
     return this.write(id, () => {
@@ -524,7 +570,7 @@ export class Catalog {
           'CONFLICT',
           'This request already recorded a different result.',
         )
-      }
+      } else this.emit(id, { type: 'result', ref, author, target, key, payload })
       return result
     })
   }

@@ -46,6 +46,9 @@ test('stage picks across files, edit, discard and complete on the pinned version
   ])
   expect(saved[0].positions[0]).toMatchObject({ quote: '余 8 张' })
   expect(sample.cli('annotate', v2.ref).annotations).toEqual([])
+  expect(sample.lib.catalog.inputs(v2.id, 0).inputs).toMatchObject([
+    { ref: sample.ref, type: 'note', notes: [{}, {}, {}] },
+  ])
 })
 
 test('pausing preserves the picks until the reviewer finishes from the capsule', async ({ page, sample }) => {
@@ -99,6 +102,16 @@ test('pausing preserves the picks until the reviewer finishes from the capsule',
   await expect(mark).toHaveCSS('width', '44px')
   await expect(mark).toHaveAccessibleName('点选页面元素 标注')
   await guest.locator('[value=accept]').check()
+  const { catalog } = sample.lib
+  expect(catalog.inputs(catalog.find('night-review').id, 0).inputs).toMatchObject([
+    {
+      type: 'note',
+      notes: [
+        { target: 'review.md', text: '调整标题' },
+        { target: 'index.html', text: '余票太暗\n建议提亮' },
+      ],
+    },
+  ])
 })
 
 test('invalid submissions keep the drafts and a lost batch receipt retries exactly once', async ({
@@ -139,4 +152,5 @@ test('invalid submissions keep the drafts and a lost batch receipt retries exact
   await page.getByRole('button', { name: '重试 2' }).click()
   await expect(first).toHaveCount(0)
   expect(sample.cli('annotate', sample.ref).annotations.map((n) => n.text)).toEqual(['标题太小', '第二条'])
+  expect(sample.lib.catalog.inputs(sample.lib.catalog.find('night-review').id, 0).inputs).toHaveLength(1)
 })

@@ -1,8 +1,6 @@
-import { type Annotation, type Feedback, positionSummary } from '../core/model.ts'
+import { type Feedback, positionSummary, type WatchInput } from '../core/model.ts'
 
-type InputNote = Pick<Annotation, 'note_ref' | 'target' | 'text' | 'screenshot'> & {
-  positions: ReturnType<typeof positionSummary>[]
-}
+type InputNote = Extract<WatchInput, { type: 'note' }>['notes'][number]
 
 function location(p: InputNote['positions'][number]) {
   if ('line' in p) {
@@ -67,4 +65,16 @@ export function discussion(data: Feedback) {
   for (const r of data.results ?? [])
     lines.push('', `${r.author}  ${r.target}  ${r.key}  ${JSON.stringify(r.payload)}`)
   return lines
+}
+
+export function notice(input: WatchInput) {
+  const title = `${input.ref} · ${input.author}`
+  if (input.type === 'result')
+    return [`${title} · result`, `${input.target}  ${input.key}  ${JSON.stringify(input.payload)}`]
+  if (input.type === 'reply')
+    return [`${title} · reply`, `${short(input.note_ref)}  ${input.status}`, `  ${indent(input.text)}`]
+  return [
+    `${input.ref} · ${input.notes.length} new · ${input.author}`,
+    ...input.notes.flatMap((note) => noteLines(note)),
+  ]
 }

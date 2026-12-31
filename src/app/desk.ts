@@ -1,7 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { sep } from 'node:path'
-import { type AnnotationInput, type Feedback, Problem, requireValue } from '../core/model.ts'
+import { setTimeout } from 'node:timers/promises'
+import { type AnnotationInput, type Feedback, Problem, requireValue, type WatchInput } from '../core/model.ts'
 import { link, parseRef, type Ref, shortRef } from '../core/refs.ts'
 import { checkDirectory } from '../storage/catalog.ts'
 import { directory } from '../storage/files.ts'
@@ -9,6 +10,12 @@ import { annotate, feedback } from './annotations.ts'
 import { changes, type DeliveryOptions, type Library, receipt, select, serverUrl } from './library.ts'
 import { Remote } from './remote.ts'
 import { share } from './share.ts'
+
+export interface WatchOptions {
+  only?: WatchInput['type']
+  once?: boolean
+  timeout?: number
+}
 
 function summary(changes: Record<string, string>) {
   return Object.entries(changes)
@@ -32,19 +39,19 @@ export class Desk {
     return new Remote(url, known.token, this.author)
   }
 
-  private async resolve(ref: Ref) {
+  private async resolve(ref: Ref, signal?: AbortSignal) {
     const { catalog, origin } = this.lib
     if (!ref.origin) return catalog.resolve(ref.id)
     if (ref.origin === origin) return catalog.find(ref.id)
     const remote = this.connect(ref.origin)
-    const item = await remote.find(ref.id)
+    const item = await remote.find(ref.id, signal)
     catalog.remember(item, remote.url)
     return catalog.find(item.id)
   }
 
-  private async locate(input: string) {
+  private async locate(input: string, signal?: AbortSignal) {
     const ref = parseRef(input)
-    const artifact = await this.resolve(ref)
+    const artifact = await this.resolve(ref, signal)
     return {
       ref: { ...ref, id: artifact.id },
       artifact,
@@ -126,6 +133,40 @@ export class Desk {
     const target = input.target ?? (ref.note ? undefined : ref.file)
     const command = { ...input, ref: shortRef(ref), target }
     return remote ? remote.annotate(command) : annotate(this.lib, command, this.author)
+  }
+
+  /** A process owns just its cursor. A handover drains the local inputs before following the same ID. */
+  async *watch(input: string, options: WatchOptions = {}, ready?: () => void) {
+    const signal = options.timeout ? AbortSignal.timeout(options.timeout * 1000) : undefined
+    try {
+      const found = await this.locate(input, signal)
+      const { ref } = found
+      let remote = found.remote
+      let cursor: number | undefined
+      while (!signal?.aborted) {
+        const moved = !remote && this.lib.catalog.find(ref.id).remote
+        const page = remote
+          ? await remote.inputs(shortRef(ref), cursor, signal)
+          : cursor !== undefined || moved
+            ? this.lib.catalog.inputs(ref.id, cursor)
+            : this.lib.inputs(ref)
+        if (cursor === undefined) ready?.()
+        cursor = page.cursor
+        for (const item of page.inputs) {
+          if (options.only && options.only !== item.type) continue
+          if (ref.version && ref.version !== parseRef(item.ref).version) continue
+          if (ref.note && (item.type !== 'reply' || ref.note !== parseRef(item.note_ref).note)) continue
+          yield item
+          if (options.once) return
+        }
+        if (moved) {
+          remote = this.connect(moved)
+          cursor = 0
+        } else await setTimeout(remote ? 1000 : 250, undefined, { signal })
+      }
+    } catch (error) {
+      if (!signal?.aborted) throw error
+    }
   }
 
   async share(input: string, address?: string, options: { yes?: boolean; as?: string } = {}) {
