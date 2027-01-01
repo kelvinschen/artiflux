@@ -1,38 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="416" viewBox="0 0 1120 416">
-  <title>湖畔快线 LH 028 夜间车票</title>
+  <title>湖畔快线 LH 032 · 周五末班车单人票</title>
   <defs>
-    <pattern id="water" width="84" height="12" patternUnits="userSpaceOnUse">
-      <path d="M0 6Q21 0 42 6T84 6" fill="none" stroke="#628784" stroke-width="1.4" opacity=".66"/>
+    <clipPath id="ticket">
+      <path d="M24 0H835a17 17 0 0 0 34 0h227q24 0 24 24v368q0 24-24 24H869a17 17 0 0 0-34 0H24q-24 0-24-24V24Q0 0 24 0Z"/>
+    </clipPath>
+    <pattern id="barcode" width="35" height="68" patternUnits="userSpaceOnUse">
+      <path stroke="#20293c" stroke-width="3" d="M2 0v68M12 0v68M20 0v68M25 0v68M32 0v68"/>
+      <path stroke="#20293c" stroke-width="1" d="M6 0v68M8 0v68M16 0v68M28 0v68"/>
     </pattern>
-    <clipPath id="ticket"><rect width="1120" height="416" rx="19"/></clipPath>
   </defs>
-  <g clip-path="url(#ticket)" font-family="system-ui, sans-serif" fill="#f8f5e7">
-    <rect width="1120" height="416" fill="#18373a"/>
-    <circle cx="764" cy="103" r="55" fill="#f5cc82"/>
-    <path d="m490 229 95-109 66 44 71-67 97 73 57-48 68 139H490" fill="#497a76"/>
-    <path d="m341 261 198-120 80 37 52-36 96 47 120-72v144" fill="#2d5959"/>
-    <path d="m0 199 108-49 95 56 142-45 181 47 72-31 125 50 141-46v93H0" fill="#204749"/>
-    <path d="M0 234h865v152H0z" fill="url(#water)"/>
-    <path d="M0 301h864v115H0z" fill="#112e31"/>
-    <path d="M64 235H800" stroke="#f5cc82" stroke-width="3"/>
-    <g stroke="#f5cc82" fill="#153234" stroke-width="5">
-      <circle cx="64" cy="235" r="10"/><circle cx="800" cy="235" r="10"/>
+  <g clip-path="url(#ticket)" font-family="system-ui, sans-serif" fill="#faf5e8">
+    <rect width="1120" height="416" fill="#20293c"/>
+    <circle cx="705" cy="73" r="92" fill="#ffce85"/>
+    <path d="M287 149l157-75 95 25 62-51 51 26 48-28 94 83 58-32v71H287Z" fill="#5b5482"/>
+    <path d="M225 160l212-42 50 23 98-63 52 33 32-11 70 35 113-81v114H225Z" fill="#353c64"/>
+    <path d="M0 156h852v260H0zm338 0 194-35 80 17 92-26 74 21 74-27v51Z" fill="#20293c"/>
+    <text x="52" y="70" letter-spacing="5" font-size="26" font-weight="600" fill="#ffce85">湖畔快线</text>
+    <text x="52" y="114" fill="#c7cfe2" font-size="22">周五 · 末班车</text>
+    <g font-size="38"><text x="52" y="225">白桦湖</text><text x="794" y="225" text-anchor="end">落松北</text></g>
+    <g font-size="88" font-weight="640"><text x="48" y="335">22:10</text><text x="800" y="335" text-anchor="end">22:52</text></g>
+    <path d="M330 268h178l-14-12m14 12-14 12" stroke="#ffce85" fill="none" stroke-width="4"/>
+    <text x="420" y="320" font-size="21" text-anchor="middle" fill="#c7cfe2">直达 · 42 分钟</text>
+    <rect x="852" width="268" height="416" fill="#ffdfa7"/>
+    <path d="M852 17v382" stroke="#927b61" stroke-width="3" stroke-dasharray="6 8"/>
+    <g text-anchor="middle" fill="#20293c">
+      <text x="986" y="79" font-size="32" font-weight="650">LH 032</text>
+      <text x="986" y="140" font-size="23">二等座 · 1 人</text>
+      <text x="986" y="227" font-size="68" font-weight="650">¥42</text>
+      <rect x="905" y="273" width="162" height="62" fill="url(#barcode)"/>
+      <text x="986" y="374" font-size="17" letter-spacing="3">样票 · 仅供评审</text>
     </g>
-    <path d="m420 230 26 5-26 5 5-5Z" fill="#f5cc82"/>
-    <text x="54" y="63" letter-spacing="6" font-size="21" fill="#f5cc82">湖畔快线</text>
-    <text x="54" y="141" font-weight="640" font-size="58">白桦湖  →  落松北</text>
-    <text x="54" y="188" font-size="20" letter-spacing="3" fill="#bdd4cf">直达 · 42 分钟</text>
-    <g font-size="32" font-weight="560">
-      <text x="54" y="370">20:15</text><text x="807" y="370" text-anchor="end">20:57</text>
-    </g>
-    <rect x="864" width="256" height="416" fill="#f2ecd9"/>
-    <g text-anchor="middle" fill="#173537">
-      <text x="992" y="69" font-size="28" font-weight="640">LH 028</text>
-      <text x="992" y="161" font-size="22">二等座</text>
-      <text x="992" y="239" font-size="62" font-weight="600">¥ 38</text>
-      <text x="992" y="345" font-size="17" letter-spacing="4">夜间班次</text>
-    </g>
-    <path d="M864 0v416" stroke="#c5bfac" stroke-width="3" stroke-dasharray="5 8"/>
-    <circle cx="864" r="15" fill="white"/><circle cx="864" cy="416" r="15" fill="white"/>
   </g>
 </svg>

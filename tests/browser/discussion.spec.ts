@@ -25,7 +25,7 @@ test('a long discussion keeps the question and recent replies together in a narr
   const thread = page.locator('.thread')
   const source = thread.locator('.location')
   await expect(source).toHaveAccessibleName(/review\.md L5–L7$/)
-  await expect(source).toHaveAccessibleDescription(/票价颜色应保持不变/)
+  await expect(source).toHaveAccessibleDescription(/把人数加到 4 人/)
   const quote = source.locator('.quote')
   expect(await quote.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
   await expect(thread.locator('.original .opinion')).toHaveText('核对余票')
@@ -80,9 +80,11 @@ test('the compact multi-selection still lets the reviewer jump to every excerpt'
   await expect(excerpts).toHaveCount(4)
   await excerpts.last().click()
   await expect(page.locator('.line-ink')).toBeVisible()
-  const row = await page.locator('[data-source="15"]').boundingBox()
-  const ink = await page.locator('.line-ink').boundingBox()
-  expect(ink!.y).toBeCloseTo(row!.y, 0)
+  const offset = await page.locator('.line-ink').evaluate((ink) => {
+    const row = document.querySelector('[data-source="15"]')!
+    return ink.getBoundingClientRect().top - row.getBoundingClientRect().top
+  })
+  expect(offset).toBeCloseTo(0, 0)
 })
 
 test('one continuous resolved list keeps pending in view and filters by file and version', async ({

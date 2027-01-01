@@ -20,7 +20,7 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await expect(context).toBeHidden()
   await page.locator('.composer summary').click()
   await expect(context).toBeVisible()
-  await expect(context).toContainText('night-028')
+  await expect(context).toContainText('LH 028')
   await editor.fill('取消这条')
   await page.keyboard.press('Escape')
   await expect(editor).toHaveCount(0)
@@ -47,7 +47,7 @@ test('a selection opens one focused editor, dismisses without clicking through a
         type: 'element',
         quote: '余 8 张',
         selector: '#night-seat',
-        context: { sampleId: 'night-028', theme: 'dark' },
+        context: { train: 'LH 028', departure: '20:15', passengers: 2, remaining: 8 },
       },
     ],
     text: '余票太暗',
@@ -67,6 +67,39 @@ test('a selection opens one focused editor, dismisses without clicking through a
     { action: 'reopen', author: 'web' },
   ])
   await expect(radio).toBeChecked()
+})
+
+test('a sold-out train keeps the selected trip with the note and checks the next train for the whole party', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(sample.url)
+  const guest = page.frameLocator('iframe[title=Artifact]')
+  await guest.getByRole('button', { name: /21:05/ }).click()
+  const later = guest.getByRole('button', { name: /改乘 22:10/ })
+  await page.locator('.capsule').click()
+  await later.click()
+  await page.getByLabel('标注意见').fill('改乘要多花多少钱？')
+  await submitNote(page)
+  await expect(page.getByLabel('标注意见')).toHaveCount(0)
+  const [note] = sample.cli('annotate', sample.ref).annotations
+  expect(note.positions).toMatchObject([
+    {
+      selector: '#later',
+      context: { train: 'LH 030', departure: '21:05', passengers: 2, remaining: 0 },
+    },
+  ])
+  await later.click()
+  await expect(guest.getByText('¥84')).toBeVisible()
+  const plus = guest.getByRole('button', { name: '增加人数' })
+  await plus.click()
+  await expect(guest.getByText('¥126')).toBeVisible()
+  await plus.click()
+  await expect(guest.getByText('还差 1 张票')).toBeVisible()
+  await guest.getByRole('button', { name: /21:05/ }).click()
+  await expect(later).toBeHidden()
+  await guest.getByRole('button', { name: '减少人数' }).click()
+  await expect(later).toBeVisible()
 })
 
 test('reduced motion shows the confirmation in place and a new pick interrupts it', async ({ page, sample }) => {
@@ -130,7 +163,7 @@ test('the host confirms a proposed result and a failed write stays available for
       id: ids[0],
       key: 'visual_review',
       target: 'index.html',
-      payload: { decision: 'accept', sampleId: 'night-028' },
+      payload: { decision: 'accept', train: 'LH 028', departure: '20:15', passengers: 2, remaining: 8 },
     },
   ])
 })
@@ -287,7 +320,7 @@ test('folding the file rail preserves the live page', async ({ page, sample }) =
   await expect(radio).toBeChecked()
   await file.click()
   await expect(file).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('heading', { name: '湖畔快线 · 夜间模式验收' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '湖畔快线 · 周五晚班评审' })).toBeVisible()
 })
 
 test('a busy or hidden HTML preview declines a proposal and can still submit later', async ({ page, sample }) => {

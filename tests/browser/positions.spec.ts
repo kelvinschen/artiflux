@@ -82,7 +82,7 @@ test('Markdown drags starting in the page margin open an anchored editor for the
   await page.mouse.down()
   await page.mouse.move(li.x + 102, li.y + li.height / 2, { steps: 8 })
   const quote = await page.evaluate(() => getSelection()?.toString().trim())
-  expect(quote).toContain('请检查车次')
+  expect(quote).toContain('周五下班')
   expect(quote).toContain('核对余票')
   await page.mouse.up()
   await expect(field).toBeFocused()

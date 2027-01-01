@@ -31,7 +31,7 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   expect(note.positions[0]).toMatchObject({
     type: 'region',
     selector: '[aria-label="余票信息"]',
-    context: { sampleId: 'night-028' },
+    context: { train: 'LH 028', passengers: 2 },
   })
   expect(note.screenshot?.width).toBeGreaterThan(260)
   expect(bytes.length).toBeGreaterThan(1000)

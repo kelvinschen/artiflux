@@ -3,51 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>湖畔快线 · 夜间余票验收</title>
+  <title>湖畔快线 · 周五下班，坐哪一班？</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <main>
-  <header>
-    <div class="line"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 15 10 5l4 6 3-4 7 8M3 19q5-2 10 0t10 0M6 23h14"/></svg>湖畔快线</div>
-    <span>夜间模式验收</span>
-  </header>
   <article aria-label="余票信息">
-    <div class="row"><b>LH 028</b><span>今日 · 直达</span></div>
-    <div class="route">
-      <div><time>20:15</time>白桦湖</div>
-      <div class="duration">42 分钟<div></div></div>
-      <div><time>20:57</time>落松北</div>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 11h14M12 3v8M9 18l-3 4m9-4 3 4M8 21h8M9 14.5h.1m5.9 0h.1"/>
+        </svg>
+        湖畔快线
+      </div>
+      <h1>白桦湖 <svg width="34" height="16" viewBox="0 0 34 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 8h30m-7-7 7 7-7 7"/></svg> 落松北</h1>
+      <p>周五晚班 · 直达 42 分钟</p>
+    </header>
+
+    <div class="times" role="group" aria-label="选择出发时间">
+      <button data-id="LH 028" data-arrival="20:57" data-fare="38" data-seats="8">
+        <time>20:15</time><span id="night-seat"></span>
+      </button>
+      <button data-id="LH 030" data-arrival="21:47" data-fare="38" data-seats="0">
+        <time>21:05</time><span></span>
+      </button>
+      <button data-id="LH 032" data-arrival="22:52" data-fare="42" data-seats="3">
+        <time>22:10</time><span></span>
+      </button>
     </div>
-    <div class="row fare"><span>二等座</span><b id="night-seat">余 8 张</b><strong>¥ 38</strong><button disabled>候补</button></div>
+
+    <div class="booking">
+      <div>
+        <b id="train"></b>
+        <p>二等座 · <span id="fare"></span> / 人</p>
+      </div>
+      <div class="stepper" role="group" aria-label="乘车人数">
+        <button id="minus" aria-label="减少人数">−</button>
+        <b id="count"></b>
+        <button id="plus" aria-label="增加人数">+</button>
+      </div>
+    </div>
+
+    <footer aria-live="polite">
+      <div>
+        <strong id="total"></strong>
+        <p id="hint"></p>
+      </div>
+      <button id="later" hidden></button>
+    </footer>
   </article>
-  <section>
-    <h1>余票数字是否足够清晰？</h1>
-    <p>对照票价判断文字的可读性。你也可以直接标注上面的数字。</p>
+
+  <section aria-labelledby="question">
+    <div class="brief">
+      <div class="eyebrow">原型评审</div>
+      <h2 id="question">没票了，怎么办？</h2>
+      <p class="story">周五下班，你和朋友九点才到站。选 <b>21:05</b>，改乘前能看出两人要多花多少钱吗？</p>
+    </div>
+    <aside>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true">
+        <path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2ZM9 10.5h6m-3-3v6"/>
+      </svg>
+      <p id="tip">点底部标注按钮，再点「改乘」或框选提示。车次和人数会随意见保存。</p>
+    </aside>
     <form>
-      <label><input type="radio" value="accept" name="decision" required>清晰</label>
-      <label><input type="radio" value="revise" name="decision" required>需要提亮</label>
-      <button type="submit">提交选择</button>
+      <fieldset>
+        <legend>这版提示够清楚吗？</legend>
+        <label><input type="radio" name="decision" value="accept" required>很清楚</label>
+        <label><input type="radio" name="decision" value="revise">需要调整</label>
+      </fieldset>
+      <button class="send" type="submit">提交选择 <span aria-hidden="true">→</span></button>
+      <output aria-live="polite"></output>
     </form>
-    <output aria-live="polite"></output>
   </section>
 </main>
 <script>
-  const context = { sampleId: 'night-028', theme: 'dark' }
-  window.artiflux?.setContext(context)
-  const output = document.querySelector('output')
-  document.querySelector('form').addEventListener('submit', async event => {
+  const find = id => document.getElementById(id)
+  const times = [...document.querySelectorAll('.times button')]
+  const form = document.querySelector('form')
+  const output = form.querySelector('output')
+  const later = find('later')
+  let passengers = 2
+  let selected = times[0]
+  let trip
+
+  function render() {
+    const { id, fare, arrival, seats } = selected.dataset
+    const remaining = Number(seats)
+    trip = { train: id, departure: selected.querySelector('time').textContent, passengers, remaining }
+    window.artiflux?.setContext(trip)
+    for (const button of times) button.setAttribute('aria-pressed', button === selected)
+    find('train').textContent = id + ' · ' + arrival + ' 到达'
+    find('fare').textContent = '¥' + fare
+    find('count').textContent = passengers + ' 人'
+    find('minus').disabled = passengers === 1
+    find('plus').disabled = passengers === 4
+
+    const enough = remaining >= passengers
+    const next = times.slice(times.indexOf(selected) + 1).find(button => Number(button.dataset.seats) >= passengers)
+    later.hidden = enough || !next
+    if (!later.hidden) {
+      later.textContent = '改乘 ' + next.querySelector('time').textContent + ' →'
+      later.onclick = () => {
+        selected = next
+        render()
+        next.focus()
+      }
+    }
+    if (enough) {
+      find('total').textContent = '¥' + fare * passengers
+      find('hint').textContent = passengers + ' 人合计 · 可直接购票'
+    } else if (remaining === 0) {
+      find('total').textContent = '本班已售罄'
+      find('hint').textContent = next ? '可登记候补，或改乘下一班' : '可登记候补，后续班次余票不足'
+    } else {
+      find('total').textContent = '还差 ' + (passengers - remaining) + ' 张票'
+      find('hint').textContent = '暂时无法一起购票，售罄后开放候补'
+    }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      find('total').animate([{ opacity: .4, transform: 'translateY(3px)' }, {}], { duration: 180, easing: 'ease-out' })
+    }
+    output.textContent = ''
+  }
+
+  for (const button of times) {
+    const seats = Number(button.dataset.seats)
+    button.querySelector('span').textContent = seats ? '余 ' + seats + ' 张' : '已售罄'
+    button.onclick = () => {
+      selected = button
+      render()
+    }
+  }
+  find('minus').onclick = () => { passengers--; render() }
+  find('plus').onclick = () => { passengers++; render() }
+  render()
+
+  if (!window.artiflux) {
+    find('tip').textContent = '这是试用页面。用 Artiflux 交付后，可以标注具体位置、提交选择。'
+    form.querySelector('.send').textContent = '预览选择'
+  }
+  form.onchange = () => { output.textContent = '' }
+  form.onsubmit = async event => {
     event.preventDefault()
-    const decision = new FormData(event.currentTarget).get('decision')
-    const payload = { ...context, decision }
-    if (!window.artiflux?.submit) {
-      output.textContent = '本地试用，可复制以下内容\n' + JSON.stringify(payload)
+    const payload = { ...trip, decision: form.elements.decision.value }
+    if (!window.artiflux) {
+      output.textContent = JSON.stringify(payload)
       return
     }
     const saved = await window.artiflux.submit('visual_review', payload)
     output.textContent = saved ? '选择已提交' : '已取消，可以重新选择'
-  })
+  }
 </script>
 </body>
 </html>
-

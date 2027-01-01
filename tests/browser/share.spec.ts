@@ -159,7 +159,7 @@ test('authorize this CLI, preview a share, then move the history without losing 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto(local)
     await page.evaluate(() => navigator.clipboard.writeText('原文'))
-    const decision = page.frameLocator('iframe').getByLabel('需要提亮')
+    const decision = page.frameLocator('iframe').getByLabel('需要调整')
     await decision.check()
     await page.getByRole('button', { name: /^标注 ·/ }).click()
     await page.getByLabel('直接写一条').fill('未提交')

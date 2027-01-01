@@ -2,23 +2,27 @@
 
 把一个目录交付给人或任意 Agent 查看。人可以在网页上随手点选位置，留下想法或疑问，Agent 可以仅凭一个引用找回当时的文件和讨论。两者看到同一份数据，均可回复、解决和重开标注。标注不等于修改要求，Agent 可以只回答问题。数据默认只在本机，需要和别人一起评审时，用 `share` 把同一条历史移交到自己部署的团队服务器。
 
-**[架构设计](ARCHITECTURE.md)** · [设计指引](DESIGN.md) · [查看验收样例](examples/night-review/index.html) · [CLI 命令](src/cli/main.ts) · [Agent Skill](skills/artiflux/SKILL.md)
+**[架构设计](ARCHITECTURE.md)** · [设计指引](DESIGN.md) · [周五晚班评审样例](examples/night-review/review.md) · [CLI 命令](src/cli/main.ts) · [Agent Skill](skills/artiflux/SKILL.md)
 
 交付以目录为单位。文件、图片和页面资源跟随同一次 Git 快照，讨论始终指向当时的原件。CLI 可独立工作，Web 提供预览、精确标注和版本对比。
 
 ## 三步开始评审
+
+周五下班，你和朋友九点才到站，21:05 的车却卖完了。Agent 做了一个[选票原型](examples/night-review/index.html)，想请你看看它推荐的下一班车是否合适。车次是虚构的，提交的反馈会保存在本机。
 
 准备 Node.js 24、pnpm 11 和 Git。在项目根目录运行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm artiflux deliver examples/night-review --name night-review --title '夜间余票' --file review.md
+pnpm artiflux deliver examples/night-review --name night-review --title '湖畔快线 · 周五晚班评审' -m '试试售罄后怎么换班'
 ```
 
-1. 打开返回的 `/a/night-review/v1` 链接。按 `A` 选择文字，写好意见后在输入框里点「提交」或按 `⌘/Ctrl + Enter`。还有下一条就点「标注」或按 `Enter` 暂存，最后一起提交。
-2. `pnpm artiflux annotate night-review` 读取跨版本未解决的标注和最新版页面结果。希望会话继续接收新输入时，让它提前启动 `pnpm artiflux watch night-review`。
-3. 修改原目录后再次运行 `pnpm artiflux deliver examples/night-review -m '提亮余票'`。历史沿用同一名字，旧标注仍指向原件。
+1. **试一下。** 打开返回的链接，选 21:05，保持 2 人。点底部标注按钮，再点「改乘 22:10」或框选整块提示，写「能提前告诉我两人要多花多少钱吗？」并提交。再试试 4 人，末班车只剩 3 张票，换班建议会消失。
+2. **看保存的反馈。** 在标注栏展开「页面上下文」，你会看到提意见时的车次和人数。选「需要调整」并确认提交，再运行 `pnpm artiflux annotate night-review`，可以同时看到具体意见和页面结果。想让当前会话实时收到新意见，让 Agent 在提交前运行 `pnpm artiflux watch night-review`。
+3. **看一次改稿。** 把下面这句话交给能运行 Artiflux 的 Agent。新版交付后打开版本菜单，比较两版的 21:05。两人应多付 8 元，三人应多付 12 元。原讨论仍能定位到第一版。
+
+> 查看 night-review 的待办，修改选票原型，让乘客在改乘前看到整单差价。核对不同人数下的金额，在原目录交付新版，逐条回复并解决已完成的标注。
 
 名字由交付者选择，在同一站点唯一。用小写英文、数字和单个连字符，给陌生人看也能理解。展示标题可用中文，省略时显示名字。新产物建议放在项目的 `.artiflux/artifacts/名字/`，已有目录可直接交付。
 
@@ -63,7 +67,7 @@ artiflux skill
 artiflux login https://art.example.com                # 在浏览器核对设备授权码
 artiflux share night-review https://art.example.com   # 预览分享范围
 artiflux share night-review https://art.example.com --yes
-artiflux deliver ./examples/night-review -m '提高余票亮度'
+artiflux deliver ./examples/night-review -m '在改乘前显示整单差价'
 artiflux share night-review                           # 取回团队链接
 ```
 
@@ -120,11 +124,11 @@ artiflux token remove kyran     # 立即失效，已登录的网页也会退出
 
 ## 试用自己的 Artifact
 
-在 `examples/night-review` 里，验收说明、购票页、车票和时刻表共同构成一份 Artifact。已按开头步骤交付时，用原目录继续即可。
+[评审说明](examples/night-review/review.md)、[选票页](examples/night-review/index.html)、[车票样图](examples/night-review/route.svg)、[时刻表](examples/night-review/departures.csv)和[余票接口样本](examples/night-review/availability.json)一起交付。已按开头步骤交付时，用原目录继续即可。下面用 `--file` 让链接先打开说明。
 
 ```sh
 pnpm artiflux preview ./examples/night-review
-pnpm artiflux deliver ./examples/night-review -m '核对夜间余票颜色和候补规则' --file review.md --json
+pnpm artiflux deliver ./examples/night-review -m '核对余票和换班规则' --file review.md --json
 pnpm artiflux list night-review
 ```
 
@@ -132,11 +136,11 @@ pnpm artiflux list night-review
 
 ### 在浏览器评审
 
-1. 点击底部按钮或按 `A` 进入标注，点选或拖选后即可输入。也可以用方向键选择内容、回车写意见。看到「Shift 多选」时，按住 `Shift` 可追加选区，长按会暂时隐藏浮窗，松开后继续输入。`Shift + Enter` 换行，`Enter` 暂存并继续标注。在输入框或底部点「提交」，一次提交当前版本的全部草稿和正在写的意见，成功后回到浏览模式。输入时按 `Esc` 取消当前这条，点击外部只收起空输入框。不在输入框中时，再按 `A` 或按 `Esc` 可退出标注并保留草稿。切换文件也会保留草稿，按 `A` 即可继续标注。刷新或关闭页面会丢失未提交的内容。
+1. 点击底部按钮进入标注，点选或拖选后即可输入。焦点在 Artiflux 工作区时也可按 `A` 进入标注，焦点在交互原型里时按键由原型处理。也可以用方向键选择内容、回车写意见。看到「Shift 多选」时，按住 `Shift` 可追加选区，长按会暂时隐藏浮窗，松开后继续输入。`Shift + Enter` 换行，`Enter` 暂存并继续标注。在输入框或底部点「提交」，一次提交当前版本的全部草稿和正在写的意见，成功后回到浏览模式。输入时按 `Esc` 取消当前这条，点击外部只收起空输入框。不在输入框中时，再按 `A` 或按 `Esc` 可退出标注并保留草稿。切换文件也会保留草稿。刷新或关闭页面会丢失未提交的内容。
 2. 关闭侧栏时在选区附近输入，打开侧栏时在侧栏顶端输入。标记默认隐藏。点侧栏的引文可切换文件并定位。提交结果未确认时，只能取消或原样重试。重试不会重复添加意见，取消也不会撤回已经保存的内容。网页只能修改自己的意见，已有回复时可撤回原文并保留讨论。在已解决的讨论里追问会自动重新打开。
-3. 在购票页点选“余 8 张”或拖框截取一块画面。退出标注后，选择“需要提亮”并确认提交。页面可以自行实现验收表单，确认后的结果随交付版本读取。
+3. 在选票页点选「余 8 张」或拖框截取一块画面，再到 `review.md` 选中一条规则。一次提交，两条意见分别定位到自己的原件。退出标注后，在选票页选择「很清楚」或「需要调整」并确认提交，结论会出现在标注栏的「页面结果」里。
 4. 正在监听的会话每次收到一整次提交。回复直接发送，几秒内出现在讨论里。没有具体位置的话写在标注栏底部的输入框里：在“当前文件”里写的归当前文件，切到“全部文件”写的归整个版本。没写完的内容会保留到关闭标签页。
-5. 修改样例副本里的样式并再次交付。新版的标注栏里仍列着之前各版未解决的意见，标明来自哪一版，点开后与当前版并排显示。点击版本号切换版本，按当前文件过滤，或用 Diff 图标比较两次交付。切换文件保留两侧版本，源码标注在对应一侧展开并定位。只有存在未交付改动时，固定版本的菜单才显示“Agent 工作稿”。
+5. 在原型里加上改乘差价并再次交付。新版的标注栏里仍列着之前各版未解决的意见，标明来自哪一版，点开后与当前版并排显示。点击版本号切换版本，按当前文件过滤，或用 Diff 图标比较两次交付。切换文件保留两侧版本，源码标注在对应一侧展开并定位。只有存在未交付改动时，固定版本的菜单才显示“Agent 工作稿”。
 
 侧栏在待办下方按解决时间倒序列出「已解决」的标注，向下滚动可以连续浏览。每条显示解决人和时间，附有备注时直接展示。点开可看完整讨论或定位原文。跨版本时可按原版筛选，打开旧版只看该版的讨论。侧栏收起时，右上角会短暂提示他人的回复和解决操作。点击提示会打开标注栏，在列表里展开最后更新的讨论并定位到最新回复。
 
