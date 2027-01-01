@@ -212,7 +212,6 @@ test('authorize this CLI, preview a share, then move the history without losing 
     await page.getByRole('button', { name: '收起标注' }).click()
     await expect(page.getByRole('button', { name: '分享到团队' })).toHaveCount(0)
     await clean.bringToFront()
-    await clean.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(clean).toHaveURL(`${team}/v1?file=review.md`, { timeout: 8000 })
     await clean.close()
     const suffix = '/note@1?file=review.md&base=1&compare=2'
