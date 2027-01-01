@@ -72,9 +72,6 @@ textarea {
   color: inherit;
   font: inherit;
   text-decoration: none;
-  transition-property: color, background-color, box-shadow, border-color, scale;
-  transition-duration: var(--quick);
-  transition-timing-function: var(--ease);
 }
 a,
 button {
@@ -82,6 +79,9 @@ button {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  transition-property: color, background-color, box-shadow, border-color, scale;
+  transition-duration: var(--quick);
+  transition-timing-function: var(--ease);
 }
 button {
   padding: 0;
@@ -213,6 +213,13 @@ textarea,
 .remark {
   background: var(--desk);
   box-shadow: var(--shadow-field);
+  transition:
+    background-color var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease);
+}
+:where(textarea, .field, .remark):focus-within {
+  background: var(--paper);
+  box-shadow: var(--shadow-field), var(--hairline);
 }
 textarea,
 .field {

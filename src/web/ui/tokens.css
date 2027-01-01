@@ -46,7 +46,7 @@
   --pill: 999px;
 
   --hairline: 0 0 0 1px rgb(27 31 44 / 7.5%);
-  --shadow-field: inset 0 1px 3px rgb(28 32 52 / 7%), 0 1px 1px rgb(28 32 52 / 4%);
+  --shadow-field: 0 1px 2px rgb(28 32 52 / 5%);
   --shadow-sm: var(--hairline), 0 1px 1px rgb(28 32 52 / 4%), 0 2px 4px -1px rgb(28 32 52 / 7%);
   --shadow-md:
     var(--hairline), 0 1px 2px rgb(28 32 52 / 5%), 0 3px 6px -2px rgb(28 32 52 / 8%),
