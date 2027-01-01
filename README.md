@@ -2,7 +2,7 @@
 
 把一个目录交付给人或任意 Agent 查看。人可以在网页上随手点选位置，留下想法或疑问，Agent 可以仅凭一个引用找回当时的文件和讨论。两者看到同一份数据，均可回复、解决和重开标注。标注不等于修改要求，Agent 可以只回答问题。数据默认只在本机，需要和别人一起评审时，用 `share` 把同一条历史移交到自己部署的团队服务器。
 
-**[本地与团队协作](docs/local-and-team.md)** · [架构](ARCHITECTURE.md) · [设计指引](DESIGN.md) · [查看验收样例](examples/night-review/index.html) · [CLI 命令](src/cli/main.ts) · [Agent Skill](skills/artiflux/SKILL.md)
+**[架构设计](ARCHITECTURE.md)** · [设计指引](DESIGN.md) · [查看验收样例](examples/night-review/index.html) · [CLI 命令](src/cli/main.ts) · [Agent Skill](skills/artiflux/SKILL.md)
 
 交付以目录为单位。文件、图片和页面资源跟随同一次 Git 快照，讨论始终指向当时的原件。CLI 可独立工作，Web 提供预览、精确标注和版本对比。
 
@@ -67,7 +67,7 @@ artiflux share night-review                           # 取回团队链接
 ```
 
 - 团队所有成员都能访问全部版本、已提交的反馈和未来交付。预览会列出历史中出现过的文件，包含后来删除的文件。团队同名时，第一次分享可以加 `--as rail-night-review`，预览和确认使用相同参数。成功后两端统一改名，旧本机链接跳转，目录保留原位。
-- 分享中断时用原命令重试。服务器接收完整历史和反馈前不会开放评审。确认后，完整历史仅由服务器维护，本机保存工作目录、归属地、交付基准和按需缓存。断网时仍能编辑、预览工作稿，本机其他 Artifact 可正常使用。
+- [分享中断](ARCHITECTURE.md#中断重试与旧链接)时用原账号和原命令重试。服务器接收完整历史和反馈前不会开放评审。确认后，完整历史仅由服务器维护，本机保存工作目录、归属地、交付基准和按需缓存。断网时仍能编辑、预览工作稿，本机其他 Artifact 可正常使用。
 - 新机器登录后先用完整链接，例如 `artiflux show https://art.example.com/a/night-review`。之后可用短名。跨站重名时用 ID 或完整链接。新目录用 `deliver DIR --to night-review` 续接。内容相同时直接复用。没有基准或落后时先核对差异，整合后用 `--to night-review/v4` 要求第 4 版仍是最新版。读取反馈或查看新版不会推进基准。
 - `artiflux login` 列出登录站点，`artiflux logout art.example.com` 清除本机授权并保留引用和工作目录。无人值守登录用 `artiflux login URL --token`，从标准输入读取管理员令牌。
 - `artiflux remove night-review` 在归属地删除整份历史与讨论，保留工作目录。团队端仅首次分享者或服务器管理员可以删除。
@@ -111,7 +111,7 @@ artiflux token list
 artiflux token remove kyran     # 立即失效，已登录的网页也会退出
 ```
 
-个人设备授权有效期为 90 天，只能用于 CLI。撤销账号会一并撤销管理员令牌、已有浏览器令牌会话和各台设备的令牌。需要接入公司登录系统时可在应用中使用 [`createArtiflux`](docs/local-and-team.md#服务端库)，由宿主提供网页身份。
+个人设备授权有效期为 90 天，只能用于 CLI。撤销账号会一并撤销管理员令牌、已有浏览器令牌会话和各台设备的令牌。需要接入公司登录系统时可在应用中使用 [`createArtiflux`](ARCHITECTURE.md#服务端库)，由宿主提供网页身份。
 
 网页上的意见署名为令牌的名字，例如 `kyran`。同一令牌的 CLI 署名为 `kyran/codex`，后半段来自 `ARTIFLUX_AUTHOR`。一台服务器是一个信任范围，成员可以读取和评审其中的全部内容。需要隔离时，部署另一台并使用不同的 `ARTIFLUX_HOME`。
 
