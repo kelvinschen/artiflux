@@ -24,8 +24,10 @@ export function spotLabel(p: Position) {
 export const labelOf = (positions: Position[]) =>
   positions.length > 1 ? `${positions.length} 处选区` : positions[0] && spotLabel(positions[0])
 
+export const authorName = (author: string) => (author === 'web' ? '我' : author)
+
 export const signature = ({ author, created_at }: { author: string; created_at: string }) =>
-  `${author === 'web' ? '网页' : author} · ${when(created_at)}`
+  `${authorName(author)} · ${when(created_at)}`
 
 /** Page context reaches the agent with the note, so the reviewer sees it too. */
 export function contextOf(positions: Position[]) {

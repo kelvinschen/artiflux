@@ -23,6 +23,11 @@
   font-size: var(--ui);
   color: var(--ink);
 }
+.resolved > summary > span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
 /* Keep the current scroll position possible when the rows disappear. */
 .resolved > summary::after {
   content: "";
@@ -47,7 +52,7 @@
   opacity: 0;
   visibility: hidden;
 }
-.resolved :where(.filter, .preview-location, .answer) svg {
+.resolved :where(.filter, .preview-location, summary > span) svg {
   width: 14px;
   height: 14px;
 }
@@ -106,21 +111,27 @@
   font-weight: 520;
 }
 .note-preview .answer {
+  display: flex;
+  gap: 5px;
   line-height: 1.6;
+}
+.answer .avatar {
+  width: 18px;
+  height: 18px;
+}
+.note-preview .answer > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.answer svg {
+.resolved > summary > span svg {
   color: var(--good);
   stroke-width: 2;
-  vertical-align: -0.25em;
-  margin-right: 4px;
 }
 .answer b {
-  color: var(--accent);
+  color: var(--sub);
   margin-right: 3px;
   font-weight: 600;
 }

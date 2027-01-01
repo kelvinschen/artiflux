@@ -1,7 +1,8 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { annotate } from '../../src/app/annotations.ts'
+import { annotate, complete } from '../../src/app/annotations.ts'
+import { uid } from '../../src/storage/catalog.ts'
 import { expect, test } from './fixtures.ts'
 
 const toolPositions = (page: Page) =>
@@ -11,6 +12,58 @@ const toolPositions = (page: Page) =>
       return [x, y, width, height]
     }),
   )
+
+test('a long discussion keeps the question and recent replies together in a narrow sidebar', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref } = sample
+  const note = annotate(lib, { ref, target: 'review.md:5-7', message: '核对余票' }, 'web')
+  for (let i = 1; i <= 6; i++) annotate(lib, { ref: note.note_ref, message: `回复 ${i}` }, i % 2 ? 'codex' : 'web')
+  await page.addInitScript(() => localStorage.setItem('--notes-width', '280'))
+  await page.goto(note.url)
+  const thread = page.locator('.thread')
+  const source = thread.locator('.location')
+  await expect(source).toHaveAccessibleName(/review\.md L5–L7$/)
+  await expect(source).toHaveAccessibleDescription(/票价颜色应保持不变/)
+  const quote = source.locator('.quote')
+  expect(await quote.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  await expect(thread.locator('.original .opinion')).toHaveText('核对余票')
+  const visible = thread.locator('.reply:visible p')
+  await expect(visible).toHaveText(['回复 4', '回复 5', '回复 6'])
+  const avatars = await thread
+    .locator('.avatar:visible')
+    .evaluateAll((icons) => icons.map((icon) => icon.innerHTML))
+  expect(avatars[1]).toBe(avatars[0])
+  expect(avatars[2]).not.toBe(avatars[0])
+  const earlier = thread.getByText('3 条较早回复')
+  await earlier.press('Enter')
+  await expect(visible).toHaveCount(6)
+  annotate(lib, { ref: note.note_ref, message: '新的答复' }, 'a-long-team-member-name/codex')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(visible.last()).toHaveText('新的答复')
+  await expect(visible.first()).toHaveText('回复 1')
+  await earlier.click()
+  await expect(visible).toHaveText(['回复 4', '回复 5', '回复 6', '新的答复'])
+  expect(await page.locator('.discussion').evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true)
+})
+
+test('the compact multi-selection still lets the reviewer jump to every excerpt', async ({ page, sample }) => {
+  const { lib, ref, url } = sample
+  const positions = [5, 7, 13, 15].map((line) => ({ type: 'source' as const, line, end_line: line, quote: '' }))
+  complete(lib, { ref, request_id: uid(), notes: [{ target: 'review.md', positions, message: '核对车次' }] })
+  await page.goto(`${url}?file=review.md`)
+  await page.locator('.toolbar .talk').click()
+  const excerpts = page.locator('.thread .excerpt:visible')
+  await expect(excerpts).toHaveCount(2)
+  await page.getByText('其余 2 处').click()
+  await expect(excerpts).toHaveCount(4)
+  await excerpts.last().click()
+  await expect(page.locator('.line-ink')).toBeVisible()
+  const row = await page.locator('[data-source="15"]').boundingBox()
+  const ink = await page.locator('.line-ink').boundingBox()
+  expect(ink!.y).toBeCloseTo(row!.y, 0)
+})
 
 test('one continuous resolved list keeps pending in view and filters by file and version', async ({
   page,
@@ -72,7 +125,7 @@ test('one continuous resolved list keeps pending in view and filters by file and
   await expect(title).toHaveText('已解决 · 2')
   await previews.first().getByRole('button').click()
   await expect(previews.first()).toContainText('过程记录')
-  await previews.first().locator('.location').click()
+  await previews.first().getByRole('button', { name: '定位原文 review.md L5', exact: true }).press('Enter')
   await expect(page).toHaveURL(/note@1\?return=2/)
   await expect(page.locator('.thread[data-active]')).toContainText('旧问题刚得到回答')
   await expect(page.getByRole('tab', { name: '全部文件 1' })).toBeVisible()
@@ -263,7 +316,9 @@ test('a new delivery and replies keep the current editor and expanded discussion
   await expect(editor).toHaveValue('正在写的反馈')
   await editor.press('Enter')
   await expect(card).toContainText('正在写的反馈')
-  await expect(card.locator('.done')).toHaveCount(0)
+  await expect(card).not.toHaveAttribute('data-resolved', 'true')
+  await expect(card.locator('.reply .done')).toHaveText('已解决')
+  await expect(card.locator('.reply .reopening')).toHaveText('重新打开')
   const preview = page.locator('.note-preview').filter({ hasText: '需要追问' })
   await preview.getByRole('button').click()
   await preview.getByRole('button', { name: '回复', exact: true }).click()

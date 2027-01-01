@@ -40,8 +40,15 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   const shot = sample.cli('show', note.note_ref)
   expect(readFileSync(shot.screenshot_file!)).toEqual(bytes)
   expect(readFileSync(shot.files![0].snapshot_file, 'utf8')).not.toContain('artiflux:pick')
+  await page.evaluate(() => localStorage.setItem('--notes-width', '280'))
   await page.goto(shot.url)
   await expect(page.locator('.shot img')).toBeVisible()
+  await expect(page.locator('.shot .quote')).toContainText('LH 028')
+  const source = page.locator('.shot')
+  expect(await source.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true)
+  expect(await source.locator('.quote').evaluate((el) => el.clientWidth > el.parentElement!.clientWidth / 2)).toBe(
+    true,
+  )
   const guest = page.frameLocator('[title=Artifact]')
   await expect(guest.locator('html>[data-artiflux-overlay]')).toBeVisible()
   await page.getByLabel('删除标注').click()

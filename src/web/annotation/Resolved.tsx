@@ -5,7 +5,8 @@ import type { Version } from '../../core/model.ts'
 import { annotations, errorMessage, type ResolvedNote, resolved } from '../client.ts'
 import { when } from '../format.ts'
 import { Button, Picker, PickerItem } from '../ui/index.tsx'
-import type { Note } from './note.ts'
+import { Avatar } from './Avatar.tsx'
+import { authorName, type Note } from './note.ts'
 import { Thread } from './Thread.tsx'
 import './Resolved.css'
 
@@ -61,8 +62,10 @@ function Summary({ item, onShow, onFocus }: { item: ResolvedNote; onShow?: () =>
             <span className="question truncate">{item.question || '已撤回'}</span>
             {item.resolver && (
               <span className="answer">
-                <Check />
-                <b>{item.resolver}</b> {item.comment ?? '已解决'}
+                <Avatar author={item.resolver} />
+                <span>
+                  <b>{authorName(item.resolver)}</b> {item.comment ?? '已解决'}
+                </span>
               </span>
             )}
           </>
@@ -71,7 +74,6 @@ function Summary({ item, onShow, onFocus }: { item: ResolvedNote; onShow?: () =>
       {open && (
         <Discussion
           reference={`${name}/note@${item.id}`}
-          badge="定位原文"
           onShow={onShow ?? (() => preview.current?.scrollIntoView({ block: 'nearest' }))}
           onFocus={onFocus}
         />
@@ -146,7 +148,10 @@ export function Resolved({
     <details className="resolved" open ref={section}>
       <summary>
         <ChevronRight className="disclosure" />
-        <span>已解决 · {items?.length ?? '…'}</span>
+        <span>
+          <Check />
+          已解决 · {items?.length ?? '…'}
+        </span>
         {!scope.includes('/') && versions.length > 1 && (
           <Picker
             className="filter"
