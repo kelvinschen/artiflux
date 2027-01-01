@@ -20,8 +20,8 @@
   "files": ["dist", "src/server/public.d.ts", "skills/artiflux"],
   "scripts": {
     "artiflux": "node src/cli/main.ts",
-    "dev": "node --watch-path=src --watch-path=scripts scripts/dev.mjs",
-    "build": "node scripts/build.mjs",
+    "dev": "node --watch-path=src --watch-path=build.ts build.ts --dev",
+    "build": "node build.ts",
     "start": "node dist/cli.js serve",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run build && node --test tests/*.test.ts",

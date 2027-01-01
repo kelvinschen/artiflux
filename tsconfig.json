@@ -16,5 +16,5 @@
     "types": ["node", "react", "react-dom"],
     "jsx": "react-jsx"
   },
-  "include": ["src", "tests", "playwright.config.ts"]
+  "include": ["build.ts", "src", "tests", "playwright.config.ts"]
 }
