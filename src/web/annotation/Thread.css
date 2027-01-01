@@ -1,7 +1,8 @@
 /* Every comment is a card, barely raised from the panel. */
 .card {
-  padding: var(--space-10) var(--inset) var(--space-7);
-  border-radius: var(--corner);
+  --reference-inset: var(--space-10);
+  padding: var(--reference-inset) var(--inset) var(--space-7);
+  border-radius: var(--radius-surface);
   background: var(--paper);
   box-shadow: var(--raise);
   transition: box-shadow var(--quick) var(--ease);
@@ -21,9 +22,9 @@
 }
 /* The source belongs to the whole conversation. */
 .reference {
-  margin: 0 calc(-1 * var(--space-3)) var(--space-10);
+  margin: 0 calc(var(--reference-inset) - var(--inset)) var(--space-10);
   padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius);
+  border-radius: max(var(--radius-sm), var(--radius-surface) - var(--reference-inset));
   color: var(--sub);
   background: var(--desk);
   font-size: var(--meta);
@@ -44,7 +45,7 @@
   font-size: 11px;
   line-height: 17px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
   transition:
@@ -115,7 +116,7 @@
   max-width: 100%;
   max-height: var(--crop-height);
   margin: var(--space-6) 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: contain;
   box-shadow: var(--hairline);
 }

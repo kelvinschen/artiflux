@@ -4,9 +4,11 @@ import type { Result, Surface } from '../annotation/surface.ts'
 import { contentUrl } from '../client.ts'
 import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
+import { token } from '../ui/tokens.ts'
 import './Frame.css'
 
-const ink = getComputedStyle(document.documentElement).getPropertyValue('--focus-ink').trim()
+const ink = token('--focus-ink')
+const radius = token('--radius-sm')
 
 /** Cloning lets through values the window cannot show or send, such as cycles and big integers. */
 function plain(value: unknown) {
@@ -41,7 +43,7 @@ export function Frame({
   function mode() {
     if (s.selection) return
     if (s.keys) frame.current?.focus()
-    send('mode', { enabled: s.mark, keys: s.keys, ink })
+    send('mode', { enabled: s.mark, keys: s.keys, ink, radius })
   }
   function focus() {
     if (s.focus?.spot) send('focus', { spot: s.focus.spot })

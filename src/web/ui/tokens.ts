@@ -1,8 +1,9 @@
 const root = getComputedStyle(document.documentElement)
-const token = (name: string) => root.getPropertyValue(name).trim()
+export const token = (name: string) => root.getPropertyValue(name).trim()
 const density = Number(token('--density'))
 
 export const space = (px: number) => px * density
+export const surfaceRadius = Number.parseFloat(token('--radius-surface'))
 
 // CSS minification can change ms to s. Motion always uses seconds.
 function seconds(name: string) {

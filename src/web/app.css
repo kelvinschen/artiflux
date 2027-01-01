@@ -23,7 +23,7 @@
   content: "";
   grid-column: 2 / -1;
   grid-row: 1 / -1;
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }

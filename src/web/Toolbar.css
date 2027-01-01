@@ -96,7 +96,7 @@
   width: max-content;
   max-width: calc(100vw - 28px);
   padding: var(--space-8) var(--space-10) var(--space-8) var(--inset);
-  border-radius: var(--corner);
+  border-radius: var(--radius-frame);
   background: var(--paper);
   box-shadow: var(--shadow-md);
   color: var(--sub);

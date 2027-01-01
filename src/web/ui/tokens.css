@@ -62,8 +62,12 @@
   --space-24: calc(24px * var(--density));
   --inset: calc(var(--space-12) + 1px);
 
+  /* Choose by role. For close, evenly inset edges, the radii differ by the gap. */
   --radius: 8px;
-  --corner: 12px;
+  --radius-surface: 16px;
+  --radius-shell: 20px;
+  --radius-sm: calc(var(--radius) / 2);
+  --radius-frame: calc((var(--radius) + var(--radius-surface)) / 2);
   --pill: 999px;
 
   --hairline: 0 0 0 1px rgb(27 31 44 / 7.5%);

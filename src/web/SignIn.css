@@ -13,7 +13,7 @@
   width: min(372px, 100%);
   padding: calc(28px * var(--density));
   padding-top: calc(30px * var(--density));
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: var(--paper);
   box-shadow: var(--shadow-md);
   animation: rise var(--glide) var(--ease);

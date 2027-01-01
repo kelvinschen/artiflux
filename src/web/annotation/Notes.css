@@ -106,7 +106,7 @@
     inset: var(--bar) var(--space-7) var(--space-7) auto;
     z-index: 2;
     border: none;
-    border-radius: var(--corner);
+    border-radius: var(--radius-surface);
     background: var(--paper);
     box-shadow: var(--shadow-lg);
   }

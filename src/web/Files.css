@@ -39,7 +39,7 @@
     inset: var(--space-7) auto var(--space-7) var(--space-7);
     width: min(300px, 100vw - 54px);
     padding: 0 var(--space-9) var(--space-6);
-    border-radius: var(--corner);
+    border-radius: var(--radius-surface);
     background: var(--desk);
     box-shadow: var(--shadow-lg);
     --close: 32px;
@@ -170,7 +170,7 @@
   opacity: 0.42;
 }
 .rail mark {
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(var(--mark-paper) 0 0) no-repeat;
   color: inherit;
   animation: sweep var(--expand) var(--ease);

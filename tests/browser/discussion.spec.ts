@@ -48,6 +48,26 @@ test('a long discussion keeps the question and recent replies together in a narr
   expect(await page.locator('.discussion').evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true)
 })
 
+test('the quote stays concentric with its card as spacing changes', async ({ page, sample }) => {
+  const note = annotate(sample.lib, { ref: sample.ref, target: 'review.md:5', message: '核对余票' })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(note.url)
+  for (const density of [1, 0.9]) {
+    const { gaps, difference } = await page.locator('.card .reference').evaluate((quote, density) => {
+      document.documentElement.style.setProperty('--density', String(density))
+      const card = quote.closest('.card')!
+      const outer = card.getBoundingClientRect()
+      const inner = quote.getBoundingClientRect()
+      const radius = (el: Element) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius)
+      return {
+        gaps: [inner.top - outer.top, inner.left - outer.left, outer.right - inner.right],
+        difference: radius(card) - radius(quote),
+      }
+    }, density)
+    for (const gap of gaps) expect(gap).toBeCloseTo(difference, 1)
+  }
+})
+
 test('the compact multi-selection still lets the reviewer jump to every excerpt', async ({ page, sample }) => {
   const { lib, ref, url } = sample
   const positions = [5, 7, 13, 15].map((line) => ({ type: 'source' as const, line, end_line: line, quote: '' }))

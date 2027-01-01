@@ -31,7 +31,7 @@ export type PageMessage = Messages<{
 
 /** From the review window to the page. */
 export interface HostMessages {
-  mode: { enabled: boolean; keys: boolean; ink: string }
+  mode: { enabled: boolean; keys: boolean; ink: string; radius: string }
   focus: { spot: Position }
   pins: { pins: { id: string; spot?: Position }[]; ink: string }
   answer: { saved: boolean }

@@ -1,7 +1,6 @@
 .dialog:has(.sharing) {
   --width: 434px;
   padding: calc(var(--space-20) + 1px) var(--space-24) var(--space-20);
-  border-radius: 17px;
   transition:
     opacity var(--expand) var(--ease),
     box-shadow var(--glide) var(--ease);
@@ -87,7 +86,7 @@
   min-width: 0;
   margin-left: calc(-1 * var(--space-5));
   padding: var(--space-3) var(--space-5);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--quiet);
 }
 .scope-trigger:is(:hover, [data-popup-open]),
@@ -119,7 +118,7 @@
   grid-area: 1 / 1;
   width: 32px;
   height: 40px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   rotate: -12deg;
   translate: -3px -1px;
   background: var(--accent);
@@ -147,7 +146,7 @@
   top: 9px;
   width: 10px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--pill);
   background: currentColor;
 }
 .share-pages i::after {
@@ -208,6 +207,7 @@
   z-index: 9;
 }
 .share-scope {
+  border-radius: var(--radius-frame);
   width: min(318px, var(--available-width));
   max-height: min(340px, var(--available-height));
   padding: calc(var(--space-16) - 1px);

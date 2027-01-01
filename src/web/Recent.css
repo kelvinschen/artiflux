@@ -19,7 +19,7 @@
   margin: 0;
   padding: var(--space-6);
   list-style: none;
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
@@ -39,7 +39,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-14);
   padding: var(--space-14);
-  border-radius: 11px;
+  border-radius: max(var(--radius-sm), var(--radius-shell) - var(--space-6));
   font-size: var(--meta);
   color: var(--quiet);
 }

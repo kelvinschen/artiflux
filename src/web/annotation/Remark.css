@@ -1,7 +1,7 @@
 .remark {
   flex: none;
   margin: 0 var(--space-14) var(--space-14);
-  border-radius: var(--corner);
+  border-radius: var(--radius-surface);
 }
 .remark textarea {
   field-sizing: content;
@@ -43,7 +43,7 @@
 .draft-note {
   margin-top: var(--space-12);
   padding: var(--space-6) var(--inset) var(--inset);
-  border-radius: var(--corner);
+  border-radius: var(--radius-surface);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }

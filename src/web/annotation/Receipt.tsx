@@ -1,24 +1,25 @@
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
-import { collapse, expand, hold, quick, stagger } from '../ui/tokens.ts'
+import { collapse, expand, hold, quick, stagger, surfaceRadius } from '../ui/tokens.ts'
 
 /** The editor folds into the news that its note arrived. */
 export function Receipt({ from, onDone }: { from: DOMRect; onDone: () => void }) {
   const reduced = useReducedMotion()
-  const pill = { width: 100, height: 36, borderRadius: 18, backgroundColor: 'var(--ink)' }
+  const editor = {
+    width: from.width,
+    height: from.height,
+    borderRadius: surfaceRadius,
+    backgroundColor: 'var(--paper)',
+  }
+  const height = 36
+  const pill = { width: 100, height, borderRadius: height / 2, backgroundColor: 'var(--ink)' }
   const exit = { ...expand, delay: hold }
   return (
     <m.div
       className="notice receipt"
       role="status"
       style={{ left: from.left + from.width / 2, top: from.top, x: '-50%' }}
-      initial={{
-        ...(reduced
-          ? pill
-          : { width: from.width, height: from.height, borderRadius: 12, backgroundColor: 'var(--paper)' }),
-        opacity: 1,
-        y: 0,
-      }}
+      initial={{ ...(reduced ? pill : editor), opacity: 1, y: 0 }}
       animate={{ ...pill, opacity: 0, y: reduced ? 0 : -7 }}
       transition={{
         ...expand,

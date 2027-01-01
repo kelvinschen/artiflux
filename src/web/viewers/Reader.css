@@ -88,7 +88,7 @@
 }
 .prose :not(pre) > code {
   padding: 0.1em 0.3em;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--well);
 }
 .prose pre {
@@ -244,14 +244,14 @@
   &:not(:has([tabindex="-1"]:focus))
     :is([data-source], [data-pointer], [data-record] td, [data-block]):hover:not(:has([data-block]:hover)) {
     background: var(--mark-over);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
 }
 .margin-ink,
 .line-ink {
   position: absolute;
   pointer-events: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .line-ink {
   background: var(--mark-paper);
@@ -275,7 +275,7 @@
   z-index: 1;
   min-width: 24px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: var(--pill);
   animation: pin-in var(--glide) var(--spring);
   background: var(--accent);
   color: white;
@@ -374,11 +374,11 @@
   position: absolute;
   outline: 2px solid var(--focus-ink);
   background: rgb(184 83 61 / 9%);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 .image-ink.point {
   outline: 0;
-  border-radius: 100%;
+  border-radius: 50%;
   min-width: 10px;
   min-height: 10px;
   translate: -50% -50%;
@@ -460,7 +460,7 @@
   min-height: 26px;
   padding: 3px 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 .json :is([data-pointer], .json-key) {
   color: var(--ink);

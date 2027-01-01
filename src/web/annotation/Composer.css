@@ -34,7 +34,7 @@
 }
 .composer:is(.floating-editor, .inline-editor) {
   background: var(--paper);
-  border-radius: var(--corner);
+  border-radius: var(--radius-surface);
   overflow: clip;
 }
 :is(.floating-editor, .inline-editor) > .composer-content {

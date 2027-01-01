@@ -8,6 +8,7 @@ import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
 let enabled = false
 let pinned = false
 let ink: string
+let radius: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
 let pending: ((saved: boolean) => void) | undefined
@@ -74,7 +75,7 @@ function pointAt(box?: DOMRect) {
   highlight.dataset.artifluxOverlay = ''
   highlight.setAttribute('aria-hidden', 'true')
   highlight.style.cssText = `position:fixed;pointer-events:none;z-index:2147483647;left:${x}px;top:${y}px;
-   width:${width}px;height:${height}px;outline:2px solid ${ink};background:color-mix(in srgb,${ink} 9%,transparent);border-radius:4px;`
+   width:${width}px;height:${height}px;outline:2px solid ${ink};background:color-mix(in srgb,${ink} 9%,transparent);border-radius:${radius};`
   if (!highlight.isConnected) document.documentElement.append(highlight)
 }
 
@@ -159,7 +160,7 @@ function draw() {
     button.dataset.artifluxOverlay = ''
     button.dataset.artifluxPin = pin.id
     button.textContent = pin.id
-    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
+    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:50%;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
     button.onclick = () => send('pin', { id: pin.id })
     document.documentElement.append(button)
   }
@@ -173,6 +174,7 @@ window.addEventListener('message', (event) => {
   const data = event.data as HostMessage
   if (data.type === 'artiflux:mode') {
     ink = data.ink
+    radius = data.radius
     enabled = Boolean(data.enabled)
     if (!enabled) {
       cursor = undefined

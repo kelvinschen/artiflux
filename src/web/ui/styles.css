@@ -342,13 +342,13 @@ textarea {
 .options,
 .dialog {
   background: var(--paper);
-  border-radius: var(--corner);
   box-shadow: var(--shadow-lg);
   overflow: auto;
   overscroll-behavior: contain;
 }
 .options {
   padding: var(--space-6);
+  border-radius: calc(var(--radius) + var(--space-6));
   max-width: min(330px, var(--available-width));
   max-height: min(60dvh, var(--available-height));
   transform-origin: var(--transform-origin);
@@ -394,6 +394,7 @@ textarea {
   padding: var(--space-10);
 }
 .dialog {
+  border-radius: var(--radius-shell);
   width: min(var(--width), 100%);
   max-height: 100%;
   padding: calc(var(--space-16) - 1px);
