@@ -25,7 +25,7 @@
 }
 .deliveries li {
   animation: rise var(--glide) var(--ease) backwards;
-  animation-delay: calc(var(--quick) * var(--i) / 5);
+  animation-delay: calc(var(--stagger) * var(--i) / 2);
 }
 .deliveries li + li::before {
   content: "";

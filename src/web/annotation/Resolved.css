@@ -5,7 +5,7 @@
 .discussion .resolved::details-content {
   block-size: auto;
   transition:
-    opacity var(--expand) ease-out,
+    opacity var(--expand) var(--ease),
     translate var(--expand) var(--ease),
     content-visibility var(--expand) allow-discrete;
 }

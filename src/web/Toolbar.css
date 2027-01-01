@@ -135,7 +135,7 @@
   color: var(--quiet);
   transition:
     translate var(--quick) var(--ease),
-    color var(--quick);
+    color var(--quick) var(--ease);
 }
 .toolbar .reply-tip:hover svg {
   color: var(--accent);

@@ -120,7 +120,7 @@
   height: 21px;
   color: var(--accent);
   background: var(--tint);
-  transition: background-color var(--quick);
+  transition: background-color var(--quick) var(--ease);
   animation: count-in var(--expand) var(--ease) var(--quick) backwards;
 }
 .remark .note-count {

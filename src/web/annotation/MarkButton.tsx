@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/index.tsx'
+import { hold, quick } from '../ui/tokens.ts'
 import { markShortcut } from './surface.ts'
 import type { Batch } from './useBatch.ts'
 import './MarkButton.css'
@@ -86,9 +87,9 @@ export function MarkButton({
               key={saved ? 'saved' : label}
               initial={{ opacity: 0, rotate: -12, scale: 0.76 }}
               animate={{ opacity: saved ? [0, 1, 1] : 1, rotate: 0, scale: 1 }}
-              transition={saved ? { opacity: { duration: 0.7, times: [0, 0.22, 1] } } : undefined}
+              transition={saved ? { opacity: { duration: hold, times: [0, 0.22, 1] } } : undefined}
               onAnimationComplete={saved ? () => setSubmitted(0) : undefined}
-              exit={{ opacity: 0, rotate: 8, scale: 0.8, transition: { duration: 0.12 } }}
+              exit={{ opacity: 0, rotate: 8, scale: 0.8, transition: quick }}
             >
               <Icon />
             </m.span>

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { namePattern } from '../core/model.ts'
 import { copyRef, copyText, errorMessage, identity, queries, share, urlFor } from './client.ts'
 import { Button, Dialog, notify, Tool } from './ui/index.tsx'
-import { space } from './ui/tokens.ts'
+import { hold, quick, space } from './ui/tokens.ts'
 import type { Delivery } from './useDelivery.ts'
 import './Share.css'
 
@@ -244,7 +244,7 @@ function ShareDialog({ view, servers, open, setOpen }: Props & { servers: string
           role="status"
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: [0, 1, 1, 0], y: [-6, 0, 0, -4] }}
-          transition={{ duration: 1.5, times: [0, 0.14, 0.88, 1], ease: 'easeOut' }}
+          transition={{ ...quick, duration: 2 * hold, times: [0, 0.14, 0.88, 1] }}
           onAnimationComplete={finish}
         >
           <Check /> 团队链接已复制

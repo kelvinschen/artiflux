@@ -93,8 +93,10 @@ function SourceLines({
         --diffs-computed-selected-line-bg: var(--diffs-computed-diff-line-bg);
         &[data-column-number] { box-shadow: none; color: var(--diffs-diff-line-mix-target); }
       }
-      @media (prefers-reduced-motion: no-preference) {
-        [data-line], [data-column-number] { transition: background-color 180ms, color 180ms, box-shadow 180ms; }
+      [data-line], [data-column-number] {
+        transition-property: background-color, color, box-shadow;
+        transition-duration: var(--quick);
+        transition-timing-function: var(--ease);
       }
     `,
       onPostRender(node: HTMLElement, instance: unknown, phase: PostRenderPhase) {

@@ -197,7 +197,7 @@
   translate: 1px -1px;
 }
 .share-spinner {
-  animation: share-spin 0.9s linear infinite;
+  animation: share-spin calc(6 * var(--quick)) linear infinite;
 }
 @keyframes share-spin {
   to {

@@ -2,6 +2,7 @@ import { MessageSquare } from 'lucide-react'
 import * as m from 'motion/react-m'
 import { useRef } from 'react'
 import { Tool } from '../ui/index.tsx'
+import { pop } from '../ui/tokens.ts'
 import type { Note } from './note.ts'
 import './Bubble.css'
 
@@ -26,7 +27,7 @@ export function Bubble({
       // Only a count that changes under the reader pops.
       initial={length !== first.current && { scale: 0.4 }}
       animate={{ scale: 1 }}
-      transition={{ type: 'spring', duration: 0.5, bounce: 0.55 }}
+      transition={pop}
     >
       <MessageSquare />
       {length > 0 && (

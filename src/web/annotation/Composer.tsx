@@ -2,8 +2,8 @@ import { ChevronRight, CornerDownLeft, X } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { Button, expand, Tool } from '../ui/index.tsx'
-import { space } from '../ui/tokens.ts'
+import { Button, Tool } from '../ui/index.tsx'
+import { collapse, expand, space, stagger } from '../ui/tokens.ts'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf } from './note.ts'
 import type { Pick } from './surface.ts'
@@ -13,9 +13,8 @@ import './Composer.css'
 
 const collapsed = { height: 0, marginBottom: 0, opacity: 0 }
 const collapseTransition = {
-  ...expand,
-  duration: 0.18,
-  opacity: { delay: 0.055, duration: 0.125, ease: expand.ease },
+  ...collapse,
+  opacity: { ...collapse, delay: stagger, duration: collapse.duration - stagger },
 }
 
 interface Props {

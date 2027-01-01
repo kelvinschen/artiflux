@@ -11,6 +11,7 @@ import { copyRef, original as fetchText, queries, rawUrl, urlFor } from './clien
 import { Files, narrow } from './Files.tsx'
 import { format, hasSource } from './format.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
+import { pop, quick } from './ui/tokens.ts'
 import { About, Exit } from './Versions.tsx'
 import './Toolbar.css'
 
@@ -195,13 +196,8 @@ export function Toolbar({
                     role="status"
                     initial={{ opacity: 0, y: -10, scale: 0.65 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{
-                      type: 'spring',
-                      visualDuration: 0.28,
-                      bounce: 0.4,
-                      opacity: { duration: 0.14 },
-                    }}
-                    exit={{ opacity: 0, y: -6, scale: 0.88, transition: { duration: 0.16, ease: 'easeIn' } }}
+                    transition={{ ...pop, opacity: quick }}
+                    exit={{ opacity: 0, y: -6, scale: 0.88, transition: quick }}
                   >
                     <span className="truncate">{notice.sender ?? '有人'}</span>
                     {verb} <b key={notice.count}>{notice.count}</b> 条标注
