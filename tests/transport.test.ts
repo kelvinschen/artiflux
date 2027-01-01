@@ -69,7 +69,7 @@ test('shared and network services keep their configured host and port', async (t
   const { home } = workspace(t)
   for (const options of [{ origin: 'http://127.0.0.1', shared: true }, { origin: 'http://192.0.2.1:4319' }]) {
     const lib = new Library({ home, ...options })
-    const server = createAppServer(lib, resolve('dist/web')).listen(0, '127.0.0.1')
+    const server = createAppServer(lib).listen(0, '127.0.0.1')
     await once(server, 'listening')
     try {
       const { port } = server.address() as AddressInfo
@@ -92,7 +92,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
   put('commented.html', '<!-- made by a tool -->\n<!DOCTYPE html><p>standards mode</p>')
   put('comments.html', `${'<!---->'.repeat(2000)}<p>hi`)
   const { ref } = lib.deliver(dir, { name: 'night-review' })
-  const server = createAppServer(lib, resolve('dist/web'))
+  const server = createAppServer(lib)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const { port } = server.address() as AddressInfo

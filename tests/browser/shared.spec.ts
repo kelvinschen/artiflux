@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { Library } from '../../src/app/library.ts'
 import { createAppServer } from '../../src/server/server.ts'
@@ -11,7 +11,7 @@ test('a team signs in, reviews a shared page and answers its agent', async ({ pa
   const port = 44900 + info.workerIndex
   const url = `http://127.0.0.1:${port}`
   const hub = new Library({ home: info.outputPath('hub'), origin: url, shared: true })
-  const server = createAppServer(hub, resolve('dist/web')).listen(port, '127.0.0.1')
+  const server = createAppServer(hub).listen(port, '127.0.0.1')
   await once(server, 'listening')
   // The server runs in this process, so it has to stay free to answer.
   const cli = async (args: string[], input = '') => {
@@ -100,7 +100,7 @@ test('an old local link leads to the server the artifact moved to', async ({ pag
   const port = 45900 + info.workerIndex
   const origin = `http://127.0.0.1:${port}`
   const lib = new Library({ home: info.outputPath('mine'), origin })
-  const server = createAppServer(lib, resolve('dist/web')).listen(port, '127.0.0.1')
+  const server = createAppServer(lib).listen(port, '127.0.0.1')
   await once(server, 'listening')
   try {
     const dir = info.outputPath('night-review')

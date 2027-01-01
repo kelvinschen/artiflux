@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { zValidator } from '@hono/zod-validator'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -22,6 +24,9 @@ export interface Instance {
   automatic: boolean
   proof: string
 }
+
+// The CLI and the service it starts run from the same bundled file.
+export const buildId = () => hash('sha256', readFileSync(import.meta.filename)).slice(0, 16)
 
 export function instanceProof(lib: Library, pid: number, automatic: boolean) {
   return lib.catalog.seal(`serve:${pid}:${automatic}:${lib.home}`)

@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { test as base, expect, type Page } from '@playwright/test'
 import type { annotate } from '../../src/app/annotations.ts'
 import { Library } from '../../src/app/library.ts'
@@ -30,7 +29,7 @@ export const test = base.extend<{ sample: Sample }>({
     const host = '127.0.0.1'
     const port = 43900 + info.workerIndex
     const lib = new Library({ home, origin: `http://${host}:${port}` })
-    const server = createAppServer(lib, resolve('dist/web'))
+    const server = createAppServer(lib)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {

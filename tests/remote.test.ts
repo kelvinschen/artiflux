@@ -23,7 +23,7 @@ async function team(t: TestContext) {
   const url = `http://127.0.0.1:${port}`
   const hub = new Library({ home: join(local.root, 'hub'), origin: url, shared: true })
   const listen = async () => {
-    const server = createAppServer(hub, resolve('dist/web')).listen(port, '127.0.0.1')
+    const server = createAppServer(hub).listen(port, '127.0.0.1')
     await once(server, 'listening')
     return server
   }

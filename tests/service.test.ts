@@ -92,7 +92,7 @@ test('the CLI recognizes a manually exposed service without exposing team logins
   const { home } = workspace(t)
   const origin = 'http://192.0.2.1:4319'
   const lib = new Library({ home, origin })
-  const app = application(lib, resolve('dist/web'))
+  const app = application(lib)
   try {
     t.mock.property(process, 'env', { ...process.env, ARTIFLUX_HOST: '192.0.2.1' })
     lib.catalog.login('https://team.example.com', 'token', 'lin')

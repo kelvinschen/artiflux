@@ -37,7 +37,7 @@ await Promise.all([
 
 if (dev) {
   const { start } = await import('./src/server/server.ts')
-  const { origin } = await start(web)
+  const { origin } = await start({ web })
   console.log(`Artiflux dev  ${origin}`)
 } else {
   await build({

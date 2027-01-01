@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { feedback } from '../../src/app/annotations.ts'
 import { Library } from '../../src/app/library.ts'
@@ -12,7 +11,7 @@ const test = base.extend<{ hub: Library }>({
     const host = new URL(sample.url).hostname
     const port = 46900 + info.workerIndex
     const hub = new Library({ home: info.outputPath('hub'), origin: `http://${host}:${port}`, shared: true })
-    const server = createAppServer(hub, resolve('dist/web')).listen(port, host)
+    const server = createAppServer(hub).listen(port, host)
     await once(server, 'listening')
     try {
       await use(hub)

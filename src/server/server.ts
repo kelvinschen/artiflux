@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { getRequestListener } from '@hono/node-server'
@@ -11,9 +11,8 @@ import { HTTPException } from 'hono/http-exception'
 import { getMimeType } from 'hono/utils/mime'
 import { config, Library } from '../app/library.ts'
 import { Problem, protocol, requireValue } from '../core/model.ts'
-import { buildId } from '../paths.ts'
 import { api } from './api.ts'
-import { type Auth, type Env, identify, instanceProof } from './auth.ts'
+import { type Auth, buildId, type Env, identify, instanceProof } from './auth.ts'
 import { Content } from './content.ts'
 import { devices } from './device.ts'
 import { remote } from './remote.ts'
@@ -39,7 +38,15 @@ const hostPolicy =
 
 const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 
-export function application(lib: Library, web: string, automatic = false, auth?: Auth) {
+const webRoot = join(import.meta.dirname, import.meta.filename.endsWith('.ts') ? '../../dist/web' : 'web')
+
+interface ServerOptions {
+  web?: string
+  automatic?: boolean
+  auth?: Auth
+}
+
+export function application(lib: Library, { web = webRoot, automatic = false, auth }: ServerOptions = {}) {
   const content = new Content(lib)
   const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
   const configured = new URL(lib.origin)
@@ -207,8 +214,8 @@ export function application(lib: Library, web: string, automatic = false, auth?:
   return { fetch: app.fetch, close: () => content.close() }
 }
 
-export function createAppServer(lib: Library, web: string, automatic = false) {
-  const app = application(lib, web, automatic)
+export function createAppServer(lib: Library, options?: ServerOptions) {
+  const app = application(lib, options)
   // A large history may need longer to arrive than Node allows by default.
   const server = createServer(
     { requestTimeout: 0 },
@@ -218,10 +225,11 @@ export function createAppServer(lib: Library, web: string, automatic = false) {
   return server
 }
 
-export async function start(web: string, automatic = false) {
+export async function start(options: ServerOptions) {
+  requireValue(existsSync(options.web ?? webRoot), 'NOT_BUILT', 'Run pnpm build, then dist/cli.js serve.')
   const settings = config()
   const lib = new Library(settings)
-  const server = createAppServer(lib, web, automatic)
+  const server = createAppServer(lib, options)
   server.listen(settings.listen)
   try {
     await once(server, 'listening')

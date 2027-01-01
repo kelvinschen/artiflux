@@ -3,8 +3,7 @@ import { closeSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import type { Library } from '../app/library.ts'
-import { buildId } from '../paths.ts'
-import { type Instance, instanceProof } from '../server/auth.ts'
+import { buildId, type Instance, instanceProof } from '../server/auth.ts'
 
 async function instance(lib: Library) {
   if (lib.shared) return

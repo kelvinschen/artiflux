@@ -6,7 +6,7 @@ import { Command, CommanderError, InvalidArgumentError, Option } from 'commander
 import { Desk, type WatchOptions } from '../app/desk.ts'
 import { type DeliveryOptions, Library } from '../app/library.ts'
 import { labelPattern, Problem, requireValue } from '../core/model.ts'
-import { skill, web } from '../paths.ts'
+import { skill } from '../paths.ts'
 import { discussion, notice } from './feedback.ts'
 import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
@@ -96,9 +96,8 @@ program
   .command('serve')
   .description('Open the review window for people, until interrupted')
   .action(async () => {
-    requireValue(existsSync(web), 'NOT_BUILT', 'Run pnpm build, then dist/cli.js serve.')
     const { start } = await import('../server/server.ts')
-    const { origin, shared, catalog } = await start(web, Boolean(process.send))
+    const { origin, shared, catalog } = await start({ automatic: Boolean(process.send) })
     if (process.send) {
       process.send('listening')
       process.disconnect()
