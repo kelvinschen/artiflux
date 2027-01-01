@@ -1,8 +1,9 @@
 import { autoUpdate, flip, type Middleware, offset, shift, useFloating } from '@floating-ui/react-dom'
 import { type RefObject, useLayoutEffect, useMemo, useState } from 'react'
+import { space } from '../ui/tokens.ts'
 import type { Pick } from './surface.ts'
 
-const gap = 10
+const gap = space(10)
 
 /** A selection that fills the window leaves no side for the editor, so the pointer takes its place. */
 const orPointer = ({ x, y }: Pick): Middleware => ({

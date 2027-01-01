@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { namePattern } from '../core/model.ts'
 import { copyRef, copyText, errorMessage, identity, queries, share, urlFor } from './client.ts'
 import { Button, Dialog, notify, Tool } from './ui/index.tsx'
+import { space } from './ui/tokens.ts'
 import type { Delivery } from './useDelivery.ts'
 import './Share.css'
 
@@ -37,9 +38,9 @@ function Scope({ plan }: { plan?: Plan }) {
           <Popover.Positioner
             className="share-popover"
             side="top"
-            sideOffset={10}
+            sideOffset={space(10)}
             align="end"
-            collisionPadding={12}
+            collisionPadding={space(12)}
             collisionAvoidance={{ side: 'none' }}
           >
             <Popover.Popup className="options share-scope" aria-label="分享范围">

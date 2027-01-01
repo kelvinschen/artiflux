@@ -4,14 +4,15 @@
   z-index: 10;
   overflow: auto;
   display: grid;
-  padding: 18px;
+  padding: var(--space-18);
   background: var(--desk);
   animation: appear var(--expand) var(--ease);
 }
 .sign-in {
   margin: auto;
   width: min(372px, 100%);
-  padding: 30px 28px 28px;
+  padding: calc(28px * var(--density));
+  padding-top: calc(30px * var(--density));
   border-radius: 16px;
   background: var(--paper);
   box-shadow: var(--shadow-md);
@@ -21,11 +22,11 @@
   font-size: 21px;
   font-weight: 620;
   letter-spacing: -0.03em;
-  margin: 26px 0 16px;
+  margin: calc(26px * var(--density)) 0 var(--space-16);
 }
 .sign-in form {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .sign-in label {
   color: var(--sub);
@@ -42,5 +43,5 @@
 }
 .sign-in .primary {
   height: 38px;
-  margin-top: 10px;
+  margin-top: var(--space-10);
 }

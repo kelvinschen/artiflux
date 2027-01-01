@@ -15,13 +15,13 @@
 }
 @media (min-width: 1091px) {
   .app:has(.rail:not([inert])) {
-    --files: min(var(--files-width, calc(clamp(202px, 15.2vw, 252px) - 9px)), 30vw);
+    --files: min(var(--files-width, calc(clamp(202px, 15.2vw, 252px) - var(--space-9))), 30vw);
   }
   .rail {
     position: relative;
     grid-column: 1;
     grid-row: 1 / -1;
-    padding: 0 11px 0 1px;
+    padding: 0 var(--space-11) 0 1px;
   }
   .rail:not([inert]) + .toolbar .brand,
   .rail-head .between > .icon {
@@ -36,9 +36,9 @@
   .rail {
     position: fixed;
     z-index: 3;
-    inset: 7px auto 7px 7px;
+    inset: var(--space-7) auto var(--space-7) var(--space-7);
     width: min(300px, 100vw - 54px);
-    padding: 0 9px 6px;
+    padding: 0 var(--space-9) var(--space-6);
     border-radius: var(--corner);
     background: var(--desk);
     box-shadow: var(--shadow-lg);
@@ -71,7 +71,7 @@
 .rail-head > .between {
   flex: 1;
   min-width: 0;
-  padding-left: 10px;
+  padding-left: var(--space-10);
   transition: opacity var(--quick) var(--ease);
 }
 .rail-head [inert] {
@@ -181,7 +181,7 @@
   }
 }
 .rail .item {
-  margin-bottom: 3px;
+  margin-bottom: var(--space-3);
 }
 .item:where(:not([aria-current])) svg {
   color: var(--quiet);
@@ -192,14 +192,14 @@
 .rail summary.item {
   border: 0;
   padding-block: 0;
-  gap: 9px;
+  gap: var(--space-9);
 }
 .rail-copy {
   font: 430 var(--meta) / 1.5 var(--mono);
   color: var(--quiet);
-  margin-block: 4px 2px;
-  padding: 7px 10px;
-  gap: 8px;
+  margin-block: var(--space-4) var(--space-2);
+  padding: var(--space-7) var(--space-10);
+  gap: var(--space-8);
 }
 .rail-copy > span {
   display: flex;
@@ -235,13 +235,13 @@
   font-weight: 590;
 }
 .rail .version {
-  margin-left: -6px;
-  padding-block: 2px;
+  margin-left: calc(-1 * var(--space-6));
+  padding-block: var(--space-2);
 }
 .rail > .brand {
   flex: none;
   align-self: start;
-  margin: 6px 9px 7px;
+  margin: var(--space-6) var(--space-9) var(--space-7);
 }
 .leaf {
   position: relative;
@@ -267,9 +267,9 @@ details[open] > summary .tree-toggle {
   rotate: 0deg;
 }
 .branches {
-  padding-left: 7px;
+  padding-left: calc(var(--space-8) - 1px);
   border-left: 1px solid var(--rule);
-  margin-left: 16px;
+  margin-left: var(--space-16);
 }
 .delta[data-change] {
   font-size: 11px;

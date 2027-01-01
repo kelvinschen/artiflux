@@ -1,6 +1,6 @@
 /* Every comment is a card, barely raised from the panel. */
 .card {
-  padding: 10px 13px 7px;
+  padding: var(--space-10) var(--inset) var(--space-7);
   border-radius: var(--corner);
   background: var(--paper);
   box-shadow: var(--raise);
@@ -21,8 +21,8 @@
 }
 /* The source belongs to the whole conversation. */
 .reference {
-  margin: 0 -3px 10px;
-  padding: 3px 5px;
+  margin: 0 calc(-1 * var(--space-3)) var(--space-10);
+  padding: var(--space-3) var(--space-5);
   border-radius: var(--radius);
   color: var(--sub);
   background: var(--desk);
@@ -32,9 +32,9 @@
 .excerpt {
   width: 100%;
   min-height: 25px;
-  padding: 2px 3px;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
-  gap: 7px;
+  gap: var(--space-7);
 }
 .badge {
   flex: none;
@@ -96,25 +96,25 @@
 .quote,
 .excerpt span {
   border-left: 1px solid #dadad8;
-  padding-left: 7px;
+  padding-left: var(--space-7);
 }
 .reference details > summary,
 .thread .earlier > summary {
-  padding: 3px;
+  padding: var(--space-3);
   color: var(--quiet);
   font-size: var(--meta);
   min-height: 26px;
 }
 .context {
   display: block;
-  padding: 3px 5px 6px;
+  padding: var(--space-3) var(--space-5) var(--space-6);
 }
 .crop {
   --crop-height: 134px;
   display: block;
   max-width: 100%;
   max-height: var(--crop-height);
-  margin: 6px 0;
+  margin: var(--space-6) 0;
   border-radius: 6px;
   object-fit: contain;
   box-shadow: var(--hairline);
@@ -122,7 +122,7 @@
 
 .shot {
   flex-wrap: wrap;
-  row-gap: 4px;
+  row-gap: var(--space-4);
 }
 .shot .quote {
   order: 1;
@@ -136,12 +136,12 @@
   max-width: 40%;
   height: auto;
   max-height: 62px;
-  margin-block: 2px;
+  margin-block: var(--space-2);
 }
 .original,
 .reply {
   position: relative;
-  --indent: 31px;
+  --indent: calc(24px + var(--space-7));
   padding-left: var(--indent);
 }
 .byline {
@@ -161,7 +161,7 @@
 }
 .byline .avatar {
   margin-left: calc(-1 * var(--indent));
-  margin-right: 7px;
+  margin-right: var(--space-7);
   transition: translate var(--expand) var(--spring);
 }
 .byline:hover .avatar {
@@ -174,7 +174,7 @@
 }
 .byline time {
   white-space: pre;
-  margin-inline: 3px 4px;
+  margin-inline: var(--space-3) var(--space-4);
 }
 .note-tools,
 .done,
@@ -186,7 +186,7 @@
 }
 .done,
 .reopening {
-  gap: 3px;
+  gap: var(--space-3);
   color: var(--good);
 }
 .reopening {
@@ -197,8 +197,8 @@
   height: 14px;
 }
 .note-tools {
-  margin-right: -6px;
-  padding-left: 4px;
+  margin-right: calc(-1 * var(--space-6));
+  padding-left: var(--space-4);
 }
 .note-tools .icon {
   min-width: 26px;
@@ -238,20 +238,20 @@
 }
 .signature {
   display: block;
-  margin-top: 7px;
+  margin-top: var(--space-7);
 }
 .reply {
-  margin-top: 10px;
+  margin-top: var(--space-10);
   overflow: hidden;
   color: var(--ink);
 }
 .original + .reply {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
   border-top: 1px solid var(--rule);
 }
 .original + .reply::after {
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 .original:has(+ :is(.reply, .earlier))::after,
 .reply:has(+ .reply)::after {
@@ -264,9 +264,9 @@
   background: var(--rule);
 }
 .thread .earlier > summary {
-  margin-top: 8px;
-  padding-left: 4px;
-  gap: 11px;
+  margin-top: var(--space-8);
+  padding-left: var(--space-4);
+  gap: var(--space-11);
 }
 .reference summary:hover,
 .thread .earlier summary:hover {
@@ -290,22 +290,22 @@
   }
 }
 .thread textarea {
-  margin-top: 10px;
+  margin-top: var(--space-10);
   scroll-margin-block: 48px;
 }
 .card > p {
-  margin-top: 7px;
+  margin-top: var(--space-7);
   font-size: var(--body);
 }
 .thread .actions {
-  margin: 6px -5px 0;
+  margin: var(--space-6) calc(-1 * var(--space-5)) 0;
   font-size: var(--meta);
 }
 .thread .actions button {
   color: var(--quiet);
   min-height: 26px;
-  padding: 0 5px;
-  gap: 4px;
+  padding: 0 var(--space-5);
+  gap: var(--space-4);
   font-weight: 450;
 }
 .thread .actions button:hover {

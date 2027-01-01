@@ -7,17 +7,17 @@
   font-size: 25px;
   font-weight: 620;
   letter-spacing: -0.03em;
-  margin: clamp(28px, 5vh, 44px) 0 16px;
+  margin: clamp(28px, 5vh, 44px) 0 var(--space-16);
 }
 .account {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   color: var(--sub);
 }
 .deliveries {
   margin: 0;
-  padding: 6px;
+  padding: var(--space-6);
   list-style: none;
   border-radius: 16px;
   background: var(--paper);
@@ -30,15 +30,15 @@
 .deliveries li + li::before {
   content: "";
   display: block;
-  margin: 0 14px;
+  margin: 0 var(--space-14);
   border-top: 1px solid var(--rule);
 }
 .recent-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 2px 14px;
-  padding: 14px;
+  gap: var(--space-2) var(--space-14);
+  padding: var(--space-14);
   border-radius: 11px;
   font-size: var(--meta);
   color: var(--quiet);
@@ -64,7 +64,7 @@
 .recent-state {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 12px;
+  gap: 0 var(--space-12);
 }
 .recent-state b {
   font-weight: 550;

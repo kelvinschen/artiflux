@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button, expand, Tool } from '../ui/index.tsx'
+import { space } from '../ui/tokens.ts'
 import { NoteField } from './NoteField.tsx'
 import { contextOf, labelOf } from './note.ts'
 import type { Pick } from './surface.ts'
@@ -112,7 +113,7 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
       aria-label="添加标注"
       className={`composer ${inline ? 'inline-editor' : 'floating-editor'}`}
       initial={reduced ? false : { ...collapsed, opacity: 0.45 }}
-      animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? 12 : 0, opacity: 1 }}
+      animate={closing ? collapsed : { height: 'auto', marginBottom: inline ? space(12) : 0, opacity: 1 }}
       transition={closing ? collapseTransition : expand}
       onAnimationComplete={closing ? () => onFinish() : undefined}
       onSubmit={(e) => {

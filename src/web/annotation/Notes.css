@@ -19,17 +19,17 @@
 }
 .notes-head {
   height: var(--bar);
-  padding: 0 14px 0 19px;
+  padding: 0 var(--space-14) 0 calc(var(--space-14) + 5px);
   flex: none;
 }
 .discussion {
   position: relative;
   flex: 1;
   /* With the scrollbar, as wide on the right as on the left. */
-  padding: 4px 11px 14px 14px;
+  padding: var(--space-4) calc(var(--space-14) - 3px) var(--space-14) var(--space-14);
   scrollbar-gutter: stable;
   /* Cards fade out before they reach the field below. */
-  mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - var(--space-14)), transparent);
   overflow: auto;
   overscroll-behavior: contain;
   animation: arrive var(--expand) var(--ease);
@@ -45,11 +45,11 @@
 @keyframes arrive {
   from {
     opacity: 0;
-    translate: var(--from, 14px);
+    translate: var(--from, var(--space-14));
   }
 }
 .scope:has([aria-selected="true"]:first-child) .discussion {
-  --from: -14px;
+  --from: calc(-1 * var(--space-14));
 }
 .discussion > .empty {
   padding-top: 18dvh;
@@ -58,34 +58,34 @@
   display: block;
   width: 26px;
   height: 26px;
-  margin: 0 auto 10px;
+  margin: 0 auto var(--space-10);
   stroke-width: 1.3;
 }
 .discussion > .empty .tip {
   display: block;
-  margin-top: 5px;
+  margin-top: var(--space-5);
 }
 .elsewhere {
-  margin-top: 14px;
+  margin-top: var(--space-14);
   color: var(--accent);
   font-weight: 520;
 }
 .results h3 {
   font-size: var(--body);
-  margin: 18px 0 10px;
+  margin: var(--space-18) 0 var(--space-10);
 }
 .discussion summary {
   border: 0;
-  padding-block: 9px;
+  padding-block: var(--space-9);
 }
 /* Folding clips here, so leave room for the edge of the first card. */
 .discussion details::details-content {
-  padding-top: 2px;
+  padding-top: var(--space-2);
 }
 .note-group > summary {
   position: sticky;
   z-index: 1;
-  top: -4px;
+  top: calc(-1 * var(--space-4));
   color: var(--ink);
   background: var(--paper);
   /* Covers the edges of the cards passing under it. */
@@ -103,7 +103,7 @@
   .notes {
     --panel: min(354px, 96vw);
     position: fixed;
-    inset: var(--bar) 7px 7px auto;
+    inset: var(--bar) var(--space-7) var(--space-7) auto;
     z-index: 2;
     border: none;
     border-radius: var(--corner);

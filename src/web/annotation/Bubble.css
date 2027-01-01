@@ -64,6 +64,6 @@
 }
 .hint:has(.truncate) {
   display: grid;
-  gap: 3px;
+  gap: var(--space-3);
   max-width: 260px;
 }

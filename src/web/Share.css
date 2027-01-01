@@ -1,6 +1,6 @@
 .dialog:has(.sharing) {
   --width: 434px;
-  padding: 21px 24px 20px;
+  padding: calc(var(--space-20) + 1px) var(--space-24) var(--space-20);
   border-radius: 17px;
   transition:
     opacity var(--expand) var(--ease),
@@ -18,7 +18,7 @@
 .sharing {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-12);
 }
 .sharing h2 {
   margin: 0;
@@ -37,13 +37,13 @@
 .share-copied {
   position: fixed;
   z-index: 9;
-  top: calc(var(--bar) + 24px);
+  top: calc(var(--bar) + var(--space-24));
   left: 50%;
   translate: -50% 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 15px 9px 12px;
+  gap: var(--space-7);
+  padding: var(--space-9) calc(var(--space-16) - 1px) var(--space-9) var(--space-12);
   background: var(--paper);
   border-radius: var(--pill);
   box-shadow: var(--shadow-md);
@@ -57,10 +57,10 @@
 .scope-trigger {
   color: var(--quiet);
   font-size: var(--meta);
-  padding: 6px 8px;
-  margin-right: -8px;
+  padding: var(--space-6) var(--space-8);
+  margin-right: calc(-1 * var(--space-8));
   border-radius: var(--radius);
-  gap: 5px;
+  gap: var(--space-5);
 }
 .scope-trigger svg,
 .share-team svg {
@@ -72,7 +72,7 @@
   grid-template-columns: 46px minmax(0, 1fr);
   grid-template-rows: 32px 32px;
   align-items: center;
-  column-gap: 14px;
+  column-gap: var(--space-14);
 }
 .share-artifact strong {
   display: block;
@@ -83,10 +83,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
-  margin-left: -5px;
-  padding: 3px 5px;
+  margin-left: calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-5);
   border-radius: 6px;
   color: var(--quiet);
 }
@@ -174,19 +174,19 @@
 }
 .share-artifact input {
   min-width: 0;
-  padding: 5px 10px;
+  padding: var(--space-5) var(--space-10);
   animation: appear var(--expand) var(--ease);
 }
 .sharing .actions {
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
 }
 .sharing .actions button {
   min-height: 34px;
 }
 .sharing button.primary {
-  padding-inline: 16px 13px;
-  gap: 8px;
+  padding-inline: var(--space-16) var(--inset);
+  gap: var(--space-8);
 }
 .sharing .primary svg {
   width: 16px;
@@ -210,7 +210,7 @@
 .share-scope {
   width: min(318px, var(--available-width));
   max-height: min(340px, var(--available-height));
-  padding: 15px;
+  padding: calc(var(--space-16) - 1px);
   color: var(--sub);
   overflow-wrap: anywhere;
 }
@@ -218,7 +218,7 @@
   color: var(--ink);
 }
 .share-scope p {
-  margin-top: 5px;
+  margin-top: var(--space-5);
   font-size: var(--meta);
 }
 .share-scope code {
@@ -228,11 +228,11 @@
 }
 .share-scope p + p,
 .share-scope code + p {
-  margin-block: 11px 4px;
+  margin-block: var(--space-11) var(--space-4);
   color: var(--quiet);
 }
 .share-scope pre {
-  margin-top: 6px;
+  margin-top: var(--space-6);
   padding: 0;
   background: none;
   max-height: none;
@@ -241,7 +241,7 @@
 }
 @media (max-width: 460px) {
   .dialog:has(.sharing) {
-    padding: 17px;
+    padding: calc(var(--space-16) + 1px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

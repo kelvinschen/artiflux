@@ -2,8 +2,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-14);
   border-top: 1px solid var(--rule);
 }
 .timeline code {
@@ -130,7 +130,7 @@
 .sound {
   margin: auto;
   width: min(860px, 100%);
-  padding: 20px;
+  padding: var(--space-20);
 }
 .sound .timeline {
   flex-wrap: wrap;
@@ -140,7 +140,7 @@
   order: -1;
   flex-basis: 100%;
   height: 132px;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-8);
 }
 .sound code {
   margin-right: auto;

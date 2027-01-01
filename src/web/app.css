@@ -1,7 +1,7 @@
 /* One review surface. The iframe keeps its own typography and colors. */
 .app {
   --bar: 56px;
-  --gutter: 13px;
+  --gutter: var(--inset);
   --files: 0px;
   --panel: min(var(--notes-width, clamp(308px, 23.4vw, 372px)), 45vw);
   --notes: 0px;
@@ -9,7 +9,7 @@
   display: grid;
   grid-template-columns: var(--files) minmax(0, 1fr) var(--notes);
   grid-template-rows: var(--bar) minmax(0, 1fr);
-  padding: 9px;
+  padding: var(--space-9);
   overflow: hidden;
   transition: grid-template-columns var(--expand) var(--ease);
 }
@@ -37,7 +37,7 @@
 @media (max-width: 730px) {
   .app {
     --bar: 48px;
-    --gutter: 8px;
+    --gutter: var(--space-8);
     padding: 0;
   }
   .app::before {

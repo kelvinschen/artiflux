@@ -7,6 +7,7 @@ import type { Action } from '../../core/model.ts'
 import { changeNote, copyRef, identity, writeAnnotation } from '../client.ts'
 import { when } from '../format.ts'
 import { Button, expand, notify, Tool } from '../ui/index.tsx'
+import { space } from '../ui/tokens.ts'
 import { Avatar } from './Avatar.tsx'
 import { NoteField } from './NoteField.tsx'
 import { authorName, contextOf, labelOf, type Note, spotLabel } from './note.ts'
@@ -238,7 +239,7 @@ export function Thread(props: ThreadProps) {
       inert={!present}
       data-resolved={done || undefined}
       initial={!done && folded}
-      animate={{ opacity: 1, height: 'auto', paddingBottom: 12, transitionEnd: { overflow: 'visible' } }}
+      animate={{ opacity: 1, height: 'auto', paddingBottom: space(12), transitionEnd: { overflow: 'visible' } }}
       exit={folded}
       transition={expand}
     >

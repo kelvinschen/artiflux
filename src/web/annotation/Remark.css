@@ -1,22 +1,22 @@
 .remark {
   flex: none;
-  margin: 0 14px 14px;
+  margin: 0 var(--space-14) var(--space-14);
   border-radius: var(--corner);
 }
 .remark textarea {
   field-sizing: content;
   resize: none;
-  padding: 12px 13px 8px;
+  padding: var(--space-12) var(--inset) var(--space-8);
   border: 0;
   box-shadow: none;
   background: none;
 }
 .remark p {
-  padding-inline: 13px;
+  padding-inline: var(--inset);
 }
 .remark .between {
-  padding: 0 10px 10px 13px;
-  gap: 4px;
+  padding: 0 var(--space-10) var(--space-10) var(--inset);
+  gap: var(--space-4);
   color: var(--quiet);
 }
 .remark .actions {
@@ -24,12 +24,12 @@
   margin: 0;
 }
 .remark .actions button:not(.primary) {
-  padding-inline: 5px;
+  padding-inline: var(--space-5);
 }
 .staged {
   border-bottom: 1px solid var(--rule);
-  padding: 6px 0 16px;
-  margin-bottom: 14px;
+  padding: var(--space-6) 0 var(--space-16);
+  margin-bottom: var(--space-14);
 }
 .staged h3 {
   color: var(--accent);
@@ -37,18 +37,18 @@
 }
 .staged h3 small {
   color: var(--quiet);
-  margin-inline-start: 6px;
+  margin-inline-start: var(--space-6);
   font-weight: 400;
 }
 .draft-note {
-  margin-top: 12px;
-  padding: 6px 13px 13px;
+  margin-top: var(--space-12);
+  padding: var(--space-6) var(--inset) var(--inset);
   border-radius: var(--corner);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
 .draft-note .between {
-  margin-right: -6px;
+  margin-right: calc(-1 * var(--space-6));
   color: var(--sub);
 }
 .draft-note .icon svg {
@@ -56,15 +56,15 @@
   height: 14px;
 }
 .draft-note textarea {
-  margin-top: 12px;
+  margin-top: var(--space-12);
   field-sizing: content;
   resize: none;
 }
 .draft-note .between + textarea {
-  margin-top: 5px;
+  margin-top: var(--space-5);
 }
 .draft-note blockquote {
-  margin-top: 3px;
+  margin-top: var(--space-3);
   font-size: var(--meta);
 }
 .draft-note img {

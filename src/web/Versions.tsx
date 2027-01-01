@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { Revision, Version } from '../core/model.ts'
 import { copyRef, errorMessage, historyFor, urlFor } from './client.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
+import { space } from './ui/tokens.ts'
 import './Versions.css'
 
 type Props = { view: Revision; file: string; left?: Revision; right?: Revision }
@@ -27,7 +28,7 @@ function InfoTip({ entry }: { entry?: Entry }) {
         <Info />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" sideOffset={5} align="end" collisionPadding={10}>
+        <Popover.Positioner side="bottom" sideOffset={space(5)} align="end" collisionPadding={space(10)}>
           <Popover.Popup className="version-tip">
             {entry ? (
               <>

@@ -303,7 +303,7 @@
 .stage .download {
   display: flex;
   justify-content: center;
-  margin: 14px auto 0;
+  margin: var(--space-14) auto 0;
   color: var(--accent);
 }
 .reader[data-selecting] .prose ::selection {
@@ -391,12 +391,12 @@
   position: absolute;
   display: flex;
   align-items: center;
-  top: 12px;
-  right: 13px;
+  top: var(--space-12);
+  right: var(--inset);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
   border-radius: var(--pill);
-  padding: 2px;
+  padding: var(--space-2);
 }
 .zoom .icon {
   height: 28px;
@@ -406,8 +406,8 @@
 .data-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 20px;
+  gap: var(--space-8);
+  padding: var(--space-9) var(--space-20);
   color: var(--quiet);
   border-bottom: 1px solid var(--rule);
 }
@@ -418,7 +418,7 @@
   min-width: 80px;
   flex: 1;
   background: transparent;
-  padding: 6px 0;
+  padding: var(--space-6) 0;
 }
 [data-navigating] .data-tools:focus-within {
   background: var(--hover);

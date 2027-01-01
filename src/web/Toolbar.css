@@ -3,13 +3,13 @@
   align-items: center;
   grid-column: 2;
   grid-row: 1;
-  padding: 0 11px 0 18px;
-  gap: 10px;
+  padding: 0 var(--space-11) 0 var(--space-18);
+  gap: var(--space-10);
 }
 .compact-brand {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .compact-brand .icon {
   margin-left: -7px;
@@ -22,7 +22,7 @@
   align-items: center;
   min-width: 0;
   flex: 1;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .place .message {
   display: none;
@@ -46,11 +46,11 @@
   display: flex;
   align-items: center;
   margin-left: auto;
-  gap: 2px;
+  gap: var(--space-2);
 }
 /* The discussion is not one of the tools for the file. */
 .toolbar .tools > [aria-pressed] {
-  margin-left: 12px;
+  margin-left: var(--space-12);
 }
 .toolbar .bubble {
   --size: 22px;
@@ -87,15 +87,15 @@
 .reply-tip {
   position: absolute;
   z-index: 2;
-  top: calc(100% + 8px);
+  top: calc(100% + var(--space-8));
   right: 0;
   transform-origin: calc(100% - 17px) -4px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   width: max-content;
   max-width: calc(100vw - 28px);
-  padding: 8px 10px 8px 13px;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--inset);
   border-radius: var(--corner);
   background: var(--paper);
   box-shadow: var(--shadow-md);
@@ -119,7 +119,7 @@
 }
 .reply-tip .truncate {
   max-width: 10em;
-  margin-right: 2px;
+  margin-right: var(--space-2);
   color: var(--accent);
   font-weight: 600;
 }
@@ -151,8 +151,8 @@
   align-items: center;
   background: var(--well);
   border-radius: var(--pill);
-  padding: 3px;
-  margin-right: 5px;
+  padding: var(--space-3);
+  margin-right: var(--space-5);
   --chosen: var(--paper);
 }
 .view-switch::before {
@@ -180,17 +180,17 @@
 }
 @media (max-width: 730px) {
   .toolbar {
-    gap: 6px;
-    padding: 0 8px;
+    gap: var(--space-6);
+    padding: 0 var(--space-8);
   }
   .tools {
     gap: 0;
   }
   .toolbar .tools > [aria-pressed] {
-    margin-left: 6px;
+    margin-left: var(--space-6);
   }
   .view-switch {
-    margin-right: 2px;
+    margin-right: var(--space-2);
   }
   .view-switch .icon {
     min-width: 25px;
@@ -215,7 +215,7 @@
     font-size: var(--meta);
   }
   .place .version {
-    padding-block: 2px;
+    padding-block: var(--space-2);
   }
   .tools > .icon {
     min-width: 30px;
@@ -226,7 +226,7 @@
   .toolbar {
     flex-wrap: wrap;
     align-content: center;
-    row-gap: 2px;
+    row-gap: var(--space-2);
   }
   .place {
     flex-basis: calc(100% - 60px);

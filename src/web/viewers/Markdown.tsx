@@ -9,6 +9,7 @@ import { visit } from 'unist-util-visit'
 import type { FileEntry } from '../../core/model.ts'
 import { contentUrl } from '../client.ts'
 import { Picker, PickerItem, scrollBehavior } from '../ui/index.tsx'
+import { space } from '../ui/tokens.ts'
 import { useCodeColors } from './useCodeColors.ts'
 
 // Source lines come from the syntax tree, never from a search through the rendered string.
@@ -140,7 +141,7 @@ export default memo(function Document({ text, content, assets, file, onFile, has
               <PickerItem
                 className="option"
                 key={h.id}
-                style={{ paddingLeft: (Number(h.tagName[1]) - 1) * 12 + 10 }}
+                style={{ paddingLeft: space(10) + (Number(h.tagName[1]) - 1) * space(12) }}
                 onClick={() => h.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })}
               >
                 <span className="truncate">{h.textContent}</span>
