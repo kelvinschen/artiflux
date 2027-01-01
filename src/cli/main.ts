@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { globSync, readFileSync } from 'node:fs'
+import { join, normalize } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 import { Desk, type WatchOptions } from '../app/desk.ts'
 import { type DeliveryOptions, Library } from '../app/library.ts'
 import { labelPattern, Problem, requireValue } from '../core/model.ts'
-import { skill } from '../paths.ts'
 import { discussion, notice } from './feedback.ts'
 import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
@@ -70,13 +69,13 @@ const desk = () => new Desk(library(), author())
 const offline = (serving: boolean) => (serving ? [] : ['Not serving. Check ARTIFLUX_PORT or run artiflux serve.'])
 
 function readSkill(path: string) {
-  const file = join(skill, path)
+  const dir = join(import.meta.dirname, 'skills/artiflux')
   requireValue(
-    (path === 'SKILL.md' || /^references\/[a-z0-9-]+\.md$/.test(path)) && existsSync(file),
+    globSync('**/*.md', { cwd: dir }).includes(normalize(path)),
     'NOT_FOUND',
     'Choose a document listed in artiflux skill.',
   )
-  process.stdout.write(readFileSync(file))
+  process.stdout.write(readFileSync(join(dir, path)))
 }
 const guide = program
   .command('skill')

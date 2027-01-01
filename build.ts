@@ -44,7 +44,10 @@ if (dev) {
     entryPoints: [
       { in: 'src/cli/main.ts', out: 'cli' },
       { in: 'src/server/index.ts', out: 'server' },
+      'src/cli/skills/**/*.md',
     ],
+    loader: { '.md': 'copy' },
+    outbase: 'src/cli',
     outdir: 'dist',
     bundle: true,
     platform: 'node',

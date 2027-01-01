@@ -42,19 +42,20 @@ pnpm dev
 
 ## 安装给 Agent 使用
 
-构建后把 CLI 链接到 `PATH`，将整个 [Skill 目录](skills/artiflux) 链接到宿主的技能目录。下面以 `~/.agents/skills` 为例，按实际路径替换。
+构建后将 `dist/cli.js` 链接到 `PATH`，把 [入口 Skill](skills/artiflux/SKILL.md) 所在目录链接到宿主的技能目录。下面以 `~/.agents/skills` 为例，按实际路径替换。
 
 ```sh
 mkdir -p ~/.local/bin ~/.agents/skills
 ln -s "$PWD/dist/cli.js" ~/.local/bin/artiflux
 ln -s "$PWD/skills/artiflux" ~/.agents/skills/artiflux
 artiflux skill
-artiflux skill read references/harness.md
 ```
+
+宿主只需安装这一个 `SKILL.md`。Agent 通过 `artiflux skill` 读取当前 CLI 的[操作指引](src/cli/skills/artiflux/SKILL.md)，再按需读取专题。升级 CLI 时一起更新整个 `dist/`，宿主侧的入口可以继续使用。
 
 `ARTIFLUX_AUTHOR` 指定 Agent 的工具署名，未设置时记为 `cli`。本机网页统一署名 `web`。
 
-在当前会话运行 `artiflux watch night-review --json`，标准输出每行对应一次完整的网页提交。只等下一次提交时加 `--once`。筛选范围、输出字段和超时行为见 [监听指引](skills/artiflux/references/harness.md)。
+在当前会话运行 `artiflux watch night-review --json`，标准输出每行对应一次完整的网页提交。只等下一次提交时加 `--once`。运行 `artiflux skill read references/harness.md` 查看筛选范围、输出字段和超时行为。
 
 ## 和团队一起评审
 
@@ -189,17 +190,17 @@ pnpm artiflux list night-review
 | [src/core](src/core) | 引用、定位、版本及反馈的数据结构 |
 | [src/app](src/app) | 预览、交付、查看、对比、标注和页面结果的规则，以及监听、分享和团队交付 |
 | [src/storage](src/storage) | 文件清单、Git 对象和分支、SQLite、批量读取 |
-| [src/cli](src/cli) | Commander 命令定义、参数、Skill 和回执 |
+| [src/cli](src/cli) | Commander 命令定义、参数、回执及随 CLI 发布的 [Skill 文档](src/cli/skills/artiflux) |
 | [src/server](src/server) | Hono 服务、登录、Zod 请求校验、宿主页面、隔离的预览响应和历史传输 |
 | [src/web](src/web) | React 评审界面、Hono 类型化客户端、TanStack Query 与 HTML 通信脚本 |
 | [src/web/ui](src/web/ui) | [设计指引](DESIGN.md) 对应的视觉变量、字体、Base UI 控件和 Motion 动效 |
 | [tests](tests) | 在独立目录中运行 Git、SQLite、CLI、HTTP 和浏览器测试 |
 
-`pnpm artiflux` 直接运行 TypeScript 源文件。`pnpm run build` 编译 CLI、可嵌入服务和浏览器资源到 `dist/`。`pnpm start` 等同 `dist/cli.js serve`。
+`pnpm artiflux` 直接运行 TypeScript 源文件。`pnpm build` 通过 [build.ts](build.ts) 重建 `dist/`，其中包含 `cli.js`、`server.js`、`web/` 和 `skills/`。`pnpm start` 等同 `dist/cli.js serve`。
 
 ## 检查与浏览器回归
 
-`pnpm check` 依次运行 Biome、TypeScript 类型检查、正式构建和 Node 测试。`pnpm run format` 对源码、脚本和测试应用 Biome 的格式化与安全修复，范围不包含交付目录。
+`pnpm check` 依次运行 Biome、TypeScript 类型检查、正式构建和 Node 测试。`pnpm run format` 对构建入口、源码、Skill 和测试应用 Biome 的格式化与安全修复，范围不包含交付目录。
 
 浏览器测试独立运行。首次使用时按需安装与锁文件匹配的 Chromium。
 

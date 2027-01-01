@@ -40,6 +40,7 @@ flowchart TD
 | 入口 | 职责 |
 | --- | --- |
 | [CLI](src/cli/main.ts) | Commander 定义参数、帮助和互斥选项，命令将应用结果输出为文本或 JSON |
+| [Agent 入口](skills/artiflux/SKILL.md) | 宿主根据描述选择 Skill。Agent 运行 `artiflux skill` 获取与当前 CLI 一起发布的[工作流](src/cli/skills/artiflux/SKILL.md)，按需运行 `artiflux skill read <path>` 读取专题。两条命令都直接读取 CLI 旁的 Markdown，无需打开数据库或启动服务 |
 | [Desk](src/app/desk.ts) | 解析引用、选择归属地、维护当前监听的游标。[Remote](src/app/remote.ts) 封装团队请求，[分享流程](src/app/share.ts) 负责移交 |
 | [交付](src/app/library.ts) 与 [反馈](src/app/annotations.ts) | 在持有数据的一端执行预览、版本、文件、标注和页面结果操作 |
 | [存储](src/storage) | 文件系统读取工作稿，系统 Git 管理固定内容，Node 内置 SQLite 存储可变记录 |
@@ -60,7 +61,7 @@ flowchart TD
 
 [引用解析](src/core/refs.ts)接受名字、稳定 ID 和完整链接。浏览器链接带站点，CLI 按名字在本机和已知团队入口中查找。多个站点有同名产物时返回 `AMBIGUOUS` 和候选信息，用 ID 或完整链接消歧。新机器先登录对应站点，再用完整链接查询，例如 `artiflux show https://art.example.com/a/night-review`。本机会记住找到的入口，后续可用短名。读取不会建立目录关联或推进交付基准。
 
-工作目录存放可编辑文件，必须与数据目录分开。[Skill](skills/artiflux/SKILL.md) 建议把新产物放在项目的 `.artiflux/artifacts/<name>/`。既有目录、构建输出和临时目录都可直接交付。Artiflux 按目录的真实路径登记关联，工作区只决定推荐位置。
+工作目录存放可编辑文件，必须与数据目录分开。[CLI 的交付指引](src/cli/skills/artiflux/SKILL.md) 建议把新产物放在项目的 `.artiflux/artifacts/<name>/`。既有目录、构建输出和临时目录都可直接交付。Artiflux 按目录的真实路径登记关联，工作区只决定推荐位置。
 
 - `preview DIR` 读取工作稿，随文件变化刷新。无需命名，不创建版本，也不能在工作稿上写标注。
 - `deliver DIR --name NAME` 建立关联，之后 `deliver DIR` 沿用它。`--file` 只决定打开哪个文件，交付范围始终是整个目录。
@@ -227,7 +228,7 @@ artiflux watch night-review/note@5 --once
 - **范围与输出。** 名字覆盖各版及后续交付，版本引用限定一版，标注引用只接收该讨论的新回复。`--once` 收到第一条匹配输入后退出。`--timeout` 按秒限制总时长，超时成功退出且不额外输出。`--json` 下每次提交占标准输出一行，`Watching …` 和诊断写入标准错误。监听与 `annotate NAME` 的文本摘要将引文限制在 120 个字符，详细上下文按标注引用读取。
 - **游标与移交。** 每个进程从启动时的末尾开始，本机每 250 ms 读 SQLite，团队每秒请求一次。新输入写入时清理一小时前的记录。分享期间，已有监听先读完本机输入，再凭稳定 ID 从团队接续，改名不影响它。
 - **中断与补查。** 新启动的监听不重播历史。需要同时处理积压和新增意见时，先开始监听，再用 `annotate NAME` 查待办，按引用和正文核对重叠项。投递中断不会回滚讨论。
-- **会话边界。** 宿主启停进程、读取标准输出并决定能否在当前轮结束后继续投递。Artiflux 不启动 Agent，不保存会话映射。`artiflux skill` 读取 [Skill 入口](skills/artiflux/SKILL.md)，按需展开[监听](skills/artiflux/references/harness.md)、[处理反馈](skills/artiflux/references/feedback.md)和[分享](skills/artiflux/references/sharing.md)等文档。
+- **会话边界。** 宿主启停进程、读取标准输出并决定能否在当前轮结束后继续投递。Artiflux 不启动 Agent，不保存会话映射。收到输入后，按[处理反馈](src/cli/skills/artiflux/references/feedback.md)的指引逐条跟进。
 
 ## 浏览器的职责
 
@@ -338,4 +339,4 @@ HTML 在来源不透明的沙箱 iframe 中运行。CSP 限定本次交付的资
 | 重名、中断恢复、接续交付、缓存独立性、监听跟随移交 | [跨机器协作](tests/remote.test.ts) |
 | 设备授权、旧链接、页面草稿、团队身份和外部登录 | [网页分享](tests/browser/share.spec.ts) · [团队评审](tests/browser/shared.spec.ts) · [服务端库](tests/server.test.ts) |
 
-宿主接入需在实际会话中另行验证。按[监听指引](skills/artiflux/references/harness.md)启动 `watch --json`，就绪后在网页一次提交两条意见，确认同一会话收到一行含两个引用的输入。若宿主支持跨轮投递，应在当前轮结束后提交。停止后再提交，确认讨论已保存，重开监听不会补发。
+宿主接入需在实际会话中另行验证。按[监听指引](src/cli/skills/artiflux/references/harness.md)启动 `watch --json`，就绪后在网页一次提交两条意见，确认同一会话收到一行含两个引用的输入。若宿主支持跨轮投递，应在当前轮结束后提交。停止后再提交，确认讨论已保存，重开监听不会补发。

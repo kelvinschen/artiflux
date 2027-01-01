@@ -14,12 +14,12 @@ By default the command streams readable text until stopped. With `--json`, each 
 
 Each object has `ref`, `author` and `type`. Use `--only` to select one type.
 
-| Type | What arrives |
-| --- | --- |
-| `note` | All notes submitted together in `notes`, each with its own `note_ref`, text and position summary |
-| `reply` | A written reply with `note_ref`, `text` and the current `status` |
-| `result` | A confirmed page result with `target`, `key` and `payload` |
+| Type     | What arrives                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| `note`   | All notes submitted together in `notes`, each with its own `note_ref`, text and position summary |
+| `reply`  | A written reply with `note_ref`, `text` and the current `status`                                 |
+| `result` | A confirmed page result with `target`, `key` and `payload`                                       |
 
 `--once` exits after the first matching submission. `--timeout` limits total runtime in seconds. A timeout exits successfully without emitting a record. Edits, status-only changes and CLI writes produce no records.
 
-Each listener starts with new feedback only. Use `artiflux annotate NAME` for open notes, including anything submitted between waits. To check both, start listening first, then compare references and text for overlap. Other sessions can listen too. Check the latest discussion before acting. [Reply to each note](feedback.md) and resolve completed work in its original thread.
+Each listener starts with new feedback only. Use `artiflux annotate NAME` for open notes, including anything submitted between waits. To check both, start listening first, then compare references and text for overlap. Other sessions can listen too. Check the latest discussion before acting. Reply in each original thread and resolve completed work. For details run `artiflux skill read references/feedback.md`.

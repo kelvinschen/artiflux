@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -25,7 +25,30 @@ function cli(home: string, ...args: string[]) {
   return result
 }
 
-test('help, agent guidance and invalid commands need no database or web service', (t) => {
+test('the distributed CLI carries the complete agent guide and its topics', (t) => {
+  const { root } = workspace(t)
+  const install = join(root, 'installation')
+  cpSync('dist', install, { recursive: true })
+  const home = join(root, 'not-created')
+  const read = (...args: string[]) =>
+    spawnSync(process.execPath, [join(install, 'cli.js'), 'skill', ...args], {
+      cwd: root,
+      env: { ...process.env, ARTIFLUX_HOME: home },
+      encoding: 'utf8',
+    })
+  const source = 'src/cli/skills/artiflux'
+  const guide = read().stdout
+  assert.equal(guide, readFileSync(join(source, 'SKILL.md'), 'utf8'))
+  for (const name of readdirSync(join(source, 'references'))) {
+    const path = `references/${name}`
+    assert.ok(guide.includes(`artiflux skill read ${path}`))
+    assert.equal(read('read', path).stdout, readFileSync(join(source, path), 'utf8'))
+  }
+  assert.equal(read('read', '../../cli.js').status, 1)
+  assert.equal(existsSync(home), false)
+})
+
+test('help and invalid commands need no database or web service', (t) => {
   const { root, dir, put } = workspace(t)
   const home = join(root, 'not-created')
   const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_HOST: '127.0.0.1' }
@@ -33,7 +56,6 @@ test('help, agent guidance and invalid commands need no database or web service'
   put('review.md', 'pending')
   assert.match(run('--help').stdout, /deliver/)
   assert.match(run('annotate', '--help').stdout, /--reopen/)
-  assert.match(run('skill').stdout, /Working with Artiflux/)
   assert.equal(cli(home, 'list', 'one', 'two').error.code, 'USAGE')
   assert.equal(cli(home, 'deliver', dir, '-m', '  ').error.code, 'USAGE')
   assert.equal(cli(home, 'show', 'k1', '--resolve').error.code, 'USAGE')
