@@ -74,6 +74,7 @@ export function Notes({
   const notice = reveal && 'note' in reveal ? reveal : undefined
   const [whole, setWhole] = useState(notice?.whole ?? false)
   const [jump, setJump] = useState(notice?.note)
+  const target = whole ? undefined : file
   const panel = useRef<HTMLElement>(null)
   const present = useIsPresent()
   const [rows, setRows] = useState(() => pending.map((note) => ({ note, held: false })))
@@ -93,9 +94,8 @@ export function Notes({
     setRows([...pending.map((note) => ({ note, held: false })), ...keep.map(({ note }) => ({ note, held: true }))])
   }, [pending])
   const held = new Set(rows.filter((r) => r.held).map((r) => r.note.id))
-  const all = rows.map((r) => r.note)
-  if (selected && !all.some((n) => n.id === selected.id)) all.push(selected)
-  all.sort((a, b) => Number(a.id) - Number(b.id))
+  const all = rows.map((r) => r.note).sort((a, b) => Number(a.id) - Number(b.id))
+  const resolved = selected?.status === 'resolved' ? selected : undefined
   const here = all.filter((n) => n.target === file)
   const groups = [...Map.groupBy(all, (n) => n.target ?? '')].sort(([a], [b]) => a.localeCompare(b))
   const shownResults = results?.filter((r) => whole || r.target === file)
@@ -112,7 +112,7 @@ export function Notes({
   useEffect(() => {
     if (editor) setScope(false)
   }, [Boolean(editor)])
-  useLayoutEffect(release, [file, selected?.id, sent])
+  useLayoutEffect(release, [target, sent])
   /** Bring a note into view, with the other files if it is not about this one. */
   function lead(id?: string, reply = false) {
     if (!id || editor) return
@@ -128,7 +128,12 @@ export function Notes({
       setJump(undefined)
     } else node.scrollIntoView({ block: 'nearest' })
   }
-  useLayoutEffect(() => lead(selected?.id), [selected?.id, whole, Boolean(editor)])
+  useLayoutEffect(() => {
+    if (resolved && !editor && resolved.target !== file) setWhole(true)
+  }, [resolved?.id])
+  useLayoutEffect(() => {
+    if (selected?.status === 'open') lead(selected.id)
+  }, [selected?.id, whole, Boolean(editor)])
   useLayoutEffect(() => lead(sent), [sent, whole])
   useLayoutEffect(() => {
     if (reveal && 'path' in reveal) setScope(reveal.path.endsWith('/'))
@@ -212,13 +217,15 @@ export function Notes({
               ))
             : cards(here)}
           <Resolved
-            key={file}
+            key={target}
             scope={scope}
             compare={compare}
-            target={whole ? undefined : file}
+            target={target}
             versions={versions}
             visible={new Set(all.map((n) => n.id))}
-            arrival={arrival}
+            destination={
+              arrival ?? (resolved && { id: resolved.id, note: resolved, show: () => lead(resolved.id) })
+            }
             onFocus={onFocus}
           />
           {!editor && !batch.staged.length && !(whole ? all : here).length && (

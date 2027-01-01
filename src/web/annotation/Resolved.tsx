@@ -11,7 +11,10 @@ import { Thread } from './Thread.tsx'
 import './Resolved.css'
 
 type Focus = (note: Note, index?: number) => void
-type Arrival = { id: string; show: () => void }
+type Navigation = {
+  destination?: { id: string; note?: Note; show: () => void }
+  onFocus: Focus
+}
 
 /** A link, a live reply and a preview all open the original thread. */
 export function Discussion({
@@ -41,10 +44,13 @@ export function Discussion({
   return <Thread note={current} active={!!active} badge={badge} onFocus={onFocus} />
 }
 
-function Summary({ item, onShow, onFocus }: { item: ResolvedNote; onShow?: () => void; onFocus: Focus }) {
-  const [open, setOpen] = useState(!!onShow)
+function Summary({ item, destination, onFocus }: Navigation & { item: ResolvedNote }) {
+  const [open, setOpen] = useState(false)
   const preview = useRef<HTMLDivElement>(null)
   const [name, version] = item.ref.split('/')
+  useLayoutEffect(() => {
+    if (destination) setOpen(true)
+  }, [destination?.id])
   return (
     <div className="note-preview" ref={preview}>
       <Button aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -73,8 +79,10 @@ function Summary({ item, onShow, onFocus }: { item: ResolvedNote; onShow?: () =>
       </Button>
       {open && (
         <Discussion
-          reference={`${name}/note@${item.id}`}
-          onShow={onShow ?? (() => preview.current?.scrollIntoView({ block: 'nearest' }))}
+          note={destination?.note}
+          reference={destination?.note ? undefined : `${name}/note@${item.id}`}
+          active={!!destination?.note}
+          onShow={destination?.show ?? (() => preview.current?.scrollIntoView({ block: 'nearest' }))}
           onFocus={onFocus}
         />
       )}
@@ -84,13 +92,15 @@ function Summary({ item, onShow, onFocus }: { item: ResolvedNote; onShow?: () =>
 
 const chunk = 20
 
-function Summaries({ items, arrival, onFocus }: { items: ResolvedNote[]; arrival?: Arrival; onFocus: Focus }) {
+function Summaries({ items, destination, onFocus }: Navigation & { items: ResolvedNote[] }) {
   // Count from the end so incoming resolutions never push an open editor out of the rendered list.
-  const [hidden, setHidden] = useState(() => {
-    const index = arrival ? items.findIndex((item) => item.id === arrival.id) : 0
-    return Math.max(0, items.length - Math.max(0, index) - chunk)
-  })
+  const [hidden, setHidden] = useState(() => Math.max(0, items.length - chunk))
   const end = Math.max(chunk, items.length - hidden)
+  useLayoutEffect(() => {
+    if (!destination) return
+    const index = items.findIndex((item) => item.id === destination.id)
+    if (index >= end) setHidden(Math.max(0, items.length - index - chunk))
+  }, [items, destination?.id])
   function more(node: HTMLDivElement | null) {
     if (!node) return
     const observer = new IntersectionObserver(
@@ -108,7 +118,7 @@ function Summaries({ items, arrival, onFocus }: { items: ResolvedNote[]; arrival
         <Summary
           key={item.id}
           item={item}
-          onShow={arrival?.id === item.id ? arrival.show : undefined}
+          destination={destination?.id === item.id ? destination : undefined}
           onFocus={onFocus}
         />
       ))}
@@ -123,16 +133,14 @@ export function Resolved({
   target,
   versions,
   visible,
-  arrival,
+  destination,
   onFocus,
-}: {
+}: Navigation & {
   scope: string
   compare?: string
   target?: string
   versions: Version[]
   visible: Set<string>
-  arrival?: Arrival
-  onFocus: Focus
 }) {
   const [version, setVersion] = useState<number>()
   const section = useRef<HTMLDetailsElement>(null)
@@ -176,7 +184,7 @@ export function Resolved({
       </summary>
       {error && <p role="alert">{errorMessage(error)}</p>}
       {items?.length === 0 && <p className="empty">没有其他已解决的标注</p>}
-      {!!items?.length && <Summaries key={ref} items={items} arrival={arrival} onFocus={onFocus} />}
+      {!!items?.length && <Summaries key={ref} items={items} destination={destination} onFocus={onFocus} />}
     </details>
   )
 }

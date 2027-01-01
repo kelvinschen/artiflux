@@ -115,6 +115,7 @@ export function Workspace({
       url.searchParams.set('return', view.ref.split('/v')[1])
       return location.assign(url)
     }
+    setReveal(undefined)
     setSide(!matchMedia('(max-width:899px)').matches)
     openFile(n.target ?? file, { note: n, index })
   }
@@ -226,7 +227,7 @@ export function Workspace({
               batch={batch}
               pending={pending}
               results={view.results}
-              selected={linked}
+              selected={reveal ? undefined : linked}
               reveal={reveal}
               compare={original?.ref.split('/v')[1]}
               scope={view.scope!}
