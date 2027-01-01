@@ -50,6 +50,8 @@ Artifact 保留自己的视觉风格。工作台明亮、温和，留出足够�
 
 ### 字体、空间与质感
 
+[砖红图标 P1](src/web/brand/logo.svg) 与[灰色字标 F2](src/web/brand/wordmark.svg) 配套使用。字标取自 Foldit 700 的折面，和图标共用一套感知明度范围。两份 SVG 根据承载面的配色切换明暗。紧凑工具栏与浏览器标签页只用图标。
+
 | 角色 | Token 与当前基准 |
 | --- | --- |
 | 字体 | 界面和正文用 `--sans`（Geist，中文跟随系统），代码、版本和引用用 `--mono`（Geist Mono） |

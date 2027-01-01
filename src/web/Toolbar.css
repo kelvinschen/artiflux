@@ -14,7 +14,7 @@
 .compact-brand .icon {
   margin-left: -7px;
 }
-.compact-brand :where(.brand) span {
+.compact-brand .wordmark {
   display: none;
 }
 .place {

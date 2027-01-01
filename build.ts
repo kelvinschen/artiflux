@@ -21,6 +21,7 @@ await Promise.all([
     entryPoints: [
       'src/web/app.tsx',
       'src/web/index.html',
+      'src/web/brand/*.svg',
       'src/web/file-icons.svg',
       { in: 'src/web/ui/fonts/OFL.txt', out: 'fonts/OFL' },
     ],

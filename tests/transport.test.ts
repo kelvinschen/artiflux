@@ -153,8 +153,13 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     )
   try {
     const url = `/a/${ref}`
-    for (const path of ['/', url, `${url}/`, '/app.js', '/app.css', '/file-icons.svg'])
+    for (const path of ['/', url, `${url}/`, '/app.js', '/app.css'])
       assert.equal((await call(path)).status, 200, path)
+    for (const path of ['/file-icons.svg', '/brand/logo.svg', '/brand/wordmark.svg']) {
+      const image = await call(path)
+      assert.equal(image.status, 200, path)
+      assert.match(image.type!, /^image\/svg\+xml/, path)
+    }
     assert.equal((await call('/a/id/0')).status, 404)
     assert.equal((await call('/bridge.js')).status, 404)
     const { content } = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)

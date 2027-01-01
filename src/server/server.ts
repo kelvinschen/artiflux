@@ -68,7 +68,7 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
 
     const guest = c.req.path.match(/^\/content\/[\w@.-]+\//)?.[0]
     // Chunk names carry a content hash. The other assets are checked again on every load.
-    const asset = c.req.path.match(/^\/(chunks\/|fonts\/|app\.|file-icons\.)/)?.[1]
+    const asset = c.req.path.match(/^\/(chunks\/|fonts\/|brand\/|app\.|file-icons\.)/)?.[1]
     c.header(
       'Cache-Control',
       asset === 'chunks/' ? 'max-age=31536000, immutable' : asset ? 'no-cache' : 'no-store',
@@ -159,7 +159,7 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
 
   app.on(
     'GET',
-    ['/app.js', '/app.css', '/file-icons.svg', '/fonts/*', '/chunks/*'],
+    ['/app.js', '/app.css', '/file-icons.svg', '/brand/*', '/fonts/*', '/chunks/*'],
     etag(),
     serveStatic({ root: web }),
   )

@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="42 -770 3854 770">
+  <title>Artiflux</title>
+  <!-- Foldit 700. Each face follows the same lightness range as the mark. -->
+  <style>
+    .shade { stop-color: #3b3b3b }
+    .mid { stop-color: #6c6c6c }
+    .lit { stop-color: #a1a1a1 }
+    @media (prefers-color-scheme: dark) {
+      .shade { stop-color: #7e7e7e }
+      .mid { stop-color: #a5a5a5 }
+      .lit { stop-color: #cdcdcd }
+    }
+  </style>
+  <defs>
+    <linearGradient id="rise" gradientUnits="userSpaceOnUse">
+      <stop class="shade"/>
+      <stop class="mid" offset=".5"/>
+      <stop class="lit" offset="1"/>
+    </linearGradient>
+    <radialGradient id="fall" gradientUnits="userSpaceOnUse">
+      <stop class="lit"/>
+      <stop class="mid" offset=".5"/>
+      <stop class="shade" offset="1"/>
+    </radialGradient>
+    <radialGradient id="a-left" href="#rise" gradientTransform="translate(1162 -321) scale(4.35 1)" cx="0" cy="0" fr="188" r="401"/>
+    <linearGradient id="a-bar" href="#rise" x1="469" x2="208"/>
+    <radialGradient id="a-right" href="#fall" gradientTransform="translate(300 -295) scale(1.82 1)" cx="0" cy="0" fr="96" r="319"/>
+    <radialGradient id="a-top" href="#fall" gradientTransform="translate(530 -502) scale(.76 1)" cx="0" cy="0" fr="79" r="458"/>
+    <radialGradient id="r" href="#fall" gradientTransform="translate(1008 -421) scale(1.64 1)" cx="0" cy="0" fr="84" r="445"/>
+    <linearGradient id="r-top" href="#rise" x1="878" y1="-412" x2="1078" y2="-456"/>
+    <linearGradient id="t-top" href="#rise" x1="1266" y1="-462" x2="1179" y2="-681"/>
+    <linearGradient id="t-bar" href="#rise" x1="1541" x2="1294"/>
+    <radialGradient id="t" href="#fall" gradientTransform="translate(1493 -87) scale(1.89 1)" cx="0" cy="0" fr="90" r="310"/>
+    <linearGradient id="t-foot" href="#rise" x1="1324" y1="-89" x2="1578" y2="-71"/>
+    <linearGradient id="i" href="#rise" x1="1759" y1="-4" x2="1674" y2="-449"/>
+    <linearGradient id="i-dot" href="#rise" x1="1695" y1="-656" x2="1721" y2="-537"/>
+    <linearGradient id="f-bar" href="#rise" x1="2277" x2="2013"/>
+    <linearGradient id="f" href="#rise" x1="1991" y1="-292" x2="1888" y2="-10"/>
+    <radialGradient id="f-neck" href="#fall" gradientTransform="translate(2205 -623) scale(1.92 1)" cx="0" cy="0" fr="86" r="267"/>
+    <linearGradient id="f-top" href="#rise" x1="2041" y1="-614" x2="2262" y2="-629"/>
+    <linearGradient id="l" gradientUnits="userSpaceOnUse" x1="2351" y1="-770" x2="2485" y2="-14">
+      <stop class="lit"/>
+      <stop class="shade" offset=".455"/>
+      <stop class="lit" offset="1"/>
+    </linearGradient>
+    <linearGradient id="l-foot" href="#rise" x1="2499" x2="2653"/>
+    <radialGradient id="u-right" href="#fall" gradientTransform="translate(2944 -85) scale(1.61 1)" cx="0" cy="0" fr="97" r="462"/>
+    <radialGradient id="u-base" href="#fall" gradientTransform="translate(2810 -297) scale(.59 1)" cx="0" cy="0" fr="150" r="525"/>
+    <linearGradient id="u-left" href="#rise" x1="2816" y1="-161" x2="2779" y2="-502"/>
+    <linearGradient id="x-top" href="#rise" x1="3404" y1="-514" x2="3506" y2="-298"/>
+    <linearGradient id="x-foot" href="#rise" x1="3694" y1="-225" x2="3794" y2="-5"/>
+    <linearGradient id="x" href="#rise" x1="3431" y1="-180" x2="3568" y2="-80"/>
+  </defs>
+  <path fill="url(#a-bar)" d="M170-242V-402H505V-242Z"/>
+  <path fill="url(#a-left)" d="M42 0V-582L207-719H239V-559H208V0Z"/>
+  <path fill="url(#a-right)" d="M469 0V-595H605L635-559V0Z"/>
+  <path fill="url(#a-top)" d="M208-559V-719H501L635-560V-559Z"/>
+  <path fill="url(#r)" d="M710 0V-444L875-519H908V-359H876V0Z"/>
+  <path fill="url(#r-top)" d="M876-359V-519H1047L1122-360V-359Z"/>
+  <path fill="url(#t)" d="M1324 0 1158-75V-390H1324V-160H1356V0Z"/>
+  <path fill="url(#t-top)" d="M1158-359V-690H1324V-359Z"/>
+  <path fill="url(#t-foot)" d="M1324 0V-160H1590L1567 0Z"/>
+  <path fill="url(#t-bar)" d="M1159-359 1324-519H1531V-359Z"/>
+  <path fill="url(#i)" d="M1629 0V-426L1794-503H1795V0Z"/>
+  <path fill="url(#i-dot)" d="M1629-497V-656H1795V-572L1630-497Z"/>
+  <path fill="url(#f)" d="M1875 0V-434H2041V0Z"/>
+  <path fill="url(#f-neck)" d="M1875-402V-627L2040-702H2073V-542H2041V-402Z"/>
+  <path fill="url(#f-top)" d="M2041-542V-702H2251L2274-543V-542Z"/>
+  <path fill="url(#f-bar)" d="M2041-242 1876-402H2268V-242Z"/>
+  <path fill="url(#l)" d="M2499 0 2333-75V-770H2499V-160H2531V0Z"/>
+  <path fill="url(#l-foot)" d="M2499 0V-160H2653V0Z"/>
+  <path fill="url(#u-right)" d="M3056 0V-160H3088V-519H3254V0Z"/>
+  <path fill="url(#u-base)" d="M2788 0 2713-159V-191H2879V-160H3088V0Z"/>
+  <path fill="url(#u-left)" d="M2713-160V-487L2878-525H2879V-160Z"/>
+  <path fill="url(#x-top)" d="M3490-259 3308-518V-519H3511L3618-344 3568-259Z"/>
+  <path fill="url(#x-foot)" d="M3689 0 3583-174 3625-259H3704L3892-1V0Z"/>
+  <path fill="url(#x)" d="M3298 0 3490-259 3688-519H3896L3704-259 3506 0Z"/>
+</svg>
