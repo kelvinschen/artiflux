@@ -198,6 +198,54 @@ test('file filters include ranges, line filters match intersections, literal pat
   assert.throws(() => note('missing.md'), { code: 'FILE_NOT_FOUND' })
 })
 
+test('image-only Markdown source ranges identify the original, keeping mixed and missing references as text', async (t) => {
+  const { desk, lib, put, dir } = workspace(t)
+  const lines = [
+    '[![封面][ticket]](../index.html)',
+    '',
+    '预览 ![车票](../img/ticket.svg)',
+    '',
+    '![未交付](../missing.png)',
+    '',
+    '![站外](https://example.org/cover.svg)',
+    '',
+    '```md',
+    '![代码](../img/ticket.svg)',
+    '```',
+    '',
+    '[ticket]: ../img/ticket.svg?dark#front',
+  ]
+  const file = 'docs/review.md'
+  put(file, lines.join('\n'))
+  put('img/ticket.svg', '<svg/>')
+  put('index.html', 'ok')
+  const { ref, id } = lib.deliver(dir, { name: 'rail' })
+  const [first] = [1, 3, 5, 7, 10].map((line) =>
+    annotate(lib, { ref, target: `${file}:${line}`, message: 'review' }),
+  )
+  const [image, ...rest] = feedback(lib, ref).annotations
+  assert.equal(image.target, file)
+  assert.deepEqual(image.positions, [
+    { type: 'markdown_image', image: 'img/ticket.svg', alt: '封面', line: 1, end_line: 1, column: 2 },
+  ])
+  assert.deepEqual(
+    rest.map((note) => note.positions[0].type),
+    Array(4).fill('source'),
+  )
+  assert.deepEqual(
+    (await desk.show(first.note_ref, [])).files?.map((f) => f.path),
+    [file, 'img/ticket.svg'],
+  )
+  assert.deepEqual(
+    (await desk.show(first.note_ref, [file])).files?.map((f) => f.path),
+    [file],
+  )
+  complete(lib, { ref, request_id: uid(), notes: [{ target: `${file}:1`, message: 'cover' }] })
+  const [input] = lib.catalog.inputs(id, 0).inputs
+  assert.ok(input.type === 'note')
+  assert.deepEqual(input.notes[0].positions, image.positions)
+})
+
 test('writes require a fixed version, a valid target and the requested thread', (t) => {
   const { lib, put, dir } = workspace(t)
   put('index.html', 'ok')

@@ -22,6 +22,7 @@ function detail(p: InputNote['positions'][number]) {
   }
   if ('line' in p) {
     const range = p.line === p.end_line ? p.line : `${p.line}-${p.end_line}`
+    if (p.type === 'markdown_image') return `${range}  image ${p.image}`
     return `${range}${p.column_name ? ` [${p.column_name}]` : ''}`
   }
   if (p.type === 'json') return `#${p.pointer || '/'}`

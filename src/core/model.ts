@@ -39,6 +39,7 @@ export function elementSummary(p: Extract<Position, { type: 'element' }>) {
 /** Keep the page's explicit context and selector alongside the short excerpt. */
 export function positionSummary(p: Position, fullQuote = false) {
   if (p.type === 'time' || p.type === 'point' || p.type === 'canvas_point' || p.type === 'canvas_region') return p
+  if (p.type === 'markdown_image') return { ...p, alt: fullQuote ? p.alt : excerpt(p.alt) }
   const origin = p.node ? { node: p.node } : {}
   if (p.type === 'region') {
     const { type, rect, time, end_time, context } = p

@@ -28,28 +28,36 @@ export const Lines = memo(function Lines({ text }: { text: string }) {
   )
 })
 
+function relativeToSheet(root: HTMLElement, rect: DOMRect) {
+  const base = root.getBoundingClientRect()
+  const scale = base.width / root.offsetWidth || 1
+  return {
+    left: (rect.left - base.left) / scale,
+    top: (rect.top - base.top) / scale,
+    width: rect.width / scale,
+    height: rect.height / scale,
+  }
+}
+
 function position(root: HTMLElement, p: Position) {
   const found = locateSpot(root, p)
   if (!found) return
-  const { rect, range, node } = found
-  const base = root.getBoundingClientRect()
-  return {
-    range,
-    node,
-    left: rect.left - base.left,
-    top: rect.top - base.top,
-    width: rect.width,
-    height: rect.height,
-  }
+  return { ...found, ...relativeToSheet(root, found.rect) }
 }
 
 function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; drag?: Position }) {
   const { focus, selection, pins } = surface
   const [flash, showFlash] = useFlash<Position>()
   const [, resize] = useState(0)
+  const follow = useRef<() => void>(undefined)
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(() => resize((n) => n + 1))
-    observer.observe(root)
+    const observer = new ResizeObserver(() => {
+      follow.current?.()
+      resize((n) => n + 1)
+    })
+    const prose = root.querySelector('.prose')
+    observer.observe(prose ?? root)
+    if (prose) observer.observe(root.parentElement!)
     return () => observer.disconnect()
   }, [root])
   useLayoutEffect(() => {
@@ -66,17 +74,45 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
       for (let group = node?.closest('details'); group; group = group.parentElement?.closest('details'))
         group.open = true
     }
-    const loc = position(root, focus.spot)
-    if (!loc) return
+    const spot = focus.spot
     const area = root.parentElement!
-    const rect = loc.node.getBoundingClientRect()
-    if (rect.left < area.getBoundingClientRect().left || rect.right > area.getBoundingClientRect().right)
-      loc.node.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
-    const top = Math.max(0, loc.top - Math.max(32, (area.clientHeight - loc.height) / 2))
-    if (Math.abs(area.scrollTop - top) > area.clientHeight)
-      area.scrollTop = top + Math.sign(area.scrollTop - top) * area.clientHeight * 0.4
-    area.scrollTo({ top, behavior: scrollBehavior() })
-    return showFlash(focus.spot)
+    let last: number | undefined
+    let clear: (() => void) | undefined
+    function align() {
+      const loc = position(root, spot)
+      if (!loc) return
+      const space = area.clientHeight - loc.height
+      const desired = loc.top - (space < 0 ? 32 : space / 2)
+      const top = Math.max(0, Math.min(area.scrollHeight - area.clientHeight, desired))
+      if (top === last) return
+      if (last === undefined) {
+        const rect = loc.node.getBoundingClientRect()
+        if (rect.left < area.getBoundingClientRect().left || rect.right > area.getBoundingClientRect().right)
+          loc.node.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
+        if (Math.abs(area.scrollTop - top) > area.clientHeight)
+          area.scrollTop = top + Math.sign(area.scrollTop - top) * area.clientHeight * 0.4
+      }
+      area.scrollTo({ top, behavior: last === undefined ? scrollBehavior() : 'instant' })
+      last = top
+      clear?.()
+      clear = showFlash(spot)
+    }
+    align()
+    // Lazy images and diagrams can shift the target. Hand scrolling back on the first gesture.
+    const controller = new AbortController()
+    function stop() {
+      follow.current = undefined
+      controller.abort()
+    }
+    if (root.querySelector('.prose')) {
+      follow.current = align
+      for (const event of ['wheel', 'pointerdown', 'keydown'])
+        area.addEventListener(event, stop, { signal: controller.signal, passive: true })
+    }
+    return () => {
+      stop()
+      clear?.()
+    }
   }, [focus, root])
   const positions = drag
     ? [...(selection?.positions ?? []), drag]
@@ -98,6 +134,7 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
           key={i}
           aria-hidden
           className={h.range ? 'margin-ink' : 'line-ink'}
+          data-image={h.node instanceof HTMLImageElement || undefined}
           data-flash={(flash && !selection && !drag) || undefined}
           style={{ top: h.top, height: h.height, left: h.range ? 13 : h.left, width: h.range ? 3 : h.width }}
         />
@@ -145,7 +182,10 @@ export function TextReview({
   }
   function candidate() {
     return (
-      cursor.current ?? root?.querySelector<HTMLElement>(`:is(${selectable}):hover:not(:has([data-block]:hover))`)
+      cursor.current ??
+      root?.querySelector<HTMLElement>(
+        `:is(${selectable}):hover:not(:has([data-block]:hover, img[data-image]:hover))`,
+      )
     )
   }
   useLayoutEffect(() => {
@@ -160,9 +200,9 @@ export function TextReview({
         return
       }
       const range = selection.getRangeAt(0)
-      const rect = range.getBoundingClientRect()
+      const rect = relativeToSheet(root, range.getBoundingClientRect())
       CSS.highlights.set('drag', new Highlight(range))
-      guide.style.top = `${rect.top - root.getBoundingClientRect().top}px`
+      guide.style.top = `${rect.top}px`
       guide.style.height = `${rect.height}px`
     }
     paint()
@@ -183,7 +223,9 @@ export function TextReview({
   }, [mark])
   /** Move the keyboard to the next piece of content that can carry a note. */
   function step(by: number) {
-    const items = [...root!.querySelectorAll<HTMLElement>(selectable)]
+    const items = [...root!.querySelectorAll<HTMLElement>(selectable)].filter(
+      (el) => !el.hasAttribute('data-block') || el.textContent.trim() || !el.querySelector('img[data-image]'),
+    )
     const { top } = root!.parentElement!.getBoundingClientRect()
     let at = items.indexOf(candidate()!)
     if (at < 0) {
@@ -278,7 +320,7 @@ export function TextReview({
     if (native) getSelection()?.removeAllRanges()
     setDrag(undefined)
     setNative(false)
-    if (hit)
+    if (hit && !e.defaultPrevented)
       onPick(
         { extendable: true, positions: [hit], x: e.clientX, y: e.clientY, box: loc?.rect },
         Boolean(selection),

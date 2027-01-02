@@ -113,12 +113,23 @@ export default memo(function Document({ text, view, file, onFile, hash, embedded
         remarkPlugins={[gfm, math]}
         rehypePlugins={[[slug, { prefix: 'md-' }], sourceBlocks]}
         components={{
-          img({ src, alt, title }) {
+          img({ node, src, alt, title }) {
             const target = typeof src === 'string' && src && local(src)
             const asset = target && files.find((f) => f.path === target.path)
             if (!asset) return <span>{alt}</span>
             if (ref.startsWith('draft:')) target.url.searchParams.set('v', asset.oid)
-            return <img loading="lazy" src={target.url.href} alt={alt ?? ''} title={title} />
+            return (
+              <img
+                loading="lazy"
+                src={target.url.href}
+                alt={alt ?? ''}
+                title={title}
+                data-image={asset.path}
+                data-image-line={node?.position?.start.line}
+                data-column={node?.position?.start.column}
+                data-end={node?.position?.end.line}
+              />
+            )
           },
           a({ href = '', children }) {
             const target = href && local(href)

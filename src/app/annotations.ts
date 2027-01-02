@@ -19,6 +19,7 @@ import {
 } from '../core/model.ts'
 import { fixed, link, parseRef, parseTarget, type Ref, shortRef } from '../core/refs.ts'
 import { type Library, select } from './library.ts'
+import { resolveImages } from './markdown.ts'
 
 function notes(lib: Library, id: string, ref: Ref, versions: Version[]): Annotation[] {
   const { id: name, version, note } = ref
@@ -27,7 +28,10 @@ function notes(lib: Library, id: string, ref: Ref, versions: Version[]): Annotat
     (delivery ? [delivery] : versions).map((v) => [v.commit, fixed({ id: name, version: v.version })]),
   )
   const result: Annotation[] = []
-  for (const { commit, replies, ...row } of lib.catalog.notes(id, delivery?.commit, note)) {
+  const rows = lib.catalog.notes(id, delivery?.commit, note)
+  for (const [commit, group] of Map.groupBy(rows, (row) => row.commit))
+    resolveImages(lib.history, group, () => lib.history.files(commit))
+  for (const { commit, replies, ...row } of rows) {
     const ref = labels.get(commit)
     // A concurrent delivery may add feedback after we read the branch.
     if (!ref) continue
@@ -183,6 +187,12 @@ function location(lib: Library, files: FileEntry[], { target, positions = [] }: 
     const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
     for (const p of ranges) {
       requireValue(p.line <= p.end_line && p.end_line <= lines.length, 'INVALID_RANGE', 'No such text range.')
+      if (p.type === 'markdown_image')
+        requireValue(
+          files.some((f) => f.path === p.image),
+          'FILE_NOT_FOUND',
+          'Choose an image in this delivery.',
+        )
       if (p.type === 'source')
         p.quote = lines
           .slice(p.line - 1, p.end_line)
@@ -234,6 +244,11 @@ export function complete(lib: Library, input: BatchInput, author = 'web') {
   const { artifact, current, files, views } = lib.revision(ref)
   const pinned = fixed({ ...ref, id: artifact.name })
   const notes = input.notes.map((n) => prepareNote(lib, files, views, n))
+  resolveImages(
+    lib.history,
+    notes.map((n) => n.location),
+    () => files,
+  )
   const first = lib.catalog.create(artifact, current.commit, pinned, notes, author, input.request_id)
   return { ref: pinned, notes: notes.map((_, i) => shortRef({ id: artifact.name, note: String(first + i) })) }
 }

@@ -27,6 +27,7 @@ import { views } from '../core/views.ts'
 import { Catalog, checkDirectory, uid } from '../storage/catalog.ts'
 import { createOnce, directory, inventory, workName } from '../storage/files.ts'
 import { History } from '../storage/git.ts'
+import { resolveImages } from './markdown.ts'
 import type { Remote } from './remote.ts'
 
 /** Without a login, only an explicit choice opens the service beyond this machine. */
@@ -292,6 +293,7 @@ export class Library {
     const note = ref.note ? this.catalog.notes(id, undefined, ref.note)[0] : undefined
     const current = select(versions, note?.commit ?? ref.version)
     const files = this.history.files(current.commit)
+    if (note) resolveImages(this.history, [note], () => files)
     return {
       artifact: { id, name, title },
       versions,
@@ -334,6 +336,7 @@ export class Library {
           if (node.file) requested.add(node.file)
           if (node.page) requested.add(node.page.path)
         }
+        if (p.type === 'markdown_image') requested.add(p.image)
       }
     const materialize = async () =>
       touch(remote ? await remote.snapshot(this.home, id, current) : this.history.materialize(commit))

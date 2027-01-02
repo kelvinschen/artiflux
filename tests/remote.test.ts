@@ -9,6 +9,7 @@ import { annotate, change, complete, feedback, submitResult } from '../src/app/a
 import { Desk } from '../src/app/desk.ts'
 import { config, Library } from '../src/app/library.ts'
 import { Remote } from '../src/app/remote.ts'
+import { discussion, notice } from '../src/cli/feedback.ts'
 import { deviceToken } from '../src/cli/login.ts'
 import { Problem } from '../src/core/model.ts'
 import { createAppServer } from '../src/server/server.ts'
@@ -786,6 +787,49 @@ test('managed work survives a share rename and a bad view cannot advance a team 
   assert.equal(delivery.url, shared.url)
   assert.equal(delivery.ref, 'rail-review/v3')
   assert.deepEqual((await desk.show(id, [])).views, views.toReversed())
+})
+
+test('a Markdown image reaches watch and survives sharing with its original version', async (t) => {
+  const { lib, dir, put, url, enrol } = await team(t)
+  const { desk } = await enrol('kyran', lib)
+  put('index.md', '![票面](art/ticket.svg)')
+  put('art/ticket.svg', '<svg/>')
+  const { ref, id } = await desk.deliver(dir, { name: 'tickets' })
+  const position = {
+    type: 'markdown_image' as const,
+    image: 'art/ticket.svg',
+    alt: '票面',
+    line: 1,
+    end_line: 1,
+    column: 1,
+  }
+  const note = { target: 'index.md', message: 'check price', positions: [position] }
+  const request = { ref, request_id: 'c'.repeat(24), notes: [note] }
+  assert.throws(
+    () =>
+      complete(lib, { ...request, notes: [{ ...note, positions: [{ ...position, image: '../missing.png' }] }] }),
+    { code: 'FILE_NOT_FOUND' },
+  )
+  const saved = complete(lib, request)
+  const [input] = lib.catalog.inputs(id, 0).inputs
+  assert.ok(input.type === 'note')
+  assert.deepEqual(input.notes[0].positions, [position])
+  assert.match(notice(input).join('\n'), /index\.md:1 +image art\/ticket\.svg/)
+  assert.match(discussion(feedback(lib, ref)).join('\n'), /index\.md:1 +image art\/ticket\.svg/)
+  await desk.share('tickets', url, { yes: true })
+  put('index.md', 'updated')
+  put('art/ticket.svg', '<svg>updated</svg>')
+  await desk.deliver(dir, { to: 'tickets' })
+  const [shared] = (await desk.feedback('tickets')).annotations
+  assert.deepEqual(shared.positions, [position])
+  const shown = await desk.show(saved.notes[0], [])
+  assert.equal(shown.ref, ref)
+  assert.equal(shown.screenshot_file, undefined)
+  assert.deepEqual(
+    shown.files?.map((f) => f.path),
+    ['index.md', position.image],
+  )
+  assert.equal(readFileSync(shown.files![1].snapshot_file, 'utf8'), '<svg/>')
 })
 
 test('a shared canvas preserves its node references, PNG, page result and original files after v2', async (t) => {

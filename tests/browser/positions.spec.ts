@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, plainText, submitNote, test } from './fixtures.ts'
@@ -203,6 +203,171 @@ test('Markdown preserves local assets, rendered quotes, tables, math and diagram
   ])
   await page.getByText('验收', { exact: true }).click()
   await expect(page.locator('.prose h1')).toContainText('湖畔快线')
+})
+
+test('Markdown images keep the original file and center on deep links and repeat visits after diagrams load', async ({
+  page,
+  sample,
+}) => {
+  await page.goto(`${sample.url}?file=review.md`)
+  const ticket = page.getByRole('img', { name: '夜间车票' })
+  await page.locator('.capsule').click()
+  await ticket.click()
+  await expect(page.locator('.composer-head')).toContainText('图片 · 夜间车票')
+  await expect(page.locator('.composer .crop')).toHaveCount(0)
+  const field = page.getByLabel('标注意见')
+  await field.fill('车票字太小')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+
+  const [note] = sample.cli('annotate', sample.ref).annotations
+  expect(note.target).toBe('review.md')
+  expect(note.positions).toMatchObject([
+    { type: 'markdown_image', image: 'route.svg', alt: '夜间车票', line: 46, column: 1 },
+  ])
+  expect(note.screenshot).toBeUndefined()
+  const original = readFileSync(join(sample.dir, 'route.svg'))
+  writeFileSync(join(sample.dir, 'route.svg'), '<svg/>')
+  sample.cli('deliver', sample.dir)
+  const shown = sample.cli('show', note.note_ref)
+  expect(shown.ref).toBe(sample.ref)
+  expect(shown.files?.map((f) => f.path)).toEqual(['review.md', 'route.svg'])
+  expect(readFileSync(shown.files![1].snapshot_file).equals(original)).toBeTruthy()
+  await page.goto(shown.url)
+  const location = page.locator('.thread .location')
+  await expect(location).toContainText('图片 · 夜间车票')
+  const diagram = page.getByRole('img', { name: 'Mermaid' })
+  await diagram.evaluate((img: HTMLImageElement) => img.decode())
+  await ticket.evaluate((img: HTMLImageElement) => img.decode())
+  const centered = () =>
+    ticket.evaluate((img) => {
+      const r = img.getBoundingClientRect()
+      const reader = img.closest('.reader')!.getBoundingClientRect()
+      return Math.abs((r.top + r.bottom - reader.top - reader.bottom) / 2)
+    })
+  await expect.poll(centered).toBeLessThan(2)
+  await page.locator('.reader').evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await location.click()
+  await expect.poll(centered).toBeLessThan(2)
+  await expect(ticket).toBeInViewport({ ratio: 1 })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(shown.url)
+  await expect(ticket).toBeVisible()
+  await expect(page.locator('.notes')).toHaveCount(0)
+  await expect.poll(centered).toBeLessThan(2)
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await expect(location).toContainText('图片 · 夜间车票')
+  await location.click()
+  await expect(page.locator('.notes')).toHaveCount(0)
+  await expect.poll(centered).toBeLessThan(2)
+})
+
+test('same-line Markdown images use the selected occurrence, even in a link, and resolve relative paths', async ({
+  page,
+  sample,
+}) => {
+  mkdirSync(join(sample.dir, 'docs'))
+  const image = '晚班 车.svg'
+  writeFileSync(join(sample.dir, image), '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="45"/>')
+  const text =
+    '前文 ![首图][ticket] [![][ticket]](../index.html) 后文\n\n[ticket]: ../晚班%20车.svg?style=night#ticket'
+  writeFileSync(join(sample.dir, 'docs/guide.md'), text)
+  const { ref, url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=docs/guide.md`)
+  await page.locator('.capsule').click()
+  const second = page.locator('.prose a img')
+  await second.click()
+  const field = page.getByLabel('标注意见')
+  await expect(field).toBeFocused()
+  await expect(page.locator('.composer-head')).toContainText('图片 · 晚班 车.svg')
+  const mark = page.locator('.line-ink')
+  await expect(mark).toBeVisible()
+  expect(await mark.boundingBox()).toEqual(await second.boundingBox())
+  await field.fill('第二张')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  const [note] = sample.cli('annotate', ref).annotations
+  expect(note.positions).toMatchObject([
+    { type: 'markdown_image', image, line: 1, column: text.indexOf('![]') + 1, alt: '' },
+  ])
+  const shown = sample.cli('show', note.note_ref)
+  expect(shown.files?.map((f) => f.path)).toEqual(['docs/guide.md', image])
+  await page.goto(shown.url)
+  await expect(mark).toBeVisible()
+  expect(await mark.boundingBox()).toEqual(await second.boundingBox())
+  await page.getByLabel('显示标记').click()
+  await expect(page.locator('.pin')).toHaveCount(1)
+  await expect
+    .poll(async () => (await page.locator('.pin').boundingBox())!.y)
+    .toBeCloseTo((await second.boundingBox())!.y, 0)
+})
+
+test('a late Markdown image corrects the jump to text until the reader takes over', async ({ page, sample }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const paragraphs = Array.from({ length: 20 }, (_, i) => String(i + 1)).join('\n\n')
+  writeFileSync(join(sample.dir, 'late.md'), `${paragraphs}\n\n![车票](route.svg)\n\n检查这里\n\n${paragraphs}`)
+  const { ref } = sample.cli('deliver', sample.dir)
+  const { url } = sample.cli('annotate', ref, 'late.md:43', '-m', '确认位置')
+  const reader = page.locator('.reader')
+  const target = reader.getByText('检查这里', { exact: true })
+  const center = () =>
+    target.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const area = el.closest('.reader')!.getBoundingClientRect()
+      return Math.abs((r.top + r.bottom - area.top - area.bottom) / 2)
+    })
+  for (const interrupt of [false, true]) {
+    const release = Promise.withResolvers<void>()
+    await page.route(
+      '**/route.svg',
+      async (route) => {
+        await release.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await expect.poll(center).toBeLessThan(2)
+    if (interrupt) {
+      await reader.hover()
+      await page.mouse.wheel(0, -2000)
+      await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBe(0)
+    }
+    release.resolve()
+    await page.getByRole('img', { name: '车票' }).evaluate((img: HTMLImageElement) => img.decode())
+    await expect(page.locator('.line-ink')).toBeVisible()
+    if (interrupt) {
+      await expect(target).not.toBeInViewport()
+      expect(await reader.evaluate((el) => el.scrollTop)).toBe(0)
+    } else await expect.poll(center).toBeLessThan(2)
+  }
+})
+
+test('keyboard treats a standalone Markdown image as one item and preserves its label when staged', async ({
+  page,
+  sample,
+}) => {
+  writeFileSync(join(sample.dir, 'guide.md'), '# 图文\n\n![夜间车票](route.svg)\n\n结束')
+  const { url } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?file=guide.md`)
+  const ticket = page.getByRole('img', { name: '夜间车票' })
+  await expect(ticket).toBeVisible()
+  await page.keyboard.press('a')
+  await expect(page.locator('.prose h1')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(ticket).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByText('结束', { exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('标注意见').fill('核对票面')
+  await page.getByRole('button', { name: '暂存并继续' }).click()
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await expect(page.locator('.draft-note')).toContainText('图片 · 夜间车票')
+  await expect(page.locator('.draft-note img')).toHaveCount(0)
 })
 
 test('holding Shift uncovers the page for multiple picks and returns to the same caret', async ({

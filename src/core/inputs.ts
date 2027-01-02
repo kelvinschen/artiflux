@@ -47,6 +47,14 @@ const position = z
     z.object({ type: z.literal('element'), selector, quote, context }),
     z.object({ type: z.literal('source'), ...lines }),
     z.object({
+      type: z.literal('markdown_image'),
+      line,
+      end_line: line,
+      column: line,
+      image: z.string().min(1),
+      alt: quote,
+    }),
+    z.object({
       type: z.literal('markdown'),
       ...lines,
       block: offset,

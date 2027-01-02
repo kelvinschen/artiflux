@@ -928,6 +928,45 @@ test('embedded media, data, and Markdown retain their native interactions and an
   await expect(board(page, 'costs').locator('.line-ink')).toBeVisible()
 })
 
+test('Markdown images in canvas text and file nodes link to their originals within the same board', async ({
+  page,
+  sample,
+}) => {
+  const dir = samplePath()
+  mkdirSync(join(dir, 'notes'))
+  writeFileSync(join(dir, 'notes/guide.md'), '![示意图](../colors.svg)')
+  writeFileSync(
+    join(dir, 'index.canvas'),
+    JSON.stringify({
+      nodes: [
+        { id: 'inline', type: 'text', text: '![色板](colors.svg)', x: 0, y: 0, width: 420, height: 390 },
+        { id: 'doc', type: 'file', file: 'notes/guide.md', x: 460, y: 0, width: 420, height: 390 },
+      ],
+    }),
+  )
+  const { url, ref } = sample.cli('deliver', dir, '--name', 'rail')
+  await page.goto(url)
+  for (const id of ['inline', 'doc']) {
+    await mark(page)
+    await board(page, id).locator('.prose img').click()
+    await submit(page, id)
+  }
+  const notes = sample.cli('annotate', ref).annotations
+  expect(notes.map((n) => n.positions[0])).toMatchObject([
+    { type: 'markdown_image', image: 'colors.svg', alt: '色板', node: { id: 'inline' } },
+    { type: 'markdown_image', image: 'colors.svg', alt: '示意图', node: { id: 'doc', file: 'notes/guide.md' } },
+  ])
+  for (const note of notes) {
+    expect(note.target).toBe('index.canvas')
+    expect(note.screenshot).toBeUndefined()
+  }
+  const shown = sample.cli('show', notes[1].note_ref)
+  expect(shown.files?.map((f) => f.path)).toEqual(['index.canvas', 'notes/guide.md', 'colors.svg'])
+  await page.goto(shown.url)
+  await expect(board(page, 'doc').locator('.line-ink')).toBeVisible()
+  await expect(board(page, 'inline').locator('.line-ink')).toHaveCount(0)
+})
+
 test('touch pinch over HTML scales the canvas, leaving a narrow multi-view dock and the page operable', async ({
   page,
   sample,

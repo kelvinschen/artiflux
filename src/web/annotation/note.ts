@@ -21,6 +21,7 @@ export function spotLabel(p: Position) {
   if (p.type === 'canvas_region') return '画布选区'
   if (p.type === 'time') return period(p.start, p.end)
   if (p.type === 'element') return '页面元素'
+  if (p.type === 'markdown_image') return `图片 · ${p.alt || p.image.split('/').at(-1)}`
   if (p.type === 'json') return '数据字段'
   if ('line' in p) {
     const cell = p.type === 'cell' ? p : p.type === 'markdown' ? p.cell : undefined

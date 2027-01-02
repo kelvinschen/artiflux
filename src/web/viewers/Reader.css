@@ -223,6 +223,10 @@
 .reader[data-mark] .prose a {
   pointer-events: none;
 }
+.reader[data-mark] img[data-image] {
+  cursor: crosshair;
+  pointer-events: auto;
+}
 .reader[data-mark] .prose ::selection {
   background: var(--mark-paper);
   color: inherit;
@@ -235,9 +239,16 @@
 .reader[data-mark]:not([data-selecting]):not(:has(.margin-ink, .line-ink)) {
   & [tabindex="-1"]:focus,
   &:not(:has([tabindex="-1"]:focus))
-    :is([data-source], [data-pointer], [data-record] td, [data-block]):hover:not(:has([data-block]:hover)) {
+    :is([data-source], [data-pointer], [data-record] td, [data-block]):hover:not(
+      :has([data-block]:hover, img[data-image]:hover)
+    ) {
     background: var(--mark-over);
     border-radius: var(--radius-sm);
+  }
+  &:not(:has([tabindex="-1"]:focus)) img[data-image]:hover,
+  & img[data-image][tabindex="-1"]:focus {
+    outline: 2px solid var(--mark-rule);
+    outline-offset: 2px;
   }
 }
 .margin-ink,
@@ -250,6 +261,13 @@
   background: var(--mark-paper);
   box-shadow: inset 2px 0 var(--mark-rule);
   mix-blend-mode: multiply;
+}
+.line-ink[data-image] {
+  background: none;
+  mix-blend-mode: normal;
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 4px var(--mark-rule);
 }
 .margin-ink {
   background: var(--mark-rule);
