@@ -7,9 +7,10 @@ import gfm from 'remark-gfm'
 import math from 'remark-math'
 import { visit } from 'unist-util-visit'
 import type { FileEntry } from '../../core/model.ts'
-import { contentUrl } from '../client.ts'
+import { contentUrl, localFile } from '../client.ts'
 import { Picker, PickerItem, scrollBehavior } from '../ui/index.tsx'
 import { space } from '../ui/tokens.ts'
+import type { OpenFile } from '../useDelivery.ts'
 import { useCodeColors } from './useCodeColors.ts'
 
 // Source lines come from the syntax tree, never from a search through the rendered string.
@@ -42,15 +43,7 @@ function Diagram({ code }: { code: string }) {
     }
   }, [code])
   if (url === 'error') return <code>{code}</code>
-  return (
-    <>
-      {url && <img src={url} alt="Mermaid" />}
-      <details>
-        <summary>Mermaid 源码</summary>
-        <code>{code}</code>
-      </details>
-    </>
-  )
+  return url ? <img src={url} alt="Mermaid" /> : null
 }
 
 let katex: Promise<typeof import('katex')> | undefined
@@ -90,7 +83,7 @@ type Props = {
   content: string
   assets?: FileEntry[]
   file: string
-  onFile: (path: string, place?: { hash?: string }) => void
+  onFile: OpenFile
   hash?: string
 }
 
@@ -109,18 +102,7 @@ export default memo(function Document({ text, content, assets, file, onFile, has
   useLayoutEffect(() => {
     if (hash) navigate(hash)
   }, [hash])
-  function local(src: string) {
-    try {
-      const to = new URL(src, url)
-      if (to.origin === url.origin && to.pathname.startsWith(content))
-        return {
-          url: to,
-          path: decodeURIComponent(to.pathname.slice(content.length)),
-          hash: decodeURIComponent(to.hash.slice(1)),
-        }
-    } catch {}
-    return undefined
-  }
+  const local = (src: string) => localFile(content, src, url)
   return (
     <>
       {headings.length > 0 && (
@@ -171,7 +153,7 @@ export default memo(function Document({ text, content, assets, file, onFile, has
                     onClick={(event) => {
                       event.preventDefault()
                       if (target.path === file) navigate(target.hash)
-                      else onFile(target.path, { hash: target.hash })
+                      else onFile(target.path, { hash: target.hash, search: target.search })
                     }}
                   >
                     {children}

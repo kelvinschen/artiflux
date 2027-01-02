@@ -1,53 +1,25 @@
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { annotate, change, complete, feedback, submitResult } from '../src/app/annotations.ts'
 import { workspace } from './support.ts'
 
-test('menu checks content, not just stamps, and lists removal and re-addition from Git', async (t) => {
+test('history only reads fixed deliveries and preserves the exact explanation', (t) => {
   const { dir, lib, put } = workspace(t)
-  put('index.html', '<img src="img/item.txt">')
-  put('img/item.txt', '12')
-  const first = lib.deliver(dir, { name: 'night-review', message: 'Initial', file: 'img/item.txt' })
-  const id = first.ref.split('/v')[0]
-  assert.equal(new URL(first.url).searchParams.get('file'), 'img/item.txt')
-  assert.equal(lib.deliver(dir, { file: 'index.html' }).created, false)
-  assert.equal((await lib.menu(id)).draft, false)
-  put('img/item.txt', '34')
-  assert.equal((await lib.menu(id)).draft, true)
-  put('img/item.txt', '12')
-  assert.equal((await lib.menu(id)).draft, false)
-  put('img/item.txt', '56')
-  lib.deliver(dir)
-  unlinkSync(join(dir, 'img/item.txt'))
-  assert.throws(() => lib.deliver(dir, { message: 'bad', file: 'img/item.txt' }), { code: 'FILE_NOT_FOUND' })
-  assert.equal(lib.history.versions(lib.catalog.find(id).id).length, 2)
-  lib.deliver(dir)
-  put('img/item.txt', '12')
-  lib.deliver(dir)
-  const menu = await lib.menu(id)
-  assert.equal(menu.draft, false)
+  put('index.html', '<h1>Seat</h1>')
+  const first = lib.deliver(dir, { name: 'night-review' })
+  assert.equal(first.message, '')
+  put('index.html', '<h1>Seat ¥8</h1>')
+  const message = 'Show total fare change\nTry two passengers.\nCheck the last train.'
+  const second = lib.deliver(dir, { message })
+  assert.deepEqual(lib.deliver(dir, { message: 'ignored' }), { ...second, created: false })
+  assert.equal(lib.list().artifacts[0].message, 'Show total fare change')
+  rmSync(dir, { recursive: true })
   assert.deepEqual(
-    menu.versions.map((v) => v.changes.find((f) => f.path === 'img/item.txt')?.status),
-    ['A', 'M', 'D', 'A'],
+    lib.menu(first.id).versions.map((v) => v.message),
+    ['', message],
   )
-  assert.equal(menu.versions.filter((v) => v.changes.some((f) => f.path === 'index.html')).length, 1)
-})
-
-test('a file removed during a draft check keeps delivery history available', async (t) => {
-  const { dir, lib, put } = workspace(t)
-  put('a.bin', Buffer.alloc(4 * 1024 * 1024))
-  const path = put('z.md', 'temporary')
-  const { ref } = lib.deliver(dir, { name: 'night-review' })
-  const [id] = ref.split('/v')
-  const checking = lib.menu(id)
-  unlinkSync(path)
-  const menu = await checking
-  assert.equal(menu.draft, true)
-  assert.equal(menu.versions.length, 1)
-  put('z.md', 'temporary')
-  assert.equal((await lib.menu(id)).draft, false)
 })
 
 test('the server quotes original source lines and filters on any selected position', (t) => {
@@ -146,6 +118,7 @@ test('an idempotency key protects one write, never a different action or value',
   const { dir, lib, put } = workspace(t)
   put('one.html', 'one')
   put('two.html', 'two')
+  put('artiflux.json', JSON.stringify({ views: [{ title: 'First', path: 'one.html' }] }))
   const { ref } = lib.deliver(dir, { name: 'night-review' })
   const request_id = 'c'.repeat(24)
   const note = annotate(lib, { ref, message: 'note' })

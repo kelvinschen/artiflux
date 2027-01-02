@@ -1,4 +1,3 @@
-import { format } from '../core/model.ts'
 /** 3.2 seconds read as 0:03.20. */
 export function clock(seconds: number) {
   const hundredths = Math.round(seconds * 100)
@@ -14,8 +13,3 @@ const shortDate = new Intl.DateTimeFormat('zh-CN', {
 })
 
 export const when = (time: string) => shortDate.format(new Date(time))
-
-export function hasSource(file: string) {
-  const kind = format(file)
-  return !['binary', 'audio', 'video'].includes(kind) && (kind !== 'image' || /\.svg$/i.test(file))
-}

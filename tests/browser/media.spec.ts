@@ -36,6 +36,15 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   mkdirSync(join(sample.dir, 'media'))
   cpSync('tests/browser/two-colors.webm', join(sample.dir, 'media/colors.webm'))
   writeFileSync(join(sample.dir, 'media/tone.wav'), tone())
+  writeFileSync(
+    join(sample.dir, 'artiflux.json'),
+    JSON.stringify({
+      views: [
+        { title: '视频', path: 'media/colors.webm' },
+        { title: '声音', path: 'media/tone.wav' },
+      ],
+    }),
+  )
   const { ref, url } = sample.cli('deliver', sample.dir)
   const field = page.getByLabel('标注意见')
   const position = page.getByLabel('播放位置')
@@ -110,7 +119,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   expect(last().screenshot).toEqual({ width: 64, height: 36 })
   expect(await color(last().id)).toBe('red')
 
-  await page.getByRole('button', { name: '打开 media/tone.wav' }).click()
+  await page.getByRole('button', { name: '声音' }).click()
   await expect(position).toBeEnabled()
   await expect(page.locator('.track path')).toHaveAttribute('d', /^M0\.5/)
   await page.keyboard.press('a')
@@ -129,7 +138,7 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   const span = last()
   expect(span.positions).toEqual([{ type: 'time', start: expect.closeTo(1, 1), end: expect.closeTo(1.5, 1) }])
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
-  await page.getByRole('tab', { name: /^全部文件/ }).click()
+  await page.getByRole('tab', { name: /^未解决/ }).click()
   await page.getByText('这一块').click()
   await expect(position).toHaveAttribute('aria-valuetext', /^0:01\.[45]/)
   await expect(page.locator('.image-ink')).toBeVisible()
@@ -137,20 +146,15 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await expect(page.locator('.time-ink')).toBeVisible()
   await expect(position).toHaveAttribute('aria-valuetext', /^0:01\.0|^0:00\.9/)
 
-  // A folder answers for the files it hides.
-  const folder = page.locator('.rail summary', { hasText: 'media' })
-  await expect(page.getByRole('button', { name: '查看 media/tone.wav 的 2 条未解决标注' })).toBeVisible()
-  await expect(folder.locator('small')).toBeHidden()
-  await folder.click()
-  await expect(folder.locator('small')).toHaveText('4 条未解决')
   sample.cli('annotate', span.note_ref, '--resolve')
-  await expect(folder.locator('small')).toHaveText('3 条未解决', { timeout: 9000 })
-  await folder.getByRole('button').click()
-  await expect(page.getByRole('tab', { name: '全部文件 3' })).toHaveAttribute('aria-selected', 'true')
-  await expect(folder.locator('small')).toBeVisible()
+  await expect(page.getByRole('tab', { name: '未解决 3' })).toHaveAttribute('aria-selected', 'true', {
+    timeout: 9000,
+  })
+  await page.getByRole('tab', { name: '只看本页 1' }).click()
+  await expect(page.getByText('这个时刻')).toBeVisible()
 })
 
-test('side panels can be widened over the page, by mouse or keyboard, and remember it', async ({
+test('the notes panel can be widened over the page, by mouse or keyboard, and remember it', async ({
   page,
   sample,
 }) => {
@@ -158,29 +162,22 @@ test('side panels can be widened over the page, by mouse or keyboard, and rememb
   await page.goto(sample.url)
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   const notes = page.getByRole('separator', { name: '调整标注栏宽度' })
-  const files = page.getByRole('separator', { name: '调整文件栏宽度' })
-  const width = async (selector: string) => Math.round((await page.locator(selector).boundingBox())!.width)
-  await expect.poll(() => width('.notes')).toBeGreaterThan(300)
-  const before = { notes: await width('.notes'), files: await width('.rail') }
-  for (const [edge, by] of [
-    [notes, -120],
-    [files, 60],
-  ] as const) {
-    // Waits until the panel has arrived.
-    await edge.hover()
-    const box = (await edge.boundingBox())!
-    await page.mouse.move(box.x + 4, 400)
-    await page.mouse.down()
-    await page.mouse.move(box.x + 4 + by, 400, { steps: 5 })
-    await page.mouse.up()
-  }
-  expect(Math.abs((await width('.notes')) - before.notes - 120)).toBeLessThan(6)
-  expect(Math.abs((await width('.rail')) - before.files - 60)).toBeLessThan(6)
-  const wide = await width('.rail')
-  await files.press('ArrowLeft')
-  await expect.poll(() => width('.rail')).toBe(wide - 16)
+  const width = async () => Math.round((await page.locator('.notes').boundingBox())!.width)
+  await expect.poll(width).toBeGreaterThan(300)
+  const before = await width()
+  await notes.hover()
+  const box = (await notes.boundingBox())!
+  await page.mouse.move(box.x + 4, 400)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 4 - 120, 400, { steps: 5 })
+  await page.mouse.up()
+  const wide = await width()
+  expect(Math.abs(wide - before - 120)).toBeLessThan(6)
+  await notes.press('ArrowRight')
+  await expect.poll(width).toBe(wide - 16)
   await page.reload()
-  await expect.poll(() => width('.rail')).toBe(wide - 16)
-  await files.dblclick()
-  await expect.poll(() => width('.rail')).toBe(before.files)
+  await page.locator('.talk').click()
+  await expect.poll(width).toBe(wide - 16)
+  await notes.dblclick()
+  await expect.poll(width).toBe(before)
 })

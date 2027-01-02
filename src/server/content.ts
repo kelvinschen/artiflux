@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { Library } from '../app/library.ts'
-import { entry, type FileEntry, type Revision, requireValue, webFileLimit } from '../core/model.ts'
+import { draftViews, type Library } from '../app/library.ts'
+import { type FileEntry, type Revision, requireValue, webFileLimit } from '../core/model.ts'
 import { fixed, parseRef } from '../core/refs.ts'
 import { BlobReader } from '../storage/batch.ts'
 import { directory, inventory, workingFile } from '../storage/files.ts'
@@ -46,21 +46,21 @@ export class Content {
         id: key.slice(6),
         content: this.address(`draft-${key.slice(6)}`),
         name: artifact.name,
-        entry: entry(files),
+        views: draftViews(root, files, artifact.name),
         message: '',
         files,
         versions: [],
       }
     }
     const target = parseRef(key, this.lib.origin)
-    const { artifact, current, versions, files } = this.lib.revision(target)
+    const { artifact, current, versions, files, views } = this.lib.revision(target)
     return {
       id: artifact.id,
       ref: fixed({ id: artifact.name, version: current.version }),
       content: this.address(`${artifact.id}@${current.commit}`),
       name: artifact.title ?? artifact.name,
       message: current.message,
-      entry: entry(files),
+      views,
       files,
       versions,
     }

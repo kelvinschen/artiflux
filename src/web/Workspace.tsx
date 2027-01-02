@@ -1,50 +1,39 @@
 import { AnimatePresence } from 'motion/react'
-import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { format, lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
+import { useEffect, useRef, useState } from 'react'
+import { format, lineFileLimit, webFileLimit } from '../core/model.ts'
 import { MarkButton } from './annotation/MarkButton.tsx'
-import { Notes, type Reveal } from './annotation/Notes.tsx'
+import { Notes } from './annotation/Notes.tsx'
 import type { Note } from './annotation/note.ts'
 import type { Surface } from './annotation/surface.ts'
 import { useAnnotating } from './annotation/useAnnotating.tsx'
-import { besideUrl, copyRef, urlFor } from './client.ts'
+import { copyRef } from './client.ts'
+import { Dock } from './Dock.tsx'
 import { Share } from './Share.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { Button, notify } from './ui/index.tsx'
-import { type Delivery, draft } from './useDelivery.ts'
-import { type Place, usePlace } from './usePlace.ts'
-import { VersionMenu } from './Versions.tsx'
+import { type Delivery, draft, type Visit } from './useDelivery.ts'
+import { useNavigation, usePlace } from './usePlace.ts'
 import { Viewer } from './viewers/Viewer.tsx'
 import './Workspace.css'
-// Here because the page never loads the styles a lazy module brings.
-import './viewers/Diff.css'
 
-const Diff = lazy(() => import('./viewers/Diff.tsx'))
-
-function CompareLabel(props: ComponentProps<typeof VersionMenu>) {
-  return (
-    <div className="compare-label">
-      <VersionMenu {...props} />
-    </div>
-  )
-}
-
-/** One delivery under review: its files, the content on stage and the notes beside it. */
 export function Workspace({
   view,
-  original,
+  visit,
+  setVisit,
   moved: remote,
 }: {
   view: Delivery
-  original?: Delivery
+  visit: Visit
+  setVisit: (visit: Visit) => void
   moved?: string
 }) {
   // Polling can discover the move before the browser finishes copying the link.
   const [sharing, setSharing] = useState(false)
   const moved = sharing ? undefined : remote
   const [showPins, setPins] = useState(false)
-  const { files, pins, file, source, linked, focus, hash, open } = usePlace(view, original, showPins)
-  const [side, setSide] = useState(() => location.pathname.includes('/note@'))
-  const [reveal, setReveal] = useState<Reveal>()
+  const { pins, file, linked, focus, missing, waiting } = usePlace(view, visit, showPins, setVisit)
+  const [side, setSide] = useState(visit.side ?? !!visit.note)
+  const [reveal, setReveal] = useState<string>()
   const [arrivals, setArrivals] = useState<NonNullable<Delivery['arrivals']>>([])
   useEffect(() => {
     if (!side && view.arrivals?.length) setArrivals((previous) => [...previous, ...view.arrivals!])
@@ -81,100 +70,48 @@ export function Workspace({
   }, [batch.save.error])
   const pending = view.pending ?? []
   const kind = format(file)
-  const lines = source || kind === 'markdown' || kind === 'data'
+  const lines = kind === 'text' || kind === 'markdown' || kind === 'data'
   const size = view.files.find((f) => f.path === file)?.size ?? 0
   const fileOnly = kind === 'binary' || size > webFileLimit || (lines && size > lineFileLimit)
+
+  const finish = batch.notes.length > 0 && (!!mark || fileOnly)
 
   function toggleSide() {
     if (annotating.busy) return
     annotating.settle()
     const last = arrivals.at(-1)
-    setReveal(!side && last ? { note: last.id, whole: arrivals.some((r) => r.target !== file) } : undefined)
+    setReveal(!side ? last?.id : undefined)
     setSide(!side)
   }
-  const openFile = useCallback(
-    (path: string, place?: Place) => {
-      if (open(path, place)) leave()
-    },
-    [open, leave],
-  )
-  const discuss = useCallback(
-    (path: string) => {
-      if (path !== file && !path.endsWith('/')) open(path)
-      leave()
-      setSide(true)
-      setReveal({ path })
-    },
-    [file, open, leave],
-  )
-  function focusNote(n: Note, index = 0) {
-    if (n.ref !== view.ref && n.ref !== original?.ref) {
-      if (n.status === 'open') return location.assign(besideUrl(view.ref, n))
-      const url = new URL(urlFor(n.ref, undefined, n.id))
-      url.searchParams.set('return', view.ref.split('/v')[1])
-      return location.assign(url)
+  function beforeLeave(cross: boolean) {
+    if (selection || batch.save.locked || (cross && (batch.staged.length || unsubmitted()))) {
+      notify(cross ? '还有未提交的意见，请先提交或取消再切换版本' : '请先完成当前标注')
+      return false
     }
-    setReveal(undefined)
-    setSide(!matchMedia('(max-width:899px)').matches)
-    openFile(n.target ?? file, { note: n, index })
+    leave()
+    return true
   }
-  function stage(revision: Revision) {
-    const base = revision === original
-    const readonly = base || draft || !!moved
-    const surface: Surface = {
-      view: revision,
-      file,
-      mark: Boolean(mark) && !readonly,
-      keys: mark === 'keys' && !readonly,
-      mode: base ? 'original' : readonly ? 'readonly' : 'review',
-      focus: focus?.note.ref === revision.ref ? focus : undefined,
-      selection: readonly ? undefined : selection,
-      pins: showPins
-        ? pins.filter(
-            (n) => n.target === file && n.ref === revision.ref && (n.positions[0]?.type === 'source') === source,
-          )
-        : [],
-      onPick: annotating.pick,
-      onFocus: focusNote,
-      onCancel: () => setMark(undefined),
-    }
-    return (
-      <div className="stage" key={revision.ref} hidden={!!original && source}>
-        {original && !source && (
-          <CompareLabel
-            view={revision}
-            file={file}
-            left={base ? undefined : original}
-            right={base ? view : undefined}
-          />
-        )}
-        <Viewer
-          key={kind === 'html' ? kind : file}
-          surface={surface}
-          comparing={!!original}
-          source={source}
-          hash={hash}
-          onFile={openFile}
-        />
-        {!readonly && !(original && source) && files.has(file) && (
-          <MarkButton
-            batch={batch}
-            editing={!!selection}
-            side={side}
-            multi={lines}
-            html={kind === 'html' && !source}
-            selectable={!fileOnly}
-            active={Boolean(mark)}
-            onClick={(rect, keys) => {
-              if (fileOnly) return annotating.pick({ x: rect.left + rect.width / 2, y: rect.top, positions: [] })
-              if (matchMedia('(max-width:899px)').matches) setSide(false)
-              setMark(mark ? undefined : keys ? 'keys' : 'pointer')
-            }}
-          />
-        )}
-        {selection && !selection.extendable && <div aria-hidden className="pick-shield" />}
-      </div>
-    )
+  const nav = useNavigation(view, visit, setVisit, file, side, beforeLeave)
+  function focusNote(note: Note, index = 0) {
+    setReveal(undefined)
+    if (note.ref === view.ref && !selection) setSide(!matchMedia('(max-width:899px)').matches)
+    nav.focus(note, index)
+  }
+  const readonly = draft || !!moved
+  const surface: Surface = {
+    view,
+    file,
+    mark: Boolean(mark) && !readonly,
+    keys: mark === 'keys' && !readonly,
+    mode: readonly ? 'readonly' : 'review',
+    focus: focus?.note.ref === view.ref ? focus : undefined,
+    selection: readonly ? undefined : selection,
+    pins: pins.filter((n) => n.target === file && n.ref === view.ref),
+    onPick: annotating.pick,
+    onFocus: focusNote,
+    onCancel: () => setMark(undefined),
+    scroll: visit.scroll,
+    frameScroll: nav.frameScroll,
   }
   return (
     <>
@@ -191,49 +128,73 @@ export function Workspace({
         <Toolbar
           share={!draft && !moved && <Share view={view} open={sharing} setOpen={setSharing} />}
           view={view}
-          original={original}
           file={file}
-          files={files}
-          pending={draft ? undefined : pending}
+          back={nav.back}
+          pending={draft ? undefined : pending.length}
           side={side}
           notice={count && !side ? { sender, count, written: arrivals.some((r) => r.written) } : undefined}
           toggle={toggle}
           onToggle={toggleSide}
-          onFile={openFile}
-          onDiscuss={discuss}
-          source={source}
-          onSource={(source) => openFile(file, { source })}
+          onVersion={nav.version}
         />
         <main className="body">
-          {original && stage(original)}
-          {stage(view)}
-          {original && source && (
-            <div className="stage">
-              <div className="diff-captions">
-                <CompareLabel file={file} view={original} right={view} />
-                <CompareLabel file={file} view={view} left={original} />
+          <div className="stage">
+            {waiting ? (
+              <p className="empty waiting">正在定位…</p>
+            ) : missing ? (
+              <div className="empty missing">
+                <p>
+                  {draft ? '工作稿' : view.ref.split('/')[1]} 没有{visit.file ? '文件' : '入口'}「
+                  {visit.file ?? visit.viewTitle ?? visit.view}」
+                </p>
+                <Button onClick={() => nav.choose(view.views[0].path)}>打开{view.views[0].title}</Button>
+                {visit.viewTitle && <Button onClick={() => history.back()}>返回</Button>}
               </div>
-              <Suspense fallback={<div className="empty waiting">正在比较…</div>}>
-                <Diff key={file} file={file} left={original} right={view} focus={focus} />
-              </Suspense>
-            </div>
-          )}
+            ) : (
+              <Viewer key={file} surface={surface} hash={visit.hash} search={visit.search} onFile={nav.open} />
+            )}
+            <Dock
+              views={view.views}
+              file={file}
+              onChoose={nav.choose}
+              marking={Boolean(mark)}
+              count={batch.notes.length}
+              editing={!!selection}
+            >
+              {!readonly && !missing && !waiting && !(side && finish) && (
+                <MarkButton
+                  batch={batch}
+                  editing={!!selection}
+                  finish={finish}
+                  multi={lines}
+                  html={kind === 'html'}
+                  selectable={!fileOnly}
+                  active={Boolean(mark)}
+                  onClick={(rect, keys) => {
+                    if (fileOnly)
+                      return annotating.pick({ x: rect.left + rect.width / 2, y: rect.top, positions: [] })
+                    if (matchMedia('(max-width:899px)').matches) setSide(false)
+                    setMark(mark ? undefined : keys ? 'keys' : 'pointer')
+                  }}
+                />
+              )}
+            </Dock>
+            {selection && !selection.extendable && <div aria-hidden className="pick-shield" />}
+          </div>
         </main>
         <AnimatePresence initial={false}>
           {side && !draft && (
             <Notes
+              view={view}
               batch={batch}
               pending={pending}
               selected={reveal ? undefined : linked}
               reveal={reveal}
-              compare={original?.ref.split('/v')[1]}
               scope={view.scope!}
-              versions={view.versions}
               arrivals={view.arrivals!}
-              file={file}
-              reference={view.ref}
-              files={files}
+              file={missing ? '' : file}
               editor={annotating.inline}
+              scroll={visit.discussion}
               showPins={showPins}
               onPins={() => setPins(!showPins)}
               onClose={() => {

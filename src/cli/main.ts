@@ -136,7 +136,7 @@ program
     const draft = library().preview(dir)
     const data = { ...draft, serving: await serveLocal(library()) }
     print(data, () => [
-      data.entry,
+      ...data.views.map((v) => v.path),
       ...data.skipped.map((path) => `skipped  ${path}`),
       data.url,
       ...offline(data.serving),
@@ -145,9 +145,18 @@ program
 
 program
   .command('deliver <dir>')
-  .description('Pin a snapshot or reuse the current delivery. Use ~/.artiflux/work/<name> or --name')
-  .addOption(messageOption('describe this delivery'))
-  .option('--file <path>', 'open this relative file in the returned link')
+  .description(
+    'Deliver a folder and return its stable link and fixed version. Use ~/.artiflux/work/<name> or --name',
+  )
+  .addHelpText(
+    'after',
+    `
+  A single index.html, index.htm, index.md or README.md needs no setup.
+  To choose or order entries, add artiflux.json to the delivery root:
+  {"views":[{"title":"Report","path":"review.md"},{"title":"Prototype","path":"index.html"}]}
+  Send the stable url to readers. Use ref to name this exact delivery.`,
+  )
+  .addOption(messageOption('summarize visible changes on the first line, then add optional review instructions'))
   .addOption(new Option('--name <name>', 'choose a unique kebab-case name on first delivery').conflicts('to'))
   .addOption(new Option('--title <title>', 'optional display title on first delivery').conflicts('to'))
   .option('--to <ref>', 'continue an Artifact, optionally pinning the expected latest version')
@@ -177,7 +186,9 @@ program
       data.url,
       `Work: ${data.working_directory ?? '(no directory here)'}${data.undelivered_changes ? '  (undelivered changes)' : ''}`,
       ...(data.versions?.map((v) => `${v.ref}  ${v.author}  ${v.created_at}  ${v.message}`) ?? []),
-      ...(data.files || data.directories ? [] : data.root),
+      ...(data.files || data.directories
+        ? []
+        : [...data.views.map((v) => `View: ${v.title}  ${v.path}`), ...data.root]),
       ...(data.directories?.flatMap((d) => d.entries.map((child) => d.path + child)) ?? []),
       ...(data.snapshot_directory && !data.files ? [data.snapshot_directory] : []),
       ...(data.screenshot_file ? [data.screenshot_file] : []),
@@ -223,7 +234,10 @@ program
   .description('Compare two fixed deliveries of one artifact')
   .action(async (from: string, to: string) => {
     const data = await desk().diff(from, to)
-    print(data, () => [data.url, ...Object.entries(data.changes).map(([p, status]) => `${status}  ${p}`)])
+    print(data, () => [
+      `${data.from} → ${data.to}`,
+      ...Object.entries(data.changes).map(([p, status]) => `${status}  ${p}`),
+    ])
   })
 
 program

@@ -67,6 +67,3 @@
   margin-top: var(--space-3);
   font-size: var(--meta);
 }
-.draft-note img {
-  max-height: 85px;
-}

@@ -7,6 +7,8 @@ type Messages<Kinds> = { [Type in keyof Kinds & string]: { type: `artiflux:${Typ
 /** From the sandboxed page to the review window. */
 export interface PageMessages {
   page: { url: string }
+  link: { url: string }
+  scroll: { top: number; left: number }
   blocked: { url: string }
   pick: {
     x: number
@@ -33,6 +35,7 @@ export type PageMessage = Messages<{
 
 /** From the review window to the page. */
 export interface HostMessages {
+  scroll: { top: number; left: number }
   mode: { enabled: boolean; keys: boolean; ink: string; radius: string }
   focus: { spot: Position }
   pins: { pins: { id: string; spot?: Position }[]; ink: string }

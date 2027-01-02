@@ -26,6 +26,8 @@ export function Tool({
 export function Picker({
   label,
   value,
+  sideOffset = 7,
+  initialFocus,
   className,
   trigger,
   children,
@@ -33,6 +35,8 @@ export function Picker({
   label: string
   /** What the trigger shows, so its accessible name can include it. */
   value?: string
+  sideOffset?: number
+  initialFocus?: Popover.Popup.Props['initialFocus']
   className: string
   trigger: ReactNode
   children: ReactNode
@@ -43,8 +47,8 @@ export function Picker({
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={space(7)} collisionPadding={space(10)}>
-          <Popover.Popup aria-label={label} className="options">
+        <Popover.Positioner align="start" sideOffset={space(sideOffset)} collisionPadding={space(10)}>
+          <Popover.Popup aria-label={label} className="options" initialFocus={initialFocus}>
             {children}
           </Popover.Popup>
         </Popover.Positioner>

@@ -83,7 +83,7 @@ test('sharing uses the current name and keeps the dialog still while checking th
     await submit.click()
     await expect(page.getByText('团队链接已复制')).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/a/night-review`)
-    await expect(page).toHaveURL(`${origin}/a/night-review/v1`)
+    await expect(page).toHaveURL(`${origin}/a/night-review`)
     expect(requests).toEqual([request, request, { ...request, yes: true }])
     expect(hub.catalog.find('night-review').id).toBe(request.id)
   } finally {
@@ -117,7 +117,7 @@ test('a completed share keeps the selected link available if the browser refuses
   expect(await (await head).json()).toEqual({ moved: link })
   await expect(page.getByText('团队链接已复制')).toHaveCount(0)
   await dialog.getByRole('button', { name: '完成' }).click()
-  await expect(page).toHaveURL(`${link}/v1`)
+  await expect(page).toHaveURL(link)
 })
 
 test('authorize this CLI, preview a share, then move the history without losing in-page notes', async ({
@@ -153,7 +153,7 @@ test('authorize this CLI, preview a share, then move the history without losing 
     const byId = `${sample.lib.origin}/a/${sample.lib.catalog.find('night-review').id}`
     const clean = await page.context().newPage()
     await clean.goto(`${byId}/v1?file=review.md`)
-    await expect(clean).toHaveURL(`${sample.url}?file=review.md`)
+    await expect(clean).toHaveURL(`${byId}/v1?file=review.md`)
     await expect(clean.locator('.prose h1')).toBeVisible()
     await page.bringToFront()
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -196,7 +196,7 @@ test('authorize this CLI, preview a share, then move the history without losing 
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(team)
     await expect(page.getByRole('link', { name: '在新页面打开团队版本' })).toHaveAttribute(
       'href',
-      `${team}/v1?file=index.html`,
+      `${team}?file=index.html`,
     )
     await expect(page.getByRole('textbox', { name: '暂存标注 1' })).toHaveValue('未提交')
     await expect(page).toHaveURL(local)
@@ -213,7 +213,7 @@ test('authorize this CLI, preview a share, then move the history without losing 
     await clean.bringToFront()
     await expect(clean).toHaveURL(`${team}/v1?file=review.md`, { timeout: 8000 })
     await clean.close()
-    const suffix = '/note@1?file=review.md&base=1&compare=2'
+    const suffix = '/note@1?file=review.md'
     const moved = await page.request.get(`${sample.lib.origin}/a/night-review${suffix}`, { maxRedirects: 0 })
     expect(moved.status()).toBe(302)
     expect(moved.headers().location).toBe(team + suffix)

@@ -129,7 +129,6 @@ function Summaries({ items, destination, onFocus }: Navigation & { items: Resolv
 
 export function Resolved({
   scope,
-  compare,
   target,
   versions,
   visible,
@@ -137,23 +136,26 @@ export function Resolved({
   onFocus,
 }: Navigation & {
   scope: string
-  compare?: string
   target?: string
   versions: Version[]
   visible: Set<string>
 }) {
   const [version, setVersion] = useState<number>()
   const section = useRef<HTMLDetailsElement>(null)
+  const [open, setOpen] = useState(!!destination)
   const ref = version ? `${scope}/v${version}` : scope
-  const { data, error } = useQuery(resolved(ref, target, compare))
+  const { data, error } = useQuery(resolved(ref, target))
   // New resolutions can push the focused editor below the viewport.
   useLayoutEffect(() => {
     section.current?.querySelector('textarea:focus')?.scrollIntoView({ block: 'nearest' })
   }, [data])
+  useLayoutEffect(() => {
+    if (destination) setOpen(true)
+  }, [destination?.id])
   const items = data?.filter((item) => !visible.has(item.id))
   if (!version && !items?.length && !error) return null
   return (
-    <details className="resolved" open ref={section}>
+    <details className="resolved" ref={section} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <ChevronRight className="disclosure" />
         <span>

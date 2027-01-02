@@ -67,13 +67,14 @@ test('the bundled CLI works without the web server, and errors have stable JSON 
   const { dir, put, home } = workspace(t)
   put('index.md', 'hello')
   assert.match(cli(home, 'preview', dir).url, /\/preview\//)
-  const one = cli(home, 'deliver', dir, '--name', 'night-review', '--file', 'index.md', '-m', 'Check it')
-  assert.equal(new URL(one.url).searchParams.get('file'), 'index.md')
+  const one = cli(home, 'deliver', dir, '--name', 'night-review', '-m', 'Check it')
+  assert.equal(one.url, 'http://127.0.0.1:4317/a/night-review')
   const [id] = one.ref.split('/v')
   assert.ok(one.created)
   assert.equal(cli(home, 'deliver', dir).created, false)
   assert.equal(cli(home, 'list', 'night').artifacts[0].id, one.id)
   const file = cli(home, 'show', one.url, 'index.md').files[0]
+  assert.deepEqual(cli(home, 'show', `${one.url}/v1?view=index.md`).files, [file])
   assert.equal(readFileSync(file.snapshot_file, 'utf8'), 'hello')
   const receipt = cli(home, 'annotate', one.ref, 'index.md:1', '-m', '问题')
   assert.equal(new URL(receipt.url).origin, 'http://127.0.0.1:4317')
@@ -155,7 +156,7 @@ test('review writes use the host session and a new CLI process can read the feed
     const url = `/a/${ref}`
     for (const path of ['/', url, `${url}/`, '/app.js', '/app.css'])
       assert.equal((await call(path)).status, 200, path)
-    for (const path of ['/file-icons.svg', '/brand/logo.svg', '/brand/wordmark.svg']) {
+    for (const path of ['/brand/logo.svg', '/brand/wordmark.svg']) {
       const image = await call(path)
       assert.equal(image.status, 200, path)
       assert.match(image.type!, /^image\/svg\+xml/, path)
@@ -280,9 +281,6 @@ test('review writes use the host session and a new CLI process can read the feed
     assert.equal(latest.length, 1)
     assert.equal(latest[0].comment, '已处理')
     assert.equal(latest[0].ref, ref)
-    const base = JSON.parse((await call(`/api/revision?ref=${ref}&base=1`)).body)
-    assert.equal(base.pending, undefined)
-    assert.equal(base.results, undefined)
     assert.ok(!existsSync(join(home, 'cache')))
   } finally {
     server.close()

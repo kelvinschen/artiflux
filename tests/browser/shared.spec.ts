@@ -34,7 +34,7 @@ test('a team signs in, reviews a shared page and answers its agent', async ({ pa
       join(dir, 'page.html'),
       '<!doctype html><img src="route.svg"><p id="seat">余 8 张</p><script type="module" src="app.js"></script>',
     )
-    const { ref, id: stableId } = await cli(['deliver', dir, '--name', 'night-review', '--file', 'page.html'])
+    const { ref, id: stableId } = await cli(['deliver', dir, '--name', 'night-review'])
     const id = ref.split('/v')[0]
     const own = await cli(['annotate', ref, 'page.html', '-m', '我自己先记一条'])
     await cli(['share', id, '--yes'])
@@ -49,7 +49,7 @@ test('a team signs in, reviews a shared page and answers its agent', async ({ pa
     await page.getByLabel('访问令牌').fill(hub.catalog.addToken('lin'))
     await page.getByLabel('访问令牌').press('Enter')
 
-    await expect(page).toHaveURL(`${url}/a/${id}/v1?file=page.html`)
+    await expect(page).toHaveURL(byId)
     // The sandbox sends no cookie, yet the page still loads its own files.
     const guest = page.frameLocator('iframe[title=Artifact]')
     await expect(guest.locator('body')).toHaveAttribute('data-module', 'ran')
@@ -84,11 +84,29 @@ test('a team signs in, reviews a shared page and answers its agent', async ({ pa
     const stranger = await (await browser.newContext()).newPage()
     await stranger.goto(url)
     await expect(stranger.getByLabel('访问令牌')).toBeVisible()
+    expect(
+      await guest.locator('body').evaluate(async () => {
+        localStorage.setItem('seat', 'lin')
+        return Reflect.get(window, 'artiflux').submit('currentSeat', 12)
+      }),
+    ).toBe(true)
     await page.goto(url)
     await expect(page.locator('.account')).toContainText('lin')
     await expect(page.locator('.recent-item')).toContainText('kyran/codex')
     await page.getByRole('button', { name: '退出' }).click()
     await expect(page.getByLabel('访问令牌')).toBeVisible()
+    await page.goto(byId)
+    await page.getByLabel('访问令牌').fill(hub.catalog.addToken('mei'))
+    await page.getByLabel('访问令牌').press('Enter')
+    await expect(guest.locator('#seat')).toBeVisible()
+    expect(
+      await guest
+        .locator('body')
+        .evaluate(async () => [
+          localStorage.getItem('seat'),
+          await Reflect.get(window, 'artiflux').getResult('currentSeat'),
+        ]),
+    ).toEqual([null, 12])
   } finally {
     server.close()
     server.closeAllConnections()
@@ -113,7 +131,7 @@ test('an old local link leads to the server the artifact moved to', async ({ pag
     expect(moved.headers().location).toBe(`https://art.example.com${path}`)
     // The working directory is still here, so its live preview is too.
     await page.goto(`${origin}/preview/${id}`)
-    await expect(page.frameLocator('iframe[title=Artifact]').getByText('湖畔快线')).toBeVisible()
+    await expect(page.locator('.prose h1')).toContainText('湖畔快线')
   } finally {
     server.close()
     server.closeAllConnections()

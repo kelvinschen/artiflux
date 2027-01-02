@@ -1,10 +1,11 @@
-import { execFile, spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempDisposableSync, statfsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { type Artifact, type FileEntry, Problem, requireValue, signed, type Version } from '../core/model.ts'
+import { views } from '../core/views.ts'
 import { createOnce, included, inventory, unchanged, type WorkFile } from './files.ts'
 
 const branch = (id: string) => `refs/heads/artifacts/${id}`
@@ -65,13 +66,18 @@ export class History {
     const wanted = new Set(artifacts.map((a) => a.id))
     const refs = this.git([
       'for-each-ref',
-      '--format=%(refname:strip=3)%00%(objectname)%00%(committerdate:unix)%00%(authorname)%00%(contents:subject)',
+      '--format=%(refname:strip=3)%00%(objectname)%00%(committerdate:unix)%00%(authorname)%00%(contents:lines=1)',
       'refs/heads/artifacts/',
     ])
     for (const row of refs.toString().trim().split('\n')) {
       const [id, commit, time, author, message] = row.split('\0')
       if (wanted.has(id))
-        heads.set(id, { commit, message, author, created_at: new Date(Number(time) * 1000).toISOString() })
+        heads.set(id, {
+          commit,
+          message: message.trim(),
+          author,
+          created_at: new Date(Number(time) * 1000).toISOString(),
+        })
     }
     const heights = new Map<string, number>()
     if (!heads.size) return new Map<string, Version>()
@@ -105,29 +111,12 @@ export class History {
     return versions
   }
 
-  // Read all changes in one traversal, including deletions and subsequent re-additions.
-  changes(head: string) {
-    const fields = split(
-      this.git([
-        'log',
-        '--first-parent',
-        '--root',
-        '--no-renames',
-        '--name-status',
-        '-z',
-        '--format=%x00%H',
-        head,
-      ]),
+  /** A share includes even the files deleted in later deliveries. */
+  historicalFiles(head: string) {
+    const paths = split(
+      this.git(['log', '--first-parent', '--root', '--no-renames', '--name-only', '-z', '--format=', head]),
     )
-    const changes: Record<string, { path: string; status: string }[]> = {}
-    for (let i = 0; i < fields.length; ) {
-      const commit = fields[i + 1]
-      i += 2
-      const files: { path: string; status: string }[] = []
-      changes[commit] = files
-      while (fields[i]) files.push({ status: fields[i++].trim(), path: fields[i++] })
-    }
-    return changes
+    return [...new Set(paths)].sort()
   }
 
   files(commit: string): FileEntry[] {
@@ -146,6 +135,10 @@ export class History {
       entries.push([fields[i + 1], status])
     }
     return Object.fromEntries(entries)
+  }
+
+  views(files: Pick<FileEntry, 'path' | 'oid'>[], title: string) {
+    return views(files, title, (file) => this.blob(file.oid).toString('utf8'))
   }
 
   blob(oid: string) {
@@ -252,8 +245,20 @@ export class History {
     }
     const format = '--format=%x00%H%x00%P%x00%T%x00%ct%x00%an'
     const fields = split(
-      this.git(['log', '--topo-order', '--reverse', '--root', '--no-renames', '--raw', '-z', format, head]),
+      this.git([
+        'log',
+        '--topo-order',
+        '--reverse',
+        '--root',
+        '--no-renames',
+        '--raw',
+        '--no-abbrev',
+        '-z',
+        format,
+        head,
+      ]),
     )
+    const files = new Map<string, string>()
     let parent = ''
     for (let i = 0; i < fields.length; ) {
       const [, commit, parents, tree, time, author] = fields.slice(i, i + 6)
@@ -270,14 +275,20 @@ export class History {
       )
       // Unchanged files passed this check with the delivery that added them.
       while (fields[i]) {
-        const [, mode] = fields[i++].trim().split(' ')
+        const [, mode, , oid] = fields[i++].trim().split(' ')
         const path = fields[i++]
         requireValue(
           mode === '000000' || (mode === '100644' && path.split('/').every(included)),
           'INVALID_PACK',
           refuse,
         )
+        if (mode === '000000') files.delete(path)
+        else files.set(path, oid)
       }
+      this.views(
+        Array.from(files, ([path, oid]) => ({ path, oid })),
+        name,
+      )
       parent = commit
     }
     requireValue(parent === head, 'INVALID_PACK', refuse)
@@ -302,60 +313,22 @@ export class History {
     return `${files.map((file) => JSON.stringify(join(directory, file.path))).join('\n')}\n`
   }
 
-  // Only the last inspected directory stays hot. Menu checks never write Git objects.
-  private checked = new Map<string, { stamp: string; oid: string }>()
-  async changed({ directory }: Artifact, latest: FileEntry[]) {
+  changed({ directory }: Artifact, latest: FileEntry[]) {
     if (!directory || !existsSync(directory)) return false
-    let files: WorkFile[]
     try {
-      files = inventory(directory)
+      const { files } = this.manifest(directory)
+      const delivered = new Map(latest.map((f) => [f.path, f.oid]))
+      return files.length !== delivered.size || files.some((f) => delivered.get(f.path) !== f.oid)
     } catch (error) {
-      if (error instanceof Problem && error.code === 'EMPTY') return true
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return existsSync(directory)
+      if (error instanceof Problem && ['EMPTY', 'CONFLICT'].includes(error.code)) return true
       throw error
     }
-    if (files.length !== latest.length) return true
-    const delivered = new Map(latest.map((f) => [f.path, f]))
-    if (files.some((f) => delivered.get(f.path)?.size !== f.size)) return true
-    const key = (f: WorkFile) => join(directory, f.path)
-    const previous = this.checked
-    const changed = files.filter((f) => previous.get(key(f))?.stamp !== f.stamp)
-    if (changed.length) {
-      const ids = await new Promise<string[]>((resolve, reject) => {
-        const child = execFile(
-          'git',
-          ['hash-object', '--no-filters', '--stdin-paths'],
-          { env: this.env, maxBuffer: 64 * 1024 * 1024 },
-          (error, out) => {
-            if (error) reject(new Problem('GIT_ERROR', error.message))
-            else resolve(out.trim().split('\n'))
-          },
-        )
-        child.stdin!.on('error', reject).end(this.paths(directory, changed))
-      }).catch((error) => {
-        // A rename or removal between inventory and hash-object is itself a draft change.
-        if (changed.some((f) => !existsSync(key(f)))) return null
-        throw error
-      })
-      if (!ids) return true
-      const next = new Map(files.map((f) => [key(f), previous.get(key(f))!]))
-      changed.forEach((f, i) => {
-        next.set(key(f), { stamp: f.stamp, oid: ids[i] })
-      })
-      this.checked = next
-    }
-    return files.some((f) => this.checked.get(key(f))?.oid !== delivered.get(f.path)!.oid)
   }
 
   /** Remote deliveries only need object IDs here. The owning store writes the blobs. */
-  manifest(directory: string, file?: string, store = false) {
+  manifest(directory: string, store = false) {
     const skipped: string[] = []
     const files = inventory(directory, skipped)
-    requireValue(
-      file === undefined || files.some((f) => f.path === file),
-      'FILE_NOT_FOUND',
-      `Unknown entry file: ${file}`,
-    )
     const ids = this.git(
       ['hash-object', ...(store ? ['-w'] : []), '--no-filters', '--stdin-paths'],
       this.paths(directory, files),

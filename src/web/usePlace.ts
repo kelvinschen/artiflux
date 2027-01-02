@@ -1,83 +1,159 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { format } from '../core/model.ts'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Note } from './annotation/note.ts'
-import { annotations } from './client.ts'
-import { hasSource } from './format.ts'
+import { annotations, missing, urlFor } from './client.ts'
 import { notify } from './ui/index.tsx'
-import type { Delivery } from './useDelivery.ts'
+import { type Delivery, draft, type OpenFile, type Visit } from './useDelivery.ts'
 
-/** Where to go in a file. */
-export interface Place {
-  hash?: string
-  note?: Note
-  /** Which position of the note. */
-  index?: number
-  source?: boolean
-}
-
-/** The file and the note on screen. The address keeps both, so a reload or a shared link leads back. */
-export function usePlace(view: Delivery, original: Delivery | undefined, showPins: boolean) {
-  const [{ params, index, hash, comment }, setSelection] = useState(() => ({
-    params: new URLSearchParams(location.search),
-    comment: location.pathname.split('/note@')[1] as string | undefined,
-    index: 0,
-    hash: '',
-  }))
-  const files = useMemo(() => new Set(view.files.map((f) => f.path)), [view.files])
-  const last = useRef<{ note: Note; file: string; source: boolean }>(undefined)
-  const pending = view.pending?.find((n) => n.id === comment)
-  const detail = useQuery(annotations(comment && !pending ? `${view.ref.split('/')[0]}/note@${comment}` : ''))
-  // Resolving the selected note moves it out of pending while the full thread loads.
+export function usePlace(view: Delivery, visit: Visit, showPins: boolean, setVisit: (next: Visit) => void) {
+  const { note, index = 0 } = visit
+  const name = view.ref.split('/')[0]
+  const last = useRef<Note>(undefined)
+  const pending = view.pending?.find((n) => n.id === note)
+  const detail = useQuery(annotations(note && !pending ? `${name}/note@${note}` : ''))
+  // Keep the current file steady when a reply moves the selected thread to resolved.
   const linked =
-    pending ??
-    (detail.isPending && last.current?.note.id === comment
-      ? last.current?.note
-      : detail.isError
-        ? undefined
-        : detail.data?.[0])
+    pending ?? detail.data?.[0] ?? (detail.isPending && last.current?.id === note ? last.current : undefined)
   const focus = useMemo(
     () => (linked ? { note: linked, spot: linked.positions[index] } : undefined),
-    // A refreshed thread still points at the same immutable position.
-    [linked?.id, params, index],
-  )
-  const has = (path: string) => files.has(path) || original?.files.some((f) => f.path === path)
-  const requested = linked?.target || params.get('file')
-  const file = requested && has(requested) ? requested : view.entry
-  const pins = useQuery(annotations(showPins && files.has(file) ? view.ref : '', file))
-  const left = useQuery(
-    annotations(showPins && original?.files.some((f) => f.path === file) ? original.ref : '', file),
-  )
-  const source =
-    format(file) === 'text' || ((params.has('source') || focus?.spot?.type === 'source') && hasSource(file))
-
-  /** False when the delivery has no such file. */
-  const open = useCallback(
-    (path: string, { hash = '', note, index = 0, source }: Place = {}) => {
-      if (!has(path)) {
-        notify('本次交付里找不到该文件')
-        return false
-      }
-      const url = new URL(location.href)
-      const set = (name: string, value?: string | false) =>
-        value ? url.searchParams.set(name, value) : url.searchParams.delete(name)
-      if (view.versions.length) url.pathname = `/a/${note?.note_ref ?? view.ref}`
-      set('file', !note?.target && path)
-      set('compare', original && note && view.ref.split('/v')[1])
-      set('source', (source || note?.positions[index]?.type === 'source') && '1')
-      history.replaceState(null, '', url)
-      setSelection({ params: url.searchParams, index, hash, comment: note?.id })
-      return true
-    },
-    [files, original?.files, original?.ref, view.ref],
+    [linked?.id, visit],
   )
   useEffect(() => {
-    if (comment && !linked && !detail.isPending) {
-      // The note was deleted while its file was open. Stay there.
-      if (last.current?.note.id === comment) open(last.current.file, { source: last.current.source })
-      else notify('找不到这条标注')
+    if (linked) last.current = linked
+  }, [linked])
+  useEffect(() => {
+    if (!note || pending || !missing(detail.error)) return
+    const next = { ...visit, note: undefined, file: last.current?.target ?? visit.file }
+    history.replaceState(next, '', address(next))
+    setVisit(next)
+  }, [detail.error, note, pending])
+  const requested = linked?.target ?? visit.file
+  const entry =
+    view.views.find((v) => v.path === requested) ??
+    (visit.view ? view.views.find((v) => v.path === visit.view) : view.views[0])
+  const file = requested ?? entry?.path ?? ''
+  const exists = view.files.some((f) => f.path === file)
+  const pins = useQuery(annotations(showPins && exists && !draft ? view.ref : '', file))
+  return {
+    file,
+    linked,
+    focus,
+    pins: pins.data ?? [],
+    missing: !exists,
+    waiting: !!note && !pending && detail.isPending && !linked,
+  }
+}
+
+function address(next: Visit) {
+  const name = next.ref.split('/')[0]
+  const url = new URL(
+    draft ? location.pathname : urlFor(next.note ? `${name}/note@${next.note}` : next.stable ? name : next.ref),
+    location.origin,
+  )
+  if (next.file && !next.note) url.searchParams.set('file', next.file)
+  else if (next.view && !next.note) url.searchParams.set('view', next.view)
+  if (next.search && !next.note) url.searchParams.set('query', next.search)
+  if (next.hash) url.hash = next.hash
+  return url
+}
+
+export function useNavigation(
+  view: Delivery,
+  visit: Visit,
+  setVisit: (next: Visit) => void,
+  file: string,
+  side: boolean,
+  leave: (crossVersion: boolean) => boolean,
+) {
+  const entry = view.views.find((v) => v.path === file)
+  const name = view.ref.split('/')[0]
+  const title = entry?.title ?? file
+  const current = { ref: view.ref, stable: visit.stable }
+  const pop = useEffectEvent((event: PopStateEvent) => {
+    const next = event.state as Visit | null
+    if (!next?.ref) return
+    if (!leave(next.ref !== view.ref)) {
+      history.pushState(visit, '', address(visit))
+      return
     }
-    last.current = linked ? { note: linked, file, source } : undefined
-  }, [comment, linked?.id, detail.isPending, file, source, open])
-  return { files, pins: [...(pins.data ?? []), ...(left.data ?? [])], file, source, linked, focus, hash, open }
+    setVisit(next)
+  })
+  useEffect(() => {
+    const back = (e: PopStateEvent) => pop(e)
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  const frameScroll = useRef<Visit['scroll']>(undefined)
+  function go(next: Visit, push = false) {
+    if (!leave(next.ref !== view.ref)) return
+    if (push) {
+      const reader = document.querySelector('.stage .reader')
+      const scroll = reader ? { top: reader.scrollTop, left: reader.scrollLeft } : frameScroll.current
+      const discussion = document.querySelector('.discussion')?.scrollTop
+      history.replaceState({ ...visit, ref: view.ref, scroll, side, discussion }, '')
+      history.pushState(next, '', address(next))
+    } else history.replaceState(next, '', address(next))
+    setVisit(next)
+  }
+  const choose = (path: string) => go({ ...current, view: path === view.views[0].path ? undefined : path })
+  // Keep Markdown nodes (and the user's selection) in place while the editor changes.
+  const navigate = useRef(go)
+  useLayoutEffect(() => {
+    navigate.current = go
+  })
+  const open = useCallback<OpenFile>(
+    (path, { hash, search } = {}) => {
+      if (!view.files.some((f) => f.path === path)) return notify('本次交付里找不到该文件')
+      const target = view.views.find((v) => v.path === path)
+      navigate.current(
+        {
+          ...current,
+          view: target?.path ?? entry?.path ?? visit.view,
+          file: target ? undefined : path,
+          hash,
+          search,
+          back: title,
+        },
+        true,
+      )
+    },
+    [view.files, view.views, visit, file],
+  )
+  function focus(note: Note, index: number) {
+    const cross = note.ref !== view.ref
+    const push = cross || (!!note.target && note.target !== file)
+    go(
+      {
+        ref: note.ref,
+        stable: !cross && visit.stable,
+        note: note.id,
+        index,
+        search: push ? undefined : visit.search,
+        hash: push ? undefined : visit.hash,
+        file: note.target ?? (cross ? undefined : file),
+        back: cross ? view.ref.split('/')[1] : push ? title : visit.back,
+        side: !matchMedia('(max-width:899px)').matches,
+      },
+      push,
+    )
+  }
+  function version(version: number, latest: boolean) {
+    go(
+      {
+        ref: latest ? name : `${name}/v${version}`,
+        stable: latest,
+        view: entry?.path ?? visit.view,
+        viewTitle: entry?.title ?? visit.viewTitle,
+        side,
+      },
+      true,
+    )
+  }
+  const first = view.views[0]
+  const back = visit.back
+    ? { label: `返回 ${visit.back}`, run: () => history.back() }
+    : !entry && file && view.files.some((f) => f.path === file)
+      ? { label: `打开${first.title}`, run: () => choose(first.path) }
+      : undefined
+  return { open, choose, focus, version, back, frameScroll }
 }

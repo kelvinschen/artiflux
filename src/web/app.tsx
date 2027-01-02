@@ -13,8 +13,8 @@ import { id, useDelivery } from './useDelivery.ts'
 import { Workspace } from './Workspace.tsx'
 
 function DeliveryPage() {
-  const { view, original, error, moved } = useDelivery()
-  if (view) return <Workspace view={view} original={original} moved={moved} />
+  const { view, visit, setVisit, error, moved } = useDelivery()
+  if (view) return <Workspace key={view.ref} view={view} visit={visit} setVisit={setVisit} moved={moved} />
   if (error)
     return (
       <main className="recent">
@@ -41,7 +41,7 @@ function App() {
     <>
       {/* A session that ends must not take a half-written note with it. */}
       {me.data && (
-        <div className="session" inert={locked}>
+        <div className="session" key={me.data.name} inert={locked}>
           {location.pathname === '/connect' && me.data.shared ? (
             <Connect name={me.data.name} />
           ) : id ? (

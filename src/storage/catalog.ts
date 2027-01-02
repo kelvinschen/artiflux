@@ -168,6 +168,13 @@ export class Catalog {
     requireValue(!pending, 'NAME_TAKEN', `${name} is reserved by a share in progress.`)
   }
 
+  private bind(id: string, directory: string | null, base: string) {
+    this.db
+      .prepare(`UPDATE artifacts SET directory=?1,base=?2,
+      touched=CASE WHEN base IS ?2 THEN touched ELSE ?3 END WHERE id=?4`)
+      .run(directory, base, Date.now(), id)
+  }
+
   /** Bind only when a delivery succeeds. The Git compare-and-swap runs under the same writer lock. */
   delivered(item: Identity, directory: string | null, base: string, advance: () => void) {
     this.transaction(() => {
@@ -180,9 +187,7 @@ export class Catalog {
           .prepare('INSERT INTO artifacts(id,name,title,cwd,touched) VALUES (?,?,?,?,?)')
           .run(id, name, title, directory ? process.cwd() : null, Date.now())
       }
-      this.db
-        .prepare('UPDATE artifacts SET directory=?,base=?,touched=? WHERE id=?')
-        .run(directory, base, Date.now(), id)
+      this.bind(id, directory, base)
       advance()
     })
   }
@@ -349,7 +354,7 @@ export class Catalog {
     artifact: Identity,
     commit: string,
     ref: string,
-    notes: { location: Location; text: string; image?: Buffer }[],
+    notes: { location: Location; title?: string; text: string; image?: Buffer }[],
     author: string,
     request?: string,
   ) {
@@ -391,9 +396,10 @@ export class Catalog {
           type: 'note',
           ref,
           author,
-          notes: notes.map(({ location, text }, i) => ({
+          notes: notes.map(({ location, title, text }, i) => ({
             note_ref: `${name}/note@${first + i}`,
             target: location.target,
+            title,
             positions: location.positions.map((p) => positionSummary(p)),
             screenshot: location.screenshot,
             text,
@@ -494,13 +500,9 @@ export class Catalog {
   }
 
   /** The last resolution owns the time and optional comment. Earlier replies stay in the thread. */
-  resolved(id: string, commits: string[], target?: string) {
-    const args = [id, ...commits, ...(target ? [target] : [])]
-    const where = [
-      "artifact=? AND status='resolved'",
-      commits.length && `commit_sha IN (${commits.map(() => '?').join(',')})`,
-      target && "location->>'target'=?",
-    ]
+  resolved(id: string, commit?: string, target?: string) {
+    const args = [id, ...(commit ? [commit] : []), ...(target ? [target] : [])]
+    const where = ["artifact=? AND status='resolved'", commit && 'commit_sha=?', target && "location->>'target'=?"]
       .filter(Boolean)
       .join(' AND ')
     return this.db

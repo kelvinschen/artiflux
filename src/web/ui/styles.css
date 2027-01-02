@@ -90,7 +90,7 @@ button {
   background: none;
   white-space: nowrap;
 }
-:is(.icon, .version, .capsule, .primary):active:not(:disabled) {
+:is(.icon, .version, .primary):active:not(:disabled) {
   scale: 0.96;
 }
 button:disabled {
@@ -121,7 +121,7 @@ details[open] > summary .disclosure {
   transform: rotate(90deg);
 }
 /* Not for the JSON tree, which has to measure its rows at once. */
-:is(.rail, .blocked, .discussion, .composer) details,
+:is(.blocked, .discussion, .composer) details,
 details.blocked {
   interpolate-size: allow-keywords;
   &::details-content {
@@ -279,30 +279,6 @@ textarea {
     width var(--glide) var(--spring);
 }
 
-/* The selected item keeps one highlight that travels. Without anchors each item colors itself. */
-@supports (anchor-scope: --chosen) {
-  .sliding {
-    position: relative;
-    isolation: isolate;
-    anchor-scope: --chosen;
-  }
-  .sliding :is([aria-current], [aria-pressed="true"]) {
-    anchor-name: --chosen;
-    background: none;
-    box-shadow: none;
-  }
-  .sliding::before {
-    content: "";
-    position: absolute;
-    position-anchor: --chosen;
-    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
-    z-index: -1;
-    border-radius: var(--radius);
-    background: var(--chosen);
-    transition: inset var(--glide) var(--spring);
-  }
-}
-
 @keyframes appear {
   from {
     opacity: 0;
@@ -423,6 +399,21 @@ textarea {
   border-radius: var(--radius);
   padding: var(--space-5) var(--space-9);
 }
+.notice:has(button) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: max-content;
+  max-width: 90vw;
+  border-radius: var(--radius-surface);
+}
+.notice .undo {
+  pointer-events: auto;
+  white-space: nowrap;
+  padding-inline: var(--space-8);
+  color: var(--paper);
+  background: rgb(255 255 255 / 15%);
+}
 .notice:not(.receipt),
 .hint {
   transition:
@@ -457,7 +448,7 @@ textarea {
   :is(textarea, .field, .remark) {
     border: 1px solid FieldText;
   }
-  :is(.version, .capsule, button.primary, .options, .dialog, .notes, .rail, .deliveries, .sign-in) {
+  :is(.version, .capsule, button.primary, .options, .dialog, .notes, .deliveries, .sign-in) {
     border: 1px solid;
   }
   :is([aria-current], [aria-pressed="true"]) {

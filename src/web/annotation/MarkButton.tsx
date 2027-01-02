@@ -1,4 +1,4 @@
-import { Check, MessageSquarePlus, Send, X } from 'lucide-react'
+import { Check, MessageSquare, Send } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
@@ -11,7 +11,7 @@ import './MarkButton.css'
 export function MarkButton({
   batch,
   editing,
-  side,
+  finish,
   html,
   selectable,
   multi,
@@ -20,7 +20,7 @@ export function MarkButton({
 }: {
   batch: Batch
   editing: boolean
-  side: boolean
+  finish: boolean
   html: boolean
   selectable: boolean
   multi: boolean
@@ -28,30 +28,27 @@ export function MarkButton({
   onClick: (rect: DOMRect, keys: boolean) => void
 }) {
   const button = useRef<HTMLButtonElement>(null)
-  const [peek, setPeek] = useState(false)
   const [submitted, setSubmitted] = useState(0)
   const count = batch.notes.length
-  const finish = count > 0 && (active || !selectable)
-  const hidden = editing || (side && finish)
   const saved = submitted > 0
   const badge = submitted || count
-  const Icon = saved ? Check : finish ? Send : active ? X : MessageSquarePlus
-  const label = finish || saved ? batch.submitLabel : active ? '标注中' : '标注'
+  const label = finish || saved ? batch.submitLabel : '标注'
+  const hint = active ? 'Esc' : 'A'
 
   useEffect(() => {
-    if (active || finish || hidden) return
+    if (active || finish || editing) return
     function shortcut(e: KeyboardEvent) {
       if (markShortcut(e)) button.current?.click()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [active, finish, hidden])
+  }, [active, finish, editing])
 
   return (
     <>
       <span role="status" className="sr">
         {saved && '已提交'}
-        {!hidden &&
+        {!editing &&
           active &&
           (finish
             ? `已添加 ${count} 条标注，A 或 Esc 暂停。`
@@ -60,20 +57,12 @@ export function MarkButton({
       <Button
         ref={button}
         className="capsule"
-        inert={hidden}
-        aria-hidden={hidden}
         aria-busy={finish && batch.save.isPending}
         aria-pressed={selectable && !finish ? active : undefined}
         aria-keyshortcuts={finish ? undefined : active ? 'A Escape' : 'A'}
         disabled={batch.save.isPending || (finish && batch.invalid)}
         data-active={active || finish || saved}
-        data-expanded={!hidden && !saved && (active || peek || count > 0)}
-        onPointerMove={(e) => setPeek(!active && e.pointerType === 'mouse')}
-        onPointerLeave={() => setPeek(false)}
-        onFocus={(e) => setPeek(!active && e.target.matches(':focus-visible'))}
-        onBlur={() => setPeek(false)}
         onClick={(e) => {
-          setPeek(false)
           if (finish) return batch.submit(undefined, () => setSubmitted(count))
           setSubmitted(0)
           // A click without a pointer comes from Enter, Space or the shortcut.
@@ -85,19 +74,28 @@ export function MarkButton({
           <AnimatePresence initial={false}>
             <m.span
               key={saved ? 'saved' : label}
-              initial={{ opacity: 0, rotate: -12, scale: 0.76 }}
-              animate={{ opacity: saved ? [0, 1, 1] : 1, rotate: 0, scale: 1 }}
-              transition={saved ? { opacity: { duration: hold, times: [0, 0.22, 1] } } : undefined}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: saved ? [0, 1, 1] : 1 }}
+              transition={saved ? { opacity: { duration: hold, times: [0, 0.22, 1] } } : quick}
               onAnimationComplete={saved ? () => setSubmitted(0) : undefined}
-              exit={{ opacity: 0, rotate: 8, scale: 0.8, transition: quick }}
+              exit={{ opacity: 0, transition: quick }}
             >
-              <Icon />
+              {saved ? (
+                <Check />
+              ) : finish ? (
+                <Send />
+              ) : (
+                <MessageSquare className="mark-icon" aria-hidden>
+                  <path className="mark-cross" d="M4 12h16M12 4v16" />
+                </MessageSquare>
+              )}
             </m.span>
           </AnimatePresence>
         </span>
         <span className="mark-copy" aria-hidden={saved}>
-          <span key={label} className="mark-label">
+          <span className="mark-label">
             {label}
+            {!badge && <span aria-hidden={!active}>中</span>}
           </span>
           {badge ? (
             <span key={badge} className="note-count">
@@ -108,7 +106,9 @@ export function MarkButton({
               <kbd>Shift</kbd> 多选
             </span>
           ) : (
-            <kbd aria-hidden>{active ? 'Esc' : 'A'}</kbd>
+            <kbd key={hint} aria-hidden>
+              {hint}
+            </kbd>
           )}
         </span>
       </Button>

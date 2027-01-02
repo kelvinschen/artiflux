@@ -18,9 +18,6 @@ import { type Auth, type Env, type Instance, sessions } from './auth.ts'
 import type { Content } from './content.ts'
 
 const reference = z.object({ ref: z.string() })
-const positive = z.coerce.number().int().positive().optional()
-const discussion = reference.extend({ compare: positive })
-
 export function api(lib: Library, content: Content, instance?: Instance, auth?: Auth) {
   return new Hono<Env>()
     .route('/', sessions(lib, instance, auth))
@@ -45,9 +42,7 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
     .get('/list', zValidator('query', z.object({ q: z.string().optional() }), validate), (c) =>
       c.json(lib.list(c.req.valid('query').q)),
     )
-    .get('/history', zValidator('query', reference, validate), async (c) =>
-      c.json(await lib.menu(c.req.valid('query').ref)),
-    )
+    .get('/history', zValidator('query', reference, validate), (c) => c.json(lib.menu(c.req.valid('query').ref)))
     .get('/head', zValidator('query', reference, validate), (c) => {
       const entry = lib.catalog.find(c.req.valid('query').ref)
       if (entry.remote) return c.json({ moved: `${entry.remote}/a/${entry.name}` })
@@ -58,27 +53,25 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
       const { ref, target } = c.req.valid('query')
       return c.json(feedback(lib, ref, target))
     })
-    .get('/resolved', zValidator('query', discussion.extend({ target: z.string().optional() }), validate), (c) =>
+    .get('/resolved', zValidator('query', reference.extend({ target: z.string().optional() }), validate), (c) =>
       c.json(resolved(lib, c.req.valid('query'))),
     )
     .get(
       '/revision',
       zValidator(
         'query',
-        discussion.extend({
-          base: z.literal('1').optional(),
+        reference.extend({
           scope: z.literal('all').optional(),
           after: z.coerce.number().int().nonnegative().optional(),
         }),
         validate,
       ),
       (c) => {
-        const { ref, base, ...options } = c.req.valid('query')
+        const { ref, ...options } = c.req.valid('query')
         const view = content.view(ref)
-        const panel =
-          view.versions.length && !base
-            ? reviewFeedback(lib, view, { ...options, author: c.var.author })
-            : undefined
+        const panel = view.versions.length
+          ? reviewFeedback(lib, view, { ...options, author: c.var.author })
+          : undefined
         return c.json({ ...view, ...panel })
       },
     )

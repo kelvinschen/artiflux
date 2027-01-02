@@ -22,7 +22,6 @@ await Promise.all([
       'src/web/app.tsx',
       'src/web/index.html',
       'src/web/brand/*.svg',
-      'src/web/file-icons.svg',
       { in: 'src/web/ui/fonts/OFL.txt', out: 'fonts/OFL' },
     ],
     loader: { '.woff2': 'file', '.html': 'copy', '.svg': 'copy', '.txt': 'copy' },

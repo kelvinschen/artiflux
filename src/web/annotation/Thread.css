@@ -233,13 +233,8 @@
 .opinion:hover {
   color: var(--accent);
 }
-.original > small,
-.signature {
+.original > small {
   color: var(--quiet);
-}
-.signature {
-  display: block;
-  margin-top: var(--space-7);
 }
 .reply {
   margin-top: var(--space-10);

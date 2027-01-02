@@ -66,6 +66,8 @@ export const recent = queryOptions({
   queryFn: ({ signal }) => parseResponse(api.list.$get({ query: {} }, { init: { signal } })),
 })
 
+export const missing = (error: Error | null) => error instanceof DetailedError && error.statusCode === 404
+
 export function historyFor(ref: string) {
   return queryOptions({
     queryKey: ['history', ref],
@@ -79,16 +81,18 @@ export function latest(ref: string) {
     refetchInterval: 5000,
   })
 }
-export function revision(ref: string, base = false, compare?: string) {
+// A pinned version and discussion scope belong only to the current visit, including seeded deliveries.
+queries.setQueryDefaults(['review', 'revision'], { gcTime: 0 })
+
+export function revision(ref: string) {
   const draft = ref.startsWith('draft:')
   return queryOptions({
-    queryKey: [draft ? 'draft' : 'review', ref, base, compare],
+    queryKey: [draft ? 'draft' : 'review', 'revision', ref],
+    refetchOnMount: draft,
     queryFn: ({ signal, client, queryKey }) => {
       const previous = client.getQueryData<{ feedback?: number; scope?: string }>(queryKey)
       const query = {
         ref,
-        base: base ? ('1' as const) : undefined,
-        compare,
         after: previous?.feedback?.toString(),
         // An incoming delivery shouldn't narrow a window already following the whole Artifact.
         scope: previous?.scope === ref.split('/')[0] ? ('all' as const) : undefined,
@@ -111,8 +115,8 @@ export function annotations(ref: string, target?: string) {
 
 export type ResolvedNote = InferResponseType<typeof api.resolved.$get>[number]
 
-export function resolved(ref: string, target?: string, compare?: string) {
-  const query = { ref, target, compare }
+export function resolved(ref: string, target?: string) {
+  const query = { ref, target }
   return queryOptions({
     queryKey: ['review', 'resolved', query],
     queryFn: ({ signal }) => parseResponse(api.resolved.$get({ query }, { init: { signal } })),
@@ -147,20 +151,27 @@ export const readResult = async (id: string, key: string) =>
   (await parseResponse(api.results.$get({ query: { id, key } }))).payload
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
 
-export function urlFor(ref: string, file?: string, note?: string, base?: number) {
-  return link(location.origin, { ...parseRef(ref, location.origin), file, note }, base)
-}
-
-/** Read an older note beside the version on screen, so the reviewer can check whether it was handled. */
-export function besideUrl(view: string, note: { ref: string; id: string; target?: string }) {
-  const older = parseRef(note.ref, location.origin).version!
-  const current = parseRef(view, location.origin).version!
-  if (older > current) return urlFor(note.ref, note.target, note.id)
-  return urlFor(view, note.target, note.id, older)
+export function urlFor(ref: string) {
+  return link(location.origin, parseRef(ref, location.origin))
 }
 
 export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>
   content + file.split('/').map(encodeURIComponent).join('/')
+
+export function localFile(content: string, href: string, base: URL) {
+  const url = URL.parse(href, base)
+  if (url?.origin !== base.origin || !url.pathname.startsWith(content)) return
+  try {
+    return {
+      url,
+      path: decodeURIComponent(url.pathname.slice(content.length)),
+      hash: decodeURIComponent(url.hash.slice(1)),
+      search: url.search,
+    }
+  } catch {
+    return
+  }
+}
 
 /** Intranet HTTP pages can lack the async Clipboard API. Keep copying on the click gesture. */
 export async function copyText(text: string) {

@@ -56,7 +56,7 @@ export function sourceSpan(start: HTMLElement, end: HTMLElement, commit = false)
 function sourceLine(block: HTMLElement, at: number, last: boolean) {
   const from = Number(block.dataset.block),
     to = Number(block.dataset.end)
-  if (block.localName !== 'pre' || block.querySelector('details')) return last ? to : from
+  if (block.localName !== 'pre') return last ? to : from
   const text = block.textContent
   const breaks = (s: string) => s.split('\n').length - 1
   const fence = to - from > breaks(text.replace(/\n$/, '')) ? 1 : 0
@@ -135,8 +135,13 @@ export function locateSpot(root: HTMLElement, p: Position) {
   }
   if (p.type === 'source') {
     const lines = root.querySelector('.source-lines')?.children
-    const first = lines?.[p.line - 1],
-      last = lines?.[p.end_line - 1]
+    const hits = !lines
+      ? Array.from(root.querySelectorAll<HTMLElement>('[data-block],[data-line]')).filter(
+          ({ dataset }) => Number(dataset.block ?? dataset.line) <= p.end_line && Number(dataset.end) >= p.line,
+        )
+      : undefined
+    const first = lines?.[p.line - 1] ?? hits?.[0],
+      last = lines?.[p.end_line - 1] ?? hits?.at(-1)
     if (!first || !last) return
     const a = first.getBoundingClientRect(),
       b = last.getBoundingClientRect()

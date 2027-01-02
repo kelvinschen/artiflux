@@ -3,10 +3,11 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Surface } from '../annotation/surface.ts'
 import { requestId } from '../annotation/useReviewWrite.ts'
-import { contentUrl, identity, readResult, writeResult } from '../client.ts'
+import { contentUrl, identity, localFile, readResult, writeResult } from '../client.ts'
 import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
 import { token } from '../ui/tokens.ts'
+import type { OpenFile } from '../useDelivery.ts'
 import './Frame.css'
 
 const ink = token('--focus-ink')
@@ -26,13 +27,21 @@ function toRect(value: unknown) {
   return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : undefined
 }
 
-export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file: string) => void }) {
+export function Frame({
+  surface: s,
+  onFile,
+  hash,
+  search,
+}: {
+  surface: Surface
+  hash?: string
+  search?: string
+  onFile: OpenFile
+}) {
   const frame = useRef<HTMLIFrameElement>(null)
   const me = useQuery(identity).data!
   const storageKey = JSON.stringify(['artiflux', me.name, s.view.id])
   const active = useRef(false)
-  // The file this frame already moved to by itself.
-  const moved = useRef<string>(undefined)
   const [blocked, setBlocked] = useState<string[]>([])
   function send<Type extends keyof HostMessages>(type: Type, data: HostMessages[Type]) {
     frame.current?.contentWindow?.postMessage({ ...data, type: `artiflux:${type}` }, '*')
@@ -55,18 +64,26 @@ export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file:
     const node = frame.current
     if (!node || e.source !== node.contentWindow || e.origin !== 'null' || !e.data) return
     const data = e.data as PageMessage
-    if (data.type === 'artiflux:page') {
-      setBlocked([])
-      const path = decodeURIComponent(new URL(String(data.url)).pathname)
-      const file = s.view.files.find((f) => s.view.content + f.path === path)?.path
-      if (!file) {
-        node.src = 'about:blank'
-        return notify('页面试图离开本次交付，已停止加载')
+    if (data.type === 'artiflux:page' || data.type === 'artiflux:link') {
+      if (data.type === 'artiflux:page') active.current = false
+      const target = localFile(s.view.content, String(data.url), url)
+      if (!target || !s.view.files.some((f) => f.path === target.path)) {
+        if (data.type === 'artiflux:page') node.src = 'about:blank'
+        return notify('本次交付里找不到该文件')
       }
-      active.current = true
-      if (file === s.file) return
-      moved.current = file
-      return onFile(file)
+      if (data.type === 'artiflux:page') {
+        setBlocked([])
+        if (target.path === s.file) {
+          active.current = true
+          return
+        }
+      }
+      return onFile(target.path, { hash: target.hash, search: target.search })
+    }
+    if (data.type === 'artiflux:scroll') {
+      if (typeof data.top === 'number' && typeof data.left === 'number' && Number.isFinite(data.top + data.left))
+        s.frameScroll.current = { top: data.top, left: data.left }
+      return
     }
     if (data.type === 'artiflux:blocked') {
       const url = String(data.url).slice(0, 512)
@@ -144,13 +161,15 @@ export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file:
       png: typeof data.png === 'string' && data.png.startsWith('data:image/png;base64,') ? data.png : undefined,
     })
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.addEventListener('message', message)
     return () => window.removeEventListener('message', message)
   }, [])
   const draft = s.view.ref.startsWith('draft:')
-  const base = s.mode === 'original'
-  const src = contentUrl(s.view, s.file) + (base ? '?readonly' : '')
+  const url = new URL(contentUrl(s.view, s.file), location.origin)
+  url.search = search ?? ''
+  url.hash = hash ?? ''
+  const src = url.href
   // A live HTML page can load any sibling asset. Only reload its iframe on manifest changes.
   const assets = draft ? s.view.files : undefined
   // Set the name before insertion. Changing the attribute later cannot seed the browsing context.
@@ -162,13 +181,10 @@ export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file:
     }
   }, [storageKey, assets])
   useLayoutEffect(() => {
-    const arrived = moved.current === s.file
-    moved.current = undefined
-    if (!arrived) {
-      active.current = false
-      frame.current!.src = src
-    }
-  }, [src, assets])
+    active.current = false
+    s.frameScroll.current = undefined
+    frame.current!.src = src
+  }, [src, assets, storageKey])
   return (
     <>
       {!!blocked.length && (
@@ -186,10 +202,11 @@ export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file:
         key={name}
         name={name}
         ref={frame}
-        title={base ? '对比原版' : 'Artifact'}
+        title="Artifact"
         sandbox="allow-scripts allow-forms"
         onLoad={() => {
           mode()
+          if (s.scroll) send('scroll', s.scroll)
           focus()
           pins()
         }}

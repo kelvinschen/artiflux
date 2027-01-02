@@ -71,7 +71,7 @@ export class Desk {
       'INVALID_REF',
       'Continue an Artifact by name, ID or version.',
     )
-    const bound = linked ?? lib.catalog.byDirectory(dir)
+    const bound = lib.catalog.byDirectory(dir)
     checkDirectory(bound, artifact.id)
     if (!remote) return lib.deliver(dir, { ...options, to: shortRef(ref) }, author)
     const { name, id } = artifact
@@ -83,7 +83,7 @@ export class Desk {
     const latest = await remote.revision(id)
     const { current, versions } = latest
     const base = ref.version ? select(versions, ref.version) : versions.find((v) => v.commit === bound?.base)
-    const { files, skipped } = lib.history.manifest(dir, options.file)
+    const { files, skipped } = lib.history.manifest(dir)
     const delta = changes(latest.files, files)
     const same = Object.keys(delta).length === 0
     const latestRef = `${name}/v${current.version}`
@@ -103,8 +103,8 @@ export class Desk {
       files,
       message: options.message,
     })
-    lib.catalog.remember(artifact, remote.url, dir, next.commit)
-    return receipt(remote.url, artifact, next, skipped, options.file)
+    lib.catalog.remember(latest.artifact, remote.url, dir, next.commit)
+    return receipt(remote.url, artifact, next, skipped)
   }
 
   async show(input: string, paths: string[]) {

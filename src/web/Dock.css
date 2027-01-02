@@ -1,0 +1,301 @@
+.dock-area {
+  position: absolute;
+  container-type: inline-size;
+  inset: var(--space-12);
+  pointer-events: none;
+}
+/* A video in the switcher has a playback strip below the picture. */
+.dock-area[data-video],
+.timeline + .dock-area {
+  bottom: calc(49px + var(--space-12));
+}
+.dock {
+  --dock-control: 32px;
+  --dock-pad: var(--space-8);
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  translate: calc(-1 * var(--x)) calc(-1 * var(--y));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  padding: var(--dock-pad);
+  background: var(--paper);
+  backdrop-filter: blur(24px);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  user-select: none;
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  transition:
+    width var(--glide) var(--spring) var(--fold-delay, 0s),
+    height var(--glide) var(--spring) var(--fold-delay, 0s),
+    box-shadow var(--expand) var(--ease),
+    background-color var(--expand) var(--ease),
+    scale var(--expand) var(--ease),
+    opacity var(--quick) var(--ease);
+}
+.dock[inert] {
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.84;
+}
+.dock-handle {
+  position: absolute;
+  left: var(--dock-pad);
+  z-index: 1;
+  width: var(--dock-control);
+  height: var(--dock-control);
+  color: var(--sub);
+  justify-content: center;
+  border-radius: var(--pill);
+  cursor: grab;
+  touch-action: none;
+}
+.dock-handle:active {
+  cursor: grabbing;
+}
+.grip {
+  color: var(--quiet);
+  animation: appear var(--quick) var(--ease) var(--quick) backwards;
+  display: grid;
+  place-items: center;
+}
+.grip > * {
+  grid-area: 1 / 1;
+  stroke-width: 2;
+  transition:
+    opacity var(--quick) var(--ease),
+    transform var(--glide) var(--spring);
+}
+.grip > :last-child {
+  opacity: 0;
+  transform: translateY(-5px) scale(0.7);
+}
+.dock-handle:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--hover);
+}
+.dock:not([data-dragging]) .dock-handle:is(:hover, :focus-visible) .grip {
+  & .lucide-grip-vertical {
+    opacity: 0;
+    transform: translateY(5px) scale(0.7);
+  }
+  & .lucide-chevron-down {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dock-actions {
+  flex: none;
+  max-width: calc(100cqw - 2 * var(--dock-pad));
+  padding-left: calc(var(--dock-control) + var(--dock-pad));
+  gap: var(--dock-pad);
+  display: flex;
+  align-items: center;
+  transition:
+    opacity var(--quick) var(--ease) calc(var(--glide) / 3),
+    transform var(--glide) var(--spring),
+    visibility 0s;
+}
+.dock-actions[inert] {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 0s, var(--quick);
+  transform: translateY(6px) scale(0.85);
+  pointer-events: none;
+}
+.dock[data-folded] {
+  width: 68px;
+  height: 28px;
+  background-color: rgb(255 255 255 / 79%);
+  --fold-delay: var(--stagger);
+  box-shadow: var(--shadow-md);
+}
+@media (pointer: coarse) {
+  .dock {
+    --dock-control: 36px;
+  }
+  .dock[data-folded] {
+    height: var(--dock-control);
+  }
+}
+.dock[data-dragging] {
+  cursor: grabbing;
+  scale: 1.035;
+  box-shadow:
+    var(--shadow-lg),
+    0 12px 32px rgb(22 24 40 / 24%);
+}
+.dock[data-folded] .dock-handle {
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+.dock[data-folded] .grip {
+  display: none;
+}
+.miniature {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  transition: scale var(--glide) var(--spring);
+}
+@media (prefers-reduced-motion: no-preference) and (not (pointer: coarse)) {
+  .dock-handle:hover .miniature {
+    scale: 1.12;
+  }
+  .dock-handle:active .miniature {
+    scale: 0.95;
+  }
+}
+.dock[data-folded] .miniature {
+  display: flex;
+  animation: rise var(--collapse) var(--ease) var(--quick) backwards;
+}
+.miniature i {
+  width: 4px;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.miniature [data-current] {
+  width: 10px;
+  background: var(--ink);
+  opacity: 1;
+}
+.miniature svg {
+  width: 14px;
+  height: 14px;
+}
+.miniature i + svg {
+  margin-left: 3px;
+}
+.miniature b {
+  font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+}
+.dock[data-marking] .miniature {
+  color: var(--accent);
+}
+.views {
+  display: flex;
+  min-width: 0;
+}
+.views-list {
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  /* Keep the same opaque surface behind the labels while the controls fade in. */
+  background: var(--paper);
+  position: relative;
+  isolation: isolate;
+}
+.view-indicator {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  /* Only the portions of the labels under the moving slider light up. */
+  backdrop-filter: grayscale(1) invert(1) contrast(1.55) brightness(1.5);
+  background: rgb(194 198 210 / 18%);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow-sm);
+  transition: translate var(--glide) var(--spring);
+}
+.views button {
+  height: var(--dock-control);
+  justify-content: center;
+  border-radius: var(--pill);
+  padding-inline: var(--space-14);
+  font-weight: 550;
+  min-width: 0;
+  color: var(--sub);
+}
+.views-list button {
+  max-width: 11em;
+}
+.views button:focus-visible {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 1px;
+}
+.views button:active {
+  scale: 0.95;
+}
+.views-list button:hover:not([aria-pressed="true"]) {
+  color: var(--ink);
+  background: var(--hover);
+}
+@media (forced-colors: active) {
+  .view-indicator {
+    display: none;
+  }
+}
+.views button.views-picker {
+  padding-inline: var(--space-12);
+  gap: var(--space-4);
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: var(--shadow-sm);
+  & svg {
+    width: 14px;
+    height: 14px;
+    transition: rotate var(--expand) var(--ease);
+  }
+  &[data-popup-open] svg {
+    rotate: 180deg;
+  }
+}
+.views-picker small {
+  flex: none;
+  font: 550 11px / 1 var(--mono);
+  opacity: 0.78;
+}
+.view-title {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  interpolate-size: numeric-only;
+  transition: width var(--glide) var(--spring);
+}
+.view-title > * {
+  max-width: 10em;
+}
+.view-title [data-title] {
+  position: absolute;
+  visibility: hidden;
+  width: max-content;
+  overflow: clip;
+}
+.view-title [data-title]::before {
+  content: attr(data-title);
+}
+.view-title .truncate {
+  /* Let the spring use the gap before it clips a letter. */
+  margin-inline: calc(-1 * var(--space-2));
+  animation: appear var(--quick) var(--ease);
+}
+.views-list + .views-picker {
+  display: none;
+}
+@container (max-width: 560px) {
+  .views-list {
+    display: none;
+  }
+  .views-list + .views-picker {
+    display: inline-flex;
+  }
+}
+@container (max-width: 300px) {
+  .views button.views-picker {
+    padding-inline: var(--space-6);
+  }
+}

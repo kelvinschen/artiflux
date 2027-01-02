@@ -13,14 +13,11 @@ import type { Surface } from '../annotation/surface.ts'
 import { useFlash } from '../annotation/useFlash.ts'
 import { scrollBehavior } from '../ui/index.tsx'
 import { locateSpot, pick, selectable, sourceSpan } from './anchors.ts'
-import { useCodeColors } from './useCodeColors.ts'
 
-export const Source = memo(function Source({ text, file }: { text: string; file: string }) {
-  const root = useRef<HTMLDivElement>(null)
-  useCodeColors(root, text, file)
+export const Lines = memo(function Lines({ text }: { text: string }) {
   const lines = text.replace(/\r?\n$/, '').split(/\r?\n/)
   return (
-    <div ref={root} className="source-lines">
+    <div className="source-lines">
       {lines.map((s, i) => (
         <div key={i} data-source={i + 1}>
           {s}
@@ -88,11 +85,10 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
   // Match ::selection and ::highlight exactly. Commit the live range before the textarea takes focus.
   useLayoutEffect(() => {
     const ranges = hits.flatMap((h) => (h.range ? [h.range] : []))
-    const key = surface.mode === 'original' ? 'original' : 'review'
     if (!ranges.length) return
-    CSS.highlights.set(key, new Highlight(...ranges))
+    CSS.highlights.set('review', new Highlight(...ranges))
     return () => {
-      CSS.highlights.delete(key)
+      CSS.highlights.delete('review')
     }
   })
   return (
@@ -126,14 +122,17 @@ function Ink({ surface, root, drag }: { surface: Surface; root: HTMLElement; dra
 export function TextReview({
   surface,
   children,
-  source,
+  lines,
 }: {
   surface: Surface
   children: ReactNode
-  source: boolean
+  lines?: boolean
 }) {
   const { mark, keys, onPick, selection } = surface
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (root && surface.scroll) root.parentElement!.scrollTo(surface.scroll)
+  }, [root])
   const start = useRef<HTMLElement | null>(null)
   const [drag, setDrag] = useState<Position>()
   const [native, setNative] = useState(false)
@@ -210,7 +209,7 @@ export function TextReview({
       const el = candidate()
       if (!el) return
       getSelection()?.removeAllRanges()
-      const hit = source ? sourceSpan(el, el, true) : pick(el)
+      const hit = lines ? sourceSpan(el, el, true) : pick(el)
       if (!hit) return
       const box = el.getBoundingClientRect()
       onPick({ extendable: true, positions: [hit], x: box.x + box.width / 2, y: box.bottom, box })
@@ -241,7 +240,7 @@ export function TextReview({
       setNative(true)
     } else {
       e.preventDefault()
-      if (source) {
+      if (lines) {
         setDrag(sourceSpan(el, el))
       }
     }
@@ -252,7 +251,7 @@ export function TextReview({
       clearCursor()
       e.currentTarget.focus({ preventScroll: true })
     }
-    if (!start.current || !source || !mark || !e.buttons) return
+    if (!start.current || !lines || !mark || !e.buttons) return
     const area = e.currentTarget
     const { clientY: y } = e
     const r = area.getBoundingClientRect()
@@ -273,7 +272,7 @@ export function TextReview({
     cancelAnimationFrame(scrollFrame.current)
     start.current = null
     if (!first || !mark || !root) return
-    const hit = source ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(first)
+    const hit = lines ? sourceSpan(first, row(e.currentTarget, e.clientY) ?? first, true) : pick(first)
     const loc = hit && locateSpot(root, hit)
     // Clearing the page selection after the editor takes focus also erases its caret.
     if (native) getSelection()?.removeAllRanges()

@@ -10,8 +10,12 @@ export { Dialog, Picker, PickerItem, Tool } from './overlays.tsx'
 
 const notices = Toast.createToastManager()
 
-export function notify(title: string) {
-  notices.add({ title })
+export function notify(title: string, undo?: () => void) {
+  notices.add({
+    title,
+    timeout: undo ? 7000 : undefined,
+    actionProps: undo ? { children: '撤销', onClick: undo } : undefined,
+  })
 }
 
 function Notices() {
@@ -22,6 +26,7 @@ function Notices() {
         {toasts.map((toast) => (
           <Toast.Root key={toast.id} toast={toast} className="notice">
             <Toast.Title render={<span />} />
+            <Toast.Action className="undo" />
           </Toast.Root>
         ))}
       </Toast.Viewport>

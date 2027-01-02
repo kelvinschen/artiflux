@@ -45,7 +45,7 @@ export function positionSummary(p: Position, fullQuote = false) {
 export type WatchInput = { ref: string; author: string } & (
   | {
       type: 'note'
-      notes: (Pick<Annotation, 'note_ref' | 'target' | 'text' | 'screenshot'> & {
+      notes: (Pick<Annotation, 'note_ref' | 'target' | 'title' | 'text' | 'screenshot'> & {
         positions: ReturnType<typeof positionSummary>[]
       })[]
     }
@@ -70,6 +70,11 @@ export interface FileEntry {
   oid: string
 }
 
+export interface View {
+  title: string
+  path: string
+}
+
 export interface Revision {
   ref: string
   id: string
@@ -77,7 +82,7 @@ export interface Revision {
   content: string
   name: string
   message: string
-  entry: string
+  views: View[]
   files: FileEntry[]
   versions: Version[]
 }
@@ -112,6 +117,7 @@ export interface Annotation extends Location, Signed {
   id: string
   ref: string
   note_ref: string
+  title?: string
   text: string
   status: Status
   replies: Reply[]
@@ -142,11 +148,6 @@ export class Problem extends Error {
 
 export function requireValue(value: unknown, code: string, message: string): asserts value {
   if (!value) throw new Problem(code, message)
-}
-
-export function entry(files: readonly { path: string }[]): string {
-  const common = ['index.html', 'index.htm', 'index.md', 'README.md']
-  return common.find((name) => files.some((file) => file.path === name)) ?? files[0]?.path ?? ''
 }
 
 export function format(file: string) {

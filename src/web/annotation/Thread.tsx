@@ -4,7 +4,7 @@ import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Action } from '../../core/model.ts'
-import { changeNote, copyRef, identity, writeAnnotation } from '../client.ts'
+import { changeNote, copyRef, identity, urlFor, writeAnnotation } from '../client.ts'
 import { when } from '../format.ts'
 import { Button, notify, Tool } from '../ui/index.tsx'
 import { expand, space } from '../ui/tokens.ts'
@@ -53,7 +53,7 @@ type ThreadProps = {
 
 function Reference({ note, badge, active, onFocus }: ThreadProps) {
   const p = note.positions[0]
-  const label = labelOf(note.positions) || (note.target ? '整个文件' : '整个版本')
+  const label = labelOf(note.positions) || (note.target ? '整页' : '整个版本')
   const context = contextOf(note.positions)
   const quote = note.positions.length === 1 && 'quote' in p && p.quote
   const excerpts =
@@ -249,7 +249,7 @@ export function Thread(props: ThreadProps) {
           <div className="byline">
             <Author entry={note} />
             <div className="note-tools">
-              <Tool label="复制标注引用" onClick={() => copyRef(ref, notify)}>
+              <Tool label="复制标注链接" onClick={() => copyRef(urlFor(ref), notify, '已复制标注链接')}>
                 <Copy />
               </Tool>
               {!retry && own && !note.replies.length && (

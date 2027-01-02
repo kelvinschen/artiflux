@@ -35,7 +35,7 @@ export function parseRef(value: string, expected?: string): Ref {
     id: match[1],
     version: match[2] ? Number(match[2]) : undefined,
     note: match[3],
-    file: url?.searchParams.get('file') ?? undefined,
+    file: url?.searchParams.get('file') ?? url?.searchParams.get('view') ?? undefined,
     origin: url?.origin,
   }
 }
@@ -48,11 +48,9 @@ export function fixed({ id, version }: Ref): string {
   return shortRef({ id, version })
 }
 
-export function link(origin: string, ref: Ref, base?: number): string {
+export function link(origin: string, ref: Ref): string {
   const url = new URL(`/a/${shortRef(ref)}`, origin)
   if (ref.file) url.searchParams.set('file', ref.file)
-  if (base) url.searchParams.set('base', String(base))
-  if (base && ref.note && ref.version) url.searchParams.set('compare', String(ref.version))
   return url.href
 }
 

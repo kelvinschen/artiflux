@@ -1,8 +1,8 @@
 import { ChevronRight, Eye, EyeOff, MessageSquareDashed, PanelRightClose } from 'lucide-react'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Version } from '../../core/model.ts'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import type { Revision } from '../../core/model.ts'
 import { Resize } from '../Resize.tsx'
 import { Button, Tabs, Tool } from '../ui/index.tsx'
 import type { Note } from './note.ts'
@@ -11,21 +11,17 @@ import { Discussion, Resolved } from './Resolved.tsx'
 import type { Batch } from './useBatch.ts'
 import './Notes.css'
 
-export type Reveal = { path: string } | { note: string; whole: boolean }
-
 interface Props {
   /** The delivery that new remarks are about. */
-  reference: string
+  view: Revision
   batch: Batch
-  files: ReadonlySet<string>
   scope: string
-  versions: Version[]
   arrivals: { id: string }[]
   pending: Note[]
   file: string
-  compare?: string
   selected?: Note
-  reveal?: Reveal
+  reveal?: string
+  scroll?: number
   showPins: boolean
   editor?: ReactNode
   onPins: () => void
@@ -52,29 +48,30 @@ function hold(group: HTMLDetailsElement) {
 }
 
 export function Notes({
-  reference,
+  view,
   batch,
-  files,
   scope,
-  versions,
   arrivals,
   pending,
   file,
-  compare,
   selected,
   reveal,
+  scroll,
   showPins,
   editor,
   onPins,
   onClose,
   onFocus,
 }: Props) {
-  const notice = reveal && 'note' in reveal ? reveal : undefined
-  const [whole, setWhole] = useState(notice?.whole ?? false)
-  const [jump, setJump] = useState(notice?.note)
-  const target = whole ? undefined : file
+  const { ref: reference, versions } = view
+  const [whole, setWhole] = useState(true)
+  const [jump, setJump] = useState(reveal)
+  const target = whole || !file ? undefined : file
   const panel = useRef<HTMLElement>(null)
   const present = useIsPresent()
+  useLayoutEffect(() => {
+    if (scroll) panel.current?.querySelector('.discussion')?.scrollTo(0, scroll)
+  }, [])
   const [rows, setRows] = useState(() => pending.map((note) => ({ note, held: false })))
   // A reply can close the very card being read or edited. Keep that card and its editor in place.
   useLayoutEffect(() => {
@@ -94,8 +91,8 @@ export function Notes({
   const held = new Set(rows.filter((r) => r.held).map((r) => r.note.id))
   const all = rows.map((r) => r.note).sort((a, b) => Number(a.id) - Number(b.id))
   const resolved = selected?.status === 'resolved' ? selected : undefined
-  const here = all.filter((n) => n.target === file)
-  const groups = [...Map.groupBy(all, (n) => n.target ?? '')].sort(([a], [b]) => a.localeCompare(b))
+  const here = all.filter((n) => n.ref === reference && n.target === file)
+  const groups = Map.groupBy(all, (n) => `${n.ref}/${n.target ?? ''}`)
   const { sent } = batch
   function release() {
     if (held.size) setRows(pending.map((note) => ({ note, held: false })))
@@ -106,9 +103,6 @@ export function Notes({
     setJump(undefined)
     panel.current?.querySelector('.discussion')?.scrollTo(0, 0)
   }
-  useEffect(() => {
-    if (editor) setScope(false)
-  }, [Boolean(editor)])
   useLayoutEffect(release, [target, sent])
   /** Bring a note into view, with the other files if it is not about this one. */
   function lead(id?: string, reply = false) {
@@ -132,17 +126,6 @@ export function Notes({
     if (selected?.status === 'open') lead(selected.id)
   }, [selected?.id, whole, Boolean(editor)])
   useLayoutEffect(() => lead(sent), [sent, whole])
-  useLayoutEffect(() => {
-    if (reveal && 'path' in reveal) setScope(reveal.path.endsWith('/'))
-  }, [reveal])
-  useLayoutEffect(() => {
-    if (!reveal || !('path' in reveal) || !whole) return
-    const groups = panel.current!.querySelectorAll<HTMLDetailsElement>(
-      `.note-group:has(> summary[title^="${CSS.escape(reveal.path)}"])`,
-    )
-    groups.forEach(unfold)
-    groups[0]?.scrollIntoView({ block: 'start' })
-  }, [reveal, whole])
   const arrival = jump ? { id: jump, show: () => lead(jump, true) } : undefined
   function cards(items: Note[]) {
     return (
@@ -154,7 +137,7 @@ export function Notes({
             reference={held.has(n.id) ? n.note_ref : undefined}
             active={n.id === selected?.id}
             onShow={arrival?.id === n.id ? arrival.show : undefined}
-            badge={compare ? n.ref.split('/')[1] : n.ref !== reference ? `来自 ${n.ref.split('/')[1]}` : n.id}
+            badge={n.id}
             onFocus={onFocus}
           />
         ))}
@@ -172,12 +155,14 @@ export function Notes({
       exit={hidden}
     >
       <Tabs.Root className="scope" value={whole ? 'all' : 'file'} onValueChange={(v) => setScope(v === 'all')}>
-        <Resize label="调整标注栏宽度" name="--notes-width" edge="left" min={280} share={0.45} />
+        <Resize />
         <div className="between notes-head">
           <Tabs.List className="switch" aria-label="标注范围">
-            <Tabs.Tab value="file">当前文件 {pending.filter((n) => n.target === file).length}</Tabs.Tab>
             <Tabs.Tab value="all" disabled={Boolean(editor)}>
-              全部文件 {pending.length}
+              未解决 {pending.length}
+            </Tabs.Tab>
+            <Tabs.Tab value="file" disabled={!file || Boolean(editor)}>
+              只看本页 {here.filter((n) => !held.has(n.id)).length}
             </Tabs.Tab>
             <Tabs.Indicator className="switch-indicator" />
           </Tabs.List>
@@ -200,14 +185,15 @@ export function Notes({
           }}
         >
           {editor}
-          <Staged batch={batch} />
+          <Staged view={view} batch={batch} />
           {whole
-            ? groups.map(([path, items]) => (
-                <details className="note-group" key={path} open onToggle={(e) => hold(e.currentTarget)}>
-                  <summary title={path || '整个版本'}>
+            ? Array.from(groups, ([key, items]) => (
+                <details className="note-group" key={key} open onToggle={(e) => hold(e.currentTarget)}>
+                  <summary title={items[0].target}>
                     <ChevronRight className="disclosure" />
-                    <span className="truncate">{path || '整个版本'}</span>
-                    <small>{pending.filter((n) => (n.target ?? '') === path).length || ''}</small>
+                    <span className="truncate">{items[0].title ?? items[0].target ?? '整版'}</span>
+                    <span>· {items[0].ref.split('/')[1]}</span>
+                    <small>{items.filter((n) => !held.has(n.id)).length || ''}</small>
                   </summary>
                   {cards(items)}
                 </details>
@@ -215,8 +201,7 @@ export function Notes({
             : cards(here)}
           <Resolved
             key={target}
-            scope={scope}
-            compare={compare}
+            scope={whole ? scope : reference}
             target={target}
             versions={versions}
             visible={new Set(all.map((n) => n.id))}
@@ -228,19 +213,17 @@ export function Notes({
           {!editor && !batch.staged.length && !(whole ? all : here).length && (
             <div className="empty">
               <MessageSquareDashed />
-              {whole ? '还没有标注' : '这个文件还没有标注'}
+              {whole ? '还没有标注' : '本页还没有标注'}
               <small className="tip">按 A 或点画面下方的按钮选中内容，也可以在下面直接写</small>
               {!whole && !!pending.length && (
                 <Button className="elsewhere" onClick={() => setScope(true)}>
-                  查看全部文件的 {pending.length} 条
+                  查看全部 {pending.length} 条
                 </Button>
               )}
             </div>
           )}
         </Tabs.Panel>
-        {!editor && (
-          <Remark reference={reference} file={!whole && files.has(file) ? file : undefined} batch={batch} />
-        )}
+        {!editor && <Remark view={view} file={target} batch={batch} />}
       </Tabs.Root>
     </m.aside>
   )

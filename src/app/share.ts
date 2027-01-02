@@ -28,7 +28,6 @@ export async function share(
   if (!options.yes) {
     const versions = history.versions(id)
     const latest = versions.at(-1)!.commit
-    const files = new Set(Object.values(history.changes(latest)).flatMap((changes) => changes.map((f) => f.path)))
     const { annotations, results } = catalog.feedbackCounts(id)
     return {
       id,
@@ -39,7 +38,7 @@ export async function share(
       versions: versions.length,
       annotations,
       results,
-      files: [...files].sort(),
+      files: history.historicalFiles(latest),
     }
   }
 

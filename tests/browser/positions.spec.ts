@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, submitNote, test } from './fixtures.ts'
+import { expect, plainText, submitNote, test } from './fixtures.ts'
 
 async function drag(page: Page, from: string, to: string) {
   const a = (await page.locator(from).boundingBox())!,
@@ -38,9 +38,9 @@ test('rendered prose, backward selection, shift multi-pick, line provenance and 
     { type: 'markdown', line: 5, end_line: 7, quote: during },
     { type: 'markdown', line: 1, end_line: 1 },
   ])
-  await page.getByRole('button', { name: '打开 index.html' }).click()
+  await page.getByRole('button', { name: '选票原型' }).click()
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
-  await page.getByRole('tab', { name: '全部文件 1' }).click()
+  await page.getByRole('tab', { name: '未解决 1' }).click()
   await page.locator('.thread .excerpt').last().click()
   await expect(page.locator('.margin-ink')).toBeVisible()
   await expect(page.locator('.prose h1')).toBeInViewport()
@@ -133,11 +133,12 @@ test('Markdown accepts drags from between blocks and link text with the sidebar 
   await expect(page.locator('iframe[title=Artifact]')).toBeVisible()
 })
 
-test('whole source lines, sidebar input, lost acknowledgment and editing without duplicated notes', async ({
+test('plain text lines, sidebar input, lost acknowledgment and editing without duplicated notes', async ({
   page,
   sample,
 }) => {
-  await page.goto(`${sample.url}?file=style.css`)
+  const { ref, url } = plainText(sample)
+  await page.goto(`${url}?file=timetable.txt`)
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
   await page.locator('.capsule').click()
   await drag(page, '[data-source="8"]', '[data-source="3"]')
@@ -148,7 +149,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   await expect(field).toBeFocused()
   await expect(page.locator('.notes .inline-editor')).toBeVisible()
   expect((await page.locator('.line-ink').boundingBox())!.height).toBeCloseTo(before!.height, 0)
-  await page.keyboard.insertText('源码选区')
+  await page.keyboard.insertText('班次选区')
   await page.route(
     '**/api/complete',
     async (route) => {
@@ -159,18 +160,18 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   )
   await submitNote(page)
   await expect(page.getByText('连接中断')).toBeVisible()
-  await expect(field).toHaveValue('源码选区')
+  await expect(field).toHaveValue('班次选区')
   await expect(page.locator('.line-ink')).toBeVisible()
   await page.getByRole('button', { name: '重试' }).click()
   await expect(field).toHaveCount(0)
-  const notes = sample.cli('annotate', sample.ref).annotations
+  const notes = sample.cli('annotate', ref).annotations
   expect(notes).toHaveLength(1)
   expect(notes[0].positions).toMatchObject([
     {
       type: 'source',
       line: 3,
       end_line: 8,
-      quote: readFileSync(join(sample.dir, 'style.css'), 'utf8').split('\n').slice(2, 8).join('\n'),
+      quote: readFileSync(join(sample.dir, 'timetable.txt'), 'utf8').split('\n').slice(2, 8).join('\n'),
     },
   ])
   await page.getByLabel('修改标注').click()
@@ -180,7 +181,7 @@ test('whole source lines, sidebar input, lost acknowledgment and editing without
   await expect(page.locator('.opinion')).toHaveText('新意见')
   await page.getByLabel('删除标注').click()
   await expect(page.locator('.thread')).toHaveCount(0)
-  expect(sample.cli('annotate', sample.ref).annotations).toHaveLength(0)
+  expect(sample.cli('annotate', ref).annotations).toHaveLength(0)
 })
 
 test('Markdown preserves local assets, rendered quotes, tables, math and diagrams', async ({ page, sample }) => {
@@ -209,13 +210,10 @@ test('holding Shift uncovers the page for multiple picks and returns to the same
   page,
   sample,
 }) => {
-  await page.goto(sample.url)
-  const radio = page.frameLocator('iframe').locator('input[value=revise]')
-  await radio.check()
-  await page.getByLabel('源码', { exact: true }).click()
+  const { url } = plainText(sample)
+  await page.goto(`${url}?file=timetable.txt`)
   const line = page.locator('[data-source="3"]')
   await expect(line).toBeVisible()
-  await expect(page.locator('.source-lines')).not.toContainText('artiflux:mode')
   await page.locator('.capsule').click()
   await line.click()
   const field = page.getByLabel('标注意见')
@@ -248,8 +246,6 @@ test('holding Shift uncovers the page for multiple picks and returns to the same
   await expect(page).not.toHaveURL(/note@/)
   await expect(line).toBeVisible()
   await expect(page.getByText('找不到这条标注')).toHaveCount(0)
-  await page.getByLabel('预览', { exact: true }).click()
-  await expect(radio).toBeChecked()
 })
 
 test('releasing outside the document commits the range and a single outside click just dismisses it', async ({
@@ -268,7 +264,7 @@ test('releasing outside the document commits the range and a single outside clic
   const field = page.getByLabel('标注意见')
   await expect(field).toBeFocused()
   await expect(page.locator('.composer blockquote')).not.toContainText('Artiflux')
-  await page.getByRole('button', { name: '打开 style.css' }).click()
+  await page.locator('.toolbar h1').click()
   await expect(field).toHaveCount(0)
   await expect(page.locator('.prose h1')).toBeVisible()
   await expect(page.locator('.margin-ink')).toHaveCount(0)
@@ -388,12 +384,8 @@ test('holding the pointer at the bottom continues whole-line selection to the la
   page,
   sample,
 }) => {
-  writeFileSync(
-    join(sample.dir, 'routes.ts'),
-    Array.from({ length: 60 }, (_, i) => `export const station${i}=${i}`).join('\n'),
-  )
-  const { url } = sample.cli('deliver', sample.dir, '--file', 'routes.ts')
-  await page.goto(url)
+  const { url } = plainText(sample)
+  await page.goto(`${url}?file=timetable.txt`)
   await page.locator('.capsule').click()
   const area = (await page.locator('.reader').boundingBox())!
   const start = (await page.locator('[data-source="4"]').boundingBox())!
@@ -408,7 +400,7 @@ test('holding the pointer at the bottom continues whole-line selection to the la
   await expect(page.getByLabel('标注意见')).toBeFocused()
 })
 
-test('code gets its colors in source and in Markdown, while notes keep their place', async ({ page, sample }) => {
+test('fenced code gets its colors in Markdown, while notes keep their place', async ({ page, sample }) => {
   const colored = (kind: string) =>
     page.evaluate(
       (name) =>
@@ -417,25 +409,15 @@ test('code gets its colors in source and in Markdown, while notes keep their pla
         ),
       `code-${kind}`,
     )
-  writeFileSync(join(sample.dir, 'fare.ts'), "// 票价\r\nconst fare = 28\r\nconst kind = '夜班'\r\n")
   writeFileSync(
     join(sample.dir, 'fare.md'),
     "# 票价\n\n```ts\nconst fare = 28\nconst kind = '夜班'\n```\n\n```nonsense\nconst plain = 1\n```\n",
   )
-  writeFileSync(join(sample.dir, 'fare.unknown'), 'const fare = 28\n')
   const { ref, url } = sample.cli('deliver', sample.dir)
-  await page.goto(`${url}?file=fare.ts`)
-  await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
-  expect(await colored('quiet')).toEqual(['// 票价', '=', '='])
-  expect(await colored('number')).toEqual(['28'])
-  expect((await colored('string')).join('')).toBe("'夜班'")
-
-  await page.getByRole('button', { name: '打开 fare.unknown' }).click()
-  await expect(page.locator('[data-source]')).toHaveText('const fare = 28')
-  await expect.poll(() => colored('keyword')).toEqual([])
-
   await page.goto(`${url}?file=fare.md`)
   await expect.poll(() => colored('keyword')).toEqual(['const', 'const'])
+  expect(await colored('number')).toEqual(['28'])
+  expect((await colored('string')).join('')).toBe("'夜班'")
   await page.locator('.capsule').click()
   const code = (await page.locator('pre code').first().boundingBox())!
   const letter = await page
@@ -461,7 +443,7 @@ test('code gets its colors in source and in Markdown, while notes keep their pla
 })
 
 test('a page cannot break the review window with forged selections', async ({ page, sample }) => {
-  await page.goto(sample.url)
+  await page.goto(`${sample.url}?view=index.html`)
   await page.locator('.capsule').click()
   const frame = page.frames().find((f) => f.parentFrame())!
   await frame.waitForLoadState()

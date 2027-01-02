@@ -68,7 +68,7 @@ async function deliver(lib: Library, form: FormData, author: string) {
     )
     known.add(file.oid)
   }
-  const next = lib.prepare(item, files, last, author, message)
+  const next = lib.prepare(files, last, author, message)
   lib.catalog.delivered(item, null, next.commit, () => lib.history.advance(id, next.commit, base))
   return next
 }

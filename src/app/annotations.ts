@@ -12,11 +12,19 @@ import {
   type Revision,
   requireValue,
   type Version,
+  type View,
 } from '../core/model.ts'
 import { fixed, link, parseRef, parseTarget, type Ref, shortRef } from '../core/refs.ts'
 import { type Library, select } from './library.ts'
 
-function notes(lib: Library, id: string, ref: Ref, versions: Version[]): Annotation[] {
+function notes(
+  lib: Library,
+  id: string,
+  ref: Ref,
+  versions: Version[],
+  title: string,
+  entries = new Map<string, View[]>(),
+): Annotation[] {
   const { id: name, version, note } = ref
   const delivery = version ? select(versions, version) : undefined
   const labels = new Map(
@@ -26,13 +34,15 @@ function notes(lib: Library, id: string, ref: Ref, versions: Version[]): Annotat
   for (const { commit, replies, ...row } of lib.catalog.notes(id, delivery?.commit, note)) {
     const ref = labels.get(commit)
     // A concurrent delivery may add feedback after we read the branch.
-    if (ref)
-      result.push({
-        ...row,
-        ref,
-        note_ref: shortRef({ id: name, note: row.id }),
-        replies: replies.map(({ request_id, stamp, ...reply }) => reply),
-      })
+    if (!ref) continue
+    if (row.target && !entries.has(ref)) entries.set(ref, lib.history.views(lib.history.files(commit), title))
+    result.push({
+      ...row,
+      ref,
+      title: entries.get(ref)?.find((v) => v.path === row.target)?.title,
+      note_ref: shortRef({ id: name, note: row.id }),
+      replies: replies.map(({ request_id, stamp, ...reply }) => reply),
+    })
   }
   return result
 }
@@ -40,7 +50,7 @@ function notes(lib: Library, id: string, ref: Ref, versions: Version[]): Annotat
 export function feedback(lib: Library, input: string, target?: string): Feedback {
   const ref = parseRef(input, lib.origin)
   const { version, note } = ref
-  const { id, name } = lib.catalog.hosted(ref.id)
+  const { id, name, title } = lib.catalog.hosted(ref.id)
   const versions = lib.history.versions(id)
   const latest_ref = fixed({ id: name, version: select(versions).version })
   requireValue(
@@ -49,16 +59,16 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
     'A single annotation already identifies its target.',
   )
   requireValue(version || target === undefined, 'VERSION_REQUIRED', 'File filters need a fixed version.')
-  const { commit } = select(versions, version)
   const named = { ...ref, id: name }
   const response: Feedback = {
     ref: shortRef(named),
     latest_ref,
-    annotations: notes(lib, id, named, versions),
+    annotations: notes(lib, id, named, versions, title ?? name),
   }
   if (!note && !version) response.results = results(lib, id, name, versions)
   if (!version || note) return response
-  const scope = target === undefined ? undefined : parseTarget(target, lib.history.files(commit))
+  const scope =
+    target === undefined ? undefined : parseTarget(target, lib.history.files(select(versions, version).commit))
   if (scope) {
     const { file, range } = scope
     response.annotations = response.annotations.filter(
@@ -73,12 +83,12 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
 export function reviewFeedback(
   lib: Library,
   view: Revision,
-  { compare, after, author, scope }: { compare?: number; after?: number; author: string; scope?: 'all' },
+  { after, author, scope }: { after?: number; author: string; scope?: 'all' },
 ) {
   const ref = parseRef(view.ref, lib.origin)
   const current = select(view.versions, ref.version)
-  const across = !compare && (scope === 'all' || current.version === view.versions.length)
-  const versions = across ? view.versions : compare ? [current, select(view.versions, compare)] : [current]
+  const across = scope === 'all' || current.version === view.versions.length
+  const versions = across ? view.versions : [current]
   // Read the stamp first. A concurrent write triggers another refresh.
   const feedback = lib.catalog.stamp(view.id)
   const arrivals =
@@ -88,25 +98,24 @@ export function reviewFeedback(
           .filter((r) => versions.some((v) => v.commit === r.commit))
           .map(({ commit, ...reply }) => reply)
       : []
+  const entries = new Map([[view.ref, view.views]])
+  const pending = notes(lib, view.id, { id: ref.id }, versions, view.name, entries)
   return {
     feedback,
     scope: across ? ref.id : view.ref,
-    pending: notes(lib, view.id, { id: ref.id }, versions),
+    pending,
     arrivals,
   }
 }
 
-export function resolved(
-  lib: Library,
-  { ref, compare, target }: { ref: string; compare?: number; target?: string },
-) {
+export function resolved(lib: Library, { ref, target }: { ref: string; target?: string }) {
   const { id: key, version } = parseRef(ref, lib.origin)
   const { id, name } = lib.catalog.hosted(key)
   const versions = lib.history.versions(id)
-  const commits = [version, compare].flatMap((v) => (v ? [select(versions, v).commit] : []))
+  const commit = version ? select(versions, version).commit : undefined
   const labels = new Map(versions.map((v) => [v.commit, fixed({ id: name, version: v.version })]))
   return lib.catalog
-    .resolved(id, commits, target)
+    .resolved(id, commit, target)
     .map(({ commit, ...item }) => ({ ...item, ref: labels.get(commit)! }))
 }
 
@@ -140,7 +149,7 @@ function location(lib: Library, files: FileEntry[], { target, positions = [] }: 
   }
 }
 
-function prepareNote(lib: Library, files: FileEntry[], input: BatchInput['notes'][number]) {
+function prepareNote(lib: Library, files: FileEntry[], views: View[], input: BatchInput['notes'][number]) {
   const at = location(lib, files, input)
   const image = input.png ? Buffer.from(input.png.slice(input.png.indexOf(',') + 1), 'base64') : undefined
   if (image) {
@@ -162,16 +171,16 @@ function prepareNote(lib: Library, files: FileEntry[], input: BatchInput['notes'
     )
     at.screenshot = { width, height }
   }
-  return { location: at, text: input.message.trim(), image }
+  return { location: at, title: views.find((v) => v.path === at.target)?.title, text: input.message.trim(), image }
 }
 
 /** Only this operation commits new browser annotations. Reply and CLI writes remain independent. */
 export function complete(lib: Library, input: BatchInput, author = 'web') {
   const ref = parseRef(input.ref, lib.origin)
   fixed(ref)
-  const { artifact, current, files } = lib.revision(ref)
+  const { artifact, current, files, views } = lib.revision(ref)
   const pinned = fixed({ ...ref, id: artifact.name })
-  const notes = input.notes.map((n) => prepareNote(lib, files, n))
+  const notes = input.notes.map((n) => prepareNote(lib, files, views, n))
   const first = lib.catalog.create(artifact, current.commit, pinned, notes, author, input.request_id)
   return { ref: pinned, notes: notes.map((_, i) => shortRef({ id: artifact.name, note: String(first + i) })) }
 }

@@ -1,10 +1,18 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { isIP } from 'node:net'
 import { homedir, networkInterfaces } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   type Artifact,
-  entry,
   type FileEntry,
   type Identity,
   namePattern,
@@ -12,6 +20,7 @@ import {
   type Version,
 } from '../core/model.ts'
 import { fixed, link, parseRef, type Ref, shortRef } from '../core/refs.ts'
+import { views } from '../core/views.ts'
 import { Catalog, checkDirectory, uid } from '../storage/catalog.ts'
 import { createOnce, directory, inventory, workName } from '../storage/files.ts'
 import { History } from '../storage/git.ts'
@@ -71,7 +80,6 @@ export interface DeliveryOptions {
   title?: string
   to?: string
   message?: string
-  file?: string
 }
 
 export function validName(name: string) {
@@ -99,17 +107,19 @@ export function receipt(
   artifact: Identity,
   next: { version: number; commit: string; message: string; created: boolean },
   skipped: string[],
-  file?: string,
 ) {
-  const ref = { id: artifact.name, version: next.version, file }
   return {
     id: artifact.id,
-    ref: fixed(ref),
+    ref: fixed({ id: artifact.name, version: next.version }),
     message: next.message,
     created: next.created,
     skipped,
-    url: link(origin, ref),
+    url: link(origin, { id: artifact.name }),
   }
+}
+
+export function draftViews(dir: string, files: { path: string }[], title: string) {
+  return views(files, title, (file) => readFileSync(join(dir, file.path), 'utf8'))
 }
 
 export class Library {
@@ -166,8 +176,10 @@ export class Library {
     const dir = directory(path, this.home)
     const skipped: string[] = []
     const files = inventory(dir, skipped)
+    const bound = this.catalog.byDirectory(dir)
+    const entries = draftViews(dir, files, bound?.title ?? bound?.name ?? basename(dir))
     const id = this.catalog.preview(dir)
-    return { id, working_directory: dir, entry: entry(files), skipped, url: `${this.origin}/preview/${id}` }
+    return { id, working_directory: dir, views: entries, skipped, url: `${this.origin}/preview/${id}` }
   }
 
   deliver(path: string, options: DeliveryOptions = {}, author = 'cli') {
@@ -199,7 +211,7 @@ export class Library {
     const versions = current ? this.history.versions(item.id) : []
     if (to?.version) select(versions, to.version)
     this.history.capacity()
-    const { files, skipped } = this.history.manifest(dir, options.file, true)
+    const { files, skipped } = this.history.manifest(dir, true)
     const last = versions.at(-1)
     const previous = last?.commit ?? ''
     const same = last && !Object.keys(changes(this.history.files(previous), files)).length
@@ -208,13 +220,14 @@ export class Library {
       'CONFLICT',
       `Check ${item.name}/v${last?.version} first.`,
     )
-    const next = same ? { ...last, created: false } : this.prepare(item, files, last, author, options.message)
+    const next = same ? { ...last, created: false } : this.prepare(files, last, author, options.message)
     this.catalog.delivered(item, dir, next.commit, () => this.history.advance(item.id, next.commit, previous))
-    return receipt(this.origin, item, next, skipped, options.file)
+    return receipt(this.origin, item, next, skipped)
   }
 
-  prepare(item: Identity, files: FileEntry[], last: Version | undefined, author: string, description?: string) {
-    const message = description?.trim() || (last ? 'Update ' : 'Initial delivery of ') + item.name
+  prepare(files: FileEntry[], last: Version | undefined, author: string, description?: string) {
+    this.history.views(files, '')
+    const message = description?.trim() ?? ''
     const commit = this.history.prepare(files, last?.commit ?? '', message, author)
     return { version: (last?.version ?? 0) + 1, message, commit, created: true }
   }
@@ -227,17 +240,8 @@ export class Library {
     this.history.remove(id)
   }
 
-  async menu(key: string) {
-    if (!this.shared && (key.startsWith('p_') || this.catalog.find(key).remote))
-      return { versions: [], draft: true }
-    const artifact = this.catalog.hosted(key)
-    const versions = this.history.versions(artifact.id)
-    const last = versions.at(-1)
-    const changes = last ? this.history.changes(last.commit) : {}
-    return {
-      versions: versions.map((v) => ({ ...v, changes: changes[v.commit] })),
-      draft: !this.shared && (!last || (await this.history.changed(artifact, this.history.files(last.commit)))),
-    }
+  menu(key: string) {
+    return { versions: this.history.versions(this.catalog.hosted(key).id) }
   }
 
   inputs(ref: Ref, after?: number) {
@@ -254,18 +258,20 @@ export class Library {
     const versions = this.history.versions(id)
     const note = ref.note ? this.catalog.notes(id, undefined, ref.note)[0] : undefined
     const current = select(versions, note?.commit ?? ref.version)
+    const files = this.history.files(current.commit)
     return {
       artifact: { id, name, title },
       versions,
       current,
-      files: this.history.files(current.commit),
+      files,
+      views: this.history.views(files, title ?? name),
       note: note && { target: note.target, screenshot: note.screenshot },
     }
   }
 
   async show(ref: Ref, paths: string[], remote?: Remote) {
     const origin = remote?.url ?? this.origin
-    const { files, versions, artifact, current, note } = remote
+    const { files, versions, artifact, current, note, views } = remote
       ? await remote.revision(shortRef(ref))
       : this.revision(ref)
     const { id, name, title } = artifact
@@ -334,14 +340,14 @@ export class Library {
       latest_ref: fixed({ id: name, version: versions.length }),
       name,
       title: title ?? name,
-      entry: entry(files),
+      views,
       message,
       author,
       working_directory: this.directory(local),
       ...(ref.version || ref.note
         ? {}
         : {
-            undelivered_changes: await this.history.changed(local, files),
+            undelivered_changes: this.history.changed(local, files),
             versions: versions.map((v) => ({
               ref: fixed({ id: name, version: v.version }),
               message: v.message,
@@ -349,7 +355,7 @@ export class Library {
               created_at: v.created_at,
             })),
           }),
-      url: link(origin, { ...ref, id: name, version, file: ref.note ? undefined : anchor }),
+      url: link(origin, { ...ref, id: name, file: ref.note ? undefined : anchor }),
       file_count: files.length,
       ...(screenshot_file ? { screenshot_file } : {}),
       root: children(''),
@@ -372,6 +378,6 @@ export class Library {
     const right = fixed({ ...b, id: name })
     const history = this.history.versions(id)
     const changes = this.history.diff(select(history, a.version).commit, select(history, b.version).commit)
-    return { from: left, to: right, changes, url: link(this.origin, { ...b, id: name }, a.version) }
+    return { from: left, to: right, changes }
   }
 }

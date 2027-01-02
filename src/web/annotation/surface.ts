@@ -1,4 +1,6 @@
+import type { RefObject } from 'react'
 import type { Position, Revision } from '../../core/model.ts'
+import type { Visit } from '../useDelivery.ts'
 import type { Note } from './note.ts'
 
 export function markShortcut(e: KeyboardEvent) {
@@ -38,7 +40,9 @@ export type Surface = {
   selection?: Pick
   focus?: Focus
   pins: Note[]
-  mode: 'original' | 'readonly' | 'review'
+  mode: 'readonly' | 'review'
+  scroll?: Visit['scroll']
+  frameScroll: RefObject<Visit['scroll']>
   onPick: (pick: Pick, extend?: boolean) => void
   onFocus: (n: Note, i?: number) => void
   onCancel: () => void

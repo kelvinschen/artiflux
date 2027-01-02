@@ -1,11 +1,18 @@
 import { CornerDownLeft, Trash2 } from 'lucide-react'
+import type { Revision } from '../../core/model.ts'
 import { Button, Tool } from '../ui/index.tsx'
 import { NoteField } from './NoteField.tsx'
 import { labelOf } from './note.ts'
 import type { Batch } from './useBatch.ts'
 import './Remark.css'
 
-export function Staged({ batch }: { batch: Batch }) {
+type Props = { view: Revision; batch: Batch }
+
+function pageName(view: Revision, path: string) {
+  return view.views.find((entry) => entry.path === path)?.title ?? path.split('/').at(-1)
+}
+
+export function Staged({ view, batch }: Props) {
   if (!batch.staged.length) return null
   return (
     <section className="staged" aria-label="暂存标注">
@@ -16,7 +23,9 @@ export function Staged({ batch }: { batch: Batch }) {
         <div className="draft-note" key={i}>
           <div className="between">
             <small className="truncate" title={note.target}>
-              {[note.target ?? '整个版本', labelOf(note.positions ?? [])].filter(Boolean).join(' · ')}
+              {[note.target ? pageName(view, note.target) : '整个版本', labelOf(note.positions ?? [])]
+                .filter(Boolean)
+                .join(' · ')}
             </small>
             <Tool label={`删除暂存标注 ${i + 1}`} disabled={batch.save.locked} onClick={() => batch.edit(i)}>
               <Trash2 />
@@ -39,9 +48,10 @@ export function Staged({ batch }: { batch: Batch }) {
 }
 
 /** A file or version remark is one more note in the same submission. */
-export function Remark({ reference, file, batch }: { reference: string; file?: string; batch: Batch }) {
+export function Remark({ view, file, batch }: Props & { file?: string }) {
   const { remark, save } = batch
   const target = remark?.message.trim() ? remark.target : file
+  const about = target ? pageName(view, target) : `整个版本 ${view.ref.split('/')[1]}`
   const complete = () => batch.submit()
   return (
     <form
@@ -63,8 +73,8 @@ export function Remark({ reference, file, batch }: { reference: string; file?: s
       />
       {save.warning && <p role="alert">{save.warning}</p>}
       <div className="between">
-        <small className="truncate" id="remark-about" title={target}>
-          关于 {target?.split('/').at(-1) ?? `整个版本 #${reference.split('/v')[1]}`}
+        <small className="truncate" id="remark-about" title={about}>
+          关于 {about}
         </small>
         <div className="actions">
           {save.retry ? (

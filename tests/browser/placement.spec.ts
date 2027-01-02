@@ -11,7 +11,7 @@ test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 /** Start marking the sample page at this window size. */
 async function mark(page: Page, url: string, width: number, height: number) {
   await page.setViewportSize({ width, height })
-  await page.goto(url)
+  await page.goto(`${url}?view=index.html`)
   await expect(page.frameLocator('[title=Artifact]').locator('h1')).toBeVisible()
   await page.locator('.capsule').click()
 }
@@ -61,7 +61,7 @@ test('the editor opens beside its selection, on the side where the pointer ended
 test('without room on any side the editor covers as little as it can', async ({ page, sample }) => {
   await mark(page, sample.url, 390, 760)
   // Each ends where there is less room. Playwright's pointer does not reach frames in the last 90px.
-  near((await draw(page, [40, 330], [350, 660])).top, gap)
+  near((await draw(page, [40, 240], [350, 660])).top, gap)
   near((await draw(page, [350, 560], [40, 100])).bottom, 760 - gap)
 })
 

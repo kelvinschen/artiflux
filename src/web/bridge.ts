@@ -73,12 +73,16 @@ window.addEventListener(
 )
 // Links can move this frame to another page of the delivery. Notes must name the page on screen.
 send('page', { url: location.href })
+window.addEventListener('scroll', () => send('scroll', { top: window.scrollY, left: window.scrollX }))
 window.addEventListener('click', (e) => {
   const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
   if (!link || enabled || e.defaultPrevented || !/^(https?|mailto):/.test(link.protocol)) return
   if (!link.href.startsWith(delivery)) {
     e.preventDefault()
     send('blocked', { url: link.href })
+  } else if (link.pathname !== location.pathname && !link.hasAttribute('download')) {
+    e.preventDefault()
+    send('link', { url: link.href })
   } else if (link.target && link.target !== '_self') {
     e.preventDefault()
     location.href = link.href
@@ -192,7 +196,8 @@ function schedule() {
 window.addEventListener('message', (event) => {
   if (event.source !== parent || !event.data) return
   const data = event.data as HostMessage
-  if (data.type === 'artiflux:mode') {
+  if (data.type === 'artiflux:scroll') window.scrollTo(data)
+  else if (data.type === 'artiflux:mode') {
     ink = data.ink
     radius = data.radius
     enabled = Boolean(data.enabled)
@@ -402,11 +407,7 @@ function request<T extends 'result' | 'submit'>(type: T, data: PageMessages[T]) 
   })
 }
 
-if (
-  parent !== window &&
-  !new URLSearchParams(location.search).has('readonly') &&
-  !location.pathname.startsWith('/content/draft-')
-) {
+if (parent !== window && !location.pathname.startsWith('/content/draft-')) {
   Object.assign(window, {
     artiflux: {
       setContext(value: Record<string, unknown> | null) {

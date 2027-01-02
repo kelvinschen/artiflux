@@ -1,26 +1,12 @@
 import { MessageSquare } from 'lucide-react'
 import * as m from 'motion/react-m'
 import { useRef } from 'react'
-import { Tool } from '../ui/index.tsx'
 import { pop } from '../ui/tokens.ts'
-import type { Note } from './note.ts'
 import './Bubble.css'
 
-/** The one sign for open notes, whether for a file, a folder or everything. */
-export function Bubble({
-  notes = [],
-  path,
-  onDiscuss,
-}: {
-  notes?: Note[]
-  path?: string
-  /** Show what was said about it. */
-  onDiscuss?: (path: string) => void
-}) {
-  const { length } = notes
+export function Bubble({ length }: { length: number }) {
   const first = useRef(length)
-  if (path && !length) return null
-  const bubble = (
+  return (
     <m.small
       key={length}
       className="bubble"
@@ -37,25 +23,5 @@ export function Bubble({
         </span>
       )}
     </m.small>
-  )
-  if (!path || !onDiscuss) return bubble
-  return (
-    <Tool
-      className="talk"
-      label={`查看 ${path} 的 ${length} 条未解决标注`}
-      hint={
-        <>
-          {notes.slice(0, 3).map((n) => (
-            <span className="truncate" key={n.id}>
-              {n.text}
-            </span>
-          ))}
-          {length > 3 && <span>还有 {length - 3} 条</span>}
-        </>
-      }
-      onClick={() => onDiscuss(path)}
-    >
-      {bubble}
-    </Tool>
   )
 }

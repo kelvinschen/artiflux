@@ -1,24 +1,50 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { errorMessage, latest, queries, revision } from './client.ts'
+import { errorMessage, latest, missing, queries, revision } from './client.ts'
 import { notify } from './ui/index.tsx'
 
-const params = new URLSearchParams(location.search)
-const [, route, artifact, part] = location.pathname.split('/')
+const [, route, artifact] = location.pathname.split('/')
 export const id = artifact
 export const draft = route === 'preview'
-const base = !draft ? (params.get('base') ?? undefined) : undefined
-const compare = base && params.get('compare')
-const target = draft ? `draft:${id}` : compare ? `${id}/v${compare}` : part ? `${id}/${part}` : id
 
-/** Resolve a name or note once. Keep the reviewer on that version while the head advances. */
+export interface Visit {
+  ref: string
+  stable: boolean
+  view?: string
+  viewTitle?: string
+  file?: string
+  note?: string
+  index?: number
+  hash?: string
+  search?: string
+  scroll?: { top: number; left: number }
+  discussion?: number
+  back?: string
+  side?: boolean
+}
+
+export type OpenFile = (file: string, place?: Pick<Visit, 'hash' | 'search'>) => void
+
+function initial(): Visit {
+  const part = location.pathname.split('/')[3]
+  const params = new URLSearchParams(location.search)
+  return {
+    ref: draft ? `draft:${id}` : part ? `${id}/${part}` : id,
+    stable: !part,
+    view: params.get('view') ?? undefined,
+    file: params.get('file') ?? undefined,
+    note: part?.split('note@')[1],
+    hash: location.hash.slice(1),
+    search: params.get('query') ?? undefined,
+  }
+}
+
+/** Resolve the address once. Refreshes of this window's feedback always use the pinned ref. */
 export function useDelivery() {
-  const [ref, setRef] = useState(target)
-  const current = useQuery(revision(ref, false, base))
+  const [visit, setVisit] = useState(initial)
+  const current = useQuery(revision(visit.ref))
   const head = useQuery({ ...latest(id), enabled: !draft })
-  const comparison = useQuery(revision(base ? `${id}/v${base}` : '', true))
-  const view = current.data,
-    original = comparison.data
+  const view = current.data
   const moved = head.data && 'moved' in head.data ? head.data.moved : undefined
   useEffect(() => {
     if (
@@ -32,18 +58,19 @@ export function useDelivery() {
   }, [head.dataUpdatedAt, current.dataUpdatedAt])
   useEffect(() => {
     if (!view) return
-    if (!draft && view.ref !== ref) {
-      queries.setQueryData(revision(view.ref, false, base).queryKey, view)
-      setRef(view.ref)
-      const path = part ? `${view.ref.split('/')[0]}/${part}` : view.ref
-      history.replaceState(null, '', `/a/${path}${location.search}${location.hash}`)
+    if (view.ref !== visit.ref) {
+      queries.setQueryData(revision(view.ref).queryKey, view)
+      const fixed = { ...visit, ref: view.ref }
+      history.replaceState(fixed, '')
+      setVisit(fixed)
     }
     document.title = `${view.name} · Artiflux`
-  }, [view])
+  }, [view, visit.ref])
   useEffect(() => {
     if (current.isRefetchError && !moved) notify(errorMessage(current.error))
   }, [current.isRefetchError, current.error])
-  return { view: base && !original ? undefined : view, original, moved, error: current.error ?? comparison.error }
+  const error = missing(head.error) ? head.error : current.error
+  return { view: missing(error) ? undefined : view, visit, setVisit, moved, error }
 }
 
 export type Delivery = NonNullable<ReturnType<typeof useDelivery>['view']>

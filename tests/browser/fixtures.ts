@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync } from 'node:fs'
+import { cpSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test as base, expect, type Page } from '@playwright/test'
 import type { annotate } from '../../src/app/annotations.ts'
 import { Library } from '../../src/app/library.ts'
@@ -62,6 +63,12 @@ export const test = base.extend<{ sample: Sample }>({
     }
   },
 })
+
+export function plainText(sample: Sample) {
+  const text = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 班  余 ${i + 2} 张`).join('\n')
+  writeFileSync(join(sample.dir, 'timetable.txt'), text)
+  return sample.cli('deliver', sample.dir)
+}
 
 export async function submitNote(page: Page) {
   const button = page.getByRole('button', { name: '提交', exact: true })

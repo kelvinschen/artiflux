@@ -27,7 +27,11 @@ test('a sandboxed page runs its own modules, data and fonts, and names what is m
      <p>empty</p><img src="gone.png"><a href="https://example.com/">outside</a>
      <script type="module" src="../js/app.js"></script>`,
   )
-  const { url } = sample.cli('deliver', sample.dir, '--file', 'app/index.html')
+  writeFileSync(
+    join(sample.dir, 'artiflux.json'),
+    JSON.stringify({ views: [{ title: '演示', path: 'app/index.html' }] }),
+  )
+  const { url } = sample.cli('deliver', sample.dir)
   await page.goto(url)
   const guest = page.frameLocator('iframe[title=Artifact]')
   await expect(guest.locator('p')).toHaveText('module 3 Local dark')
@@ -49,10 +53,10 @@ test('a note names the page on screen after a link moved the frame', async ({ pa
     '<!doctype html><h1>Second</h1><script>document.querySelector("h1").append(location.search)</script>',
   )
   const { ref, url } = sample.cli('deliver', sample.dir)
-  await page.goto(url)
+  await page.goto(`${url}?view=index.html`)
   const guest = page.frameLocator('iframe[title=Artifact]')
   await guest.getByText('next').click()
-  await expect(page.getByRole('button', { name: '打开 detail page.html' })).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('.file')).toHaveText('detail page.html')
   // The frame keeps the address the link asked for.
   await expect(guest.locator('h1')).toHaveText('Second?id=3')
   await page.locator('.capsule').click()
@@ -62,7 +66,7 @@ test('a note names the page on screen after a link moved the frame', async ({ pa
   await expect(page.getByRole('status').filter({ hasText: '已提交' })).toBeVisible()
   const [note] = sample.cli('annotate', ref).annotations
   expect(note.target).toBe('detail page.html')
-  await page.getByRole('button', { name: '打开 index.html' }).click()
+  await page.getByRole('button', { name: '返回 选票原型' }).click()
   await expect(guest.locator('h1')).toHaveText('First')
 })
 
@@ -80,12 +84,12 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   sample.cli('annotate', note.note_ref, '--resolve', '-m', '已提亮')
   await expect(thread.locator('.reply p')).toHaveText('已提亮', { timeout: 9000 })
   await expect(thread.locator('.done')).toHaveText('已解决')
-  await expect(page.getByRole('tab', { name: '当前文件 0' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '只看本页 0' })).toBeVisible()
   await expect(page.locator('.resolved')).toHaveCount(0)
   await thread.getByRole('button', { name: '回复', exact: true }).click()
   await thread.getByRole('textbox').fill('还是不对')
   await thread.getByRole('textbox').press('Enter')
-  await expect(page.getByRole('tab', { name: '当前文件 1' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '只看本页 1' })).toBeVisible()
   const id = sample.ref.split('/v')[0]
   expect(sample.cli('annotate', id).annotations[0].replies.at(-1)).toMatchObject({
     action: 'reopen',
@@ -96,14 +100,15 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   writeFileSync(join(sample.dir, 'extra.md'), '# 第二版')
   const two = sample.cli('deliver', sample.dir, '-m', '提亮余票')
   await page.goto(two.url)
-  await expect(page.locator('.edition .message')).toHaveText('提亮余票')
+  await expect(page.locator('.edition .version')).toHaveText('v2')
   const panel = page.getByRole('button', { name: '标注 · 1 条未解决', exact: true })
-  await expect(panel).toHaveText('1 条未解决')
+  await expect(panel).toBeVisible()
   await panel.click()
-  await page.getByRole('button', { name: '查看全部文件的 1 条' }).click()
   await page.getByText('余票太暗').click()
-  await expect(page).toHaveURL(/\/note@1\?.*base=1.*compare=2/)
-
+  await expect(page).toHaveURL(`${two.url}/note@1`)
+  await expect(page.locator('.version')).toHaveText('v1')
+  await page.getByRole('button', { name: '返回 v2' }).click()
+  await page.getByRole('tab', { name: /只看本页/ }).click()
   // Without a selection, a remark is about the file on screen or the whole version.
   const remark = page.getByLabel('直接写一条')
   await remark.fill('颜色可以了')
@@ -113,8 +118,8 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '颜色可以了' })).toBeInViewport()
   await expect(remark).toHaveValue('')
-  await page.getByRole('tab', { name: /^全部文件/ }).click()
-  await expect(remark).toHaveAccessibleDescription('关于 整个版本 #2')
+  await page.getByRole('tab', { name: /^未解决/ }).click()
+  await expect(remark).toHaveAccessibleDescription('关于 整个版本 v2')
   await remark.fill('整版都可以')
   await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '整版都可以' })).toBeInViewport()
@@ -185,7 +190,7 @@ test('data and code reach the agent with the values and lines of the delivered f
   })
   const words = await mark('code.md', drag('中间', '中间'))
   expect(words).toMatchObject({ quote: '中间', line: 17 })
-  await page.goto(`${new URL('.', url).href}note@${sample.cli('annotate', ref).annotations.at(-1)!.id}`)
+  await page.goto(`${url}/note@${sample.cli('annotate', ref).annotations.at(-1)!.id}`)
   await expect
     .poll(() => page.evaluate(() => [...(CSS.highlights.get('review') ?? [])].map(String).join()))
     .toBe('中间')
@@ -222,52 +227,4 @@ test('a region of an SVG without an intrinsic size captures the pixels under the
     return count / (data.length / 4)
   })
   expect(red).toBeGreaterThan(0.98)
-})
-test('a bubble beside a file previews its open notes and leads to them', async ({ page, sample }) => {
-  sample.cli('annotate', sample.ref, 'review.md:5', '-m', '余票太暗')
-  sample.cli('annotate', sample.ref, 'style.css:3', '-m', '换个颜色')
-  await page.goto(sample.url)
-  const bubble = page.getByRole('button', { name: '查看 review.md 的 1 条未解决标注' })
-  await bubble.hover()
-  await expect(page.getByRole('tooltip')).toHaveText('余票太暗')
-  await bubble.click()
-  await expect(page.getByRole('button', { name: '打开 review.md' })).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('tab', { name: '当前文件 1' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.thread')).toHaveCount(1)
-  await expect(page.locator('.thread')).toContainText('余票太暗')
-
-  // The bubble keeps up with what the agent writes, and leads back from the other files.
-  await page.getByRole('tab', { name: '全部文件 2' }).click()
-  await expect(page.locator('.thread')).toHaveCount(2)
-  sample.cli('annotate', sample.ref, 'review.md:7', '-m', '再看一处')
-  await page.getByRole('button', { name: '查看 review.md 的 2 条未解决标注' }).click({ timeout: 9000 })
-  await expect(page.getByRole('tab', { name: '当前文件 2' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.thread', { hasText: '再看一处' })).toBeVisible()
-})
-
-test('a folding group keeps its stuck title in place, and a bubble unfolds it again', async ({ page, sample }) => {
-  mkdirSync(join(sample.dir, 'data'))
-  writeFileSync(join(sample.dir, 'data/week.json'), '{}')
-  const { ref, url } = sample.cli('deliver', sample.dir, '-m', '加入数据')
-  for (const line of [1, 3, 5, 7]) sample.cli('annotate', ref, `review.md:${line}`, '-m', `第 ${line} 行`)
-  sample.cli('annotate', ref, 'data/week.json', '-m', '数据')
-  // Enough below the group to scroll once it is folded.
-  for (const n of [1, 2, 3, 4]) sample.cli('annotate', ref, 'style.css:3', '-m', `颜色 ${n}`)
-  await page.setViewportSize({ width: 1280, height: 520 })
-  await page.goto(url)
-  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
-  await page.getByRole('tab', { name: '全部文件 9' }).click()
-  const title = page.locator('.note-group > summary', { hasText: 'review.md' })
-  const last = page.locator('.thread', { hasText: '第 7 行' })
-  await last.scrollIntoViewIfNeeded()
-  const top = (await title.boundingBox())!.y
-  await title.click()
-  await expect(last).toBeHidden()
-  expect(Math.abs((await title.boundingBox())!.y - top)).toBeLessThan(1)
-
-  const folder = page.locator('.note-group', { hasText: 'data/week.json' })
-  await folder.locator('summary').click()
-  await expect(folder.locator('.thread')).toBeHidden()
-  await page.getByRole('button', { name: /^查看 data.* 的 1 条未解决标注/ }).click()
-  await expect(folder.locator('.thread')).toBeInViewport()
 })

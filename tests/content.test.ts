@@ -68,3 +68,54 @@ test('a working file can change without changing the pinned version or exposing 
     content.close()
   }
 })
+test('declared views belong to the checked snapshot, including order, titles and relative paths', (t) => {
+  const { lib, dir, put } = workspace(t)
+  const content = new Content(lib)
+  t.after(() => content.close())
+  put('style.css', 'body{}')
+  put('client.js', '')
+  put('report.md', 'Read the table')
+  const preview = lib.preview(dir)
+  assert.deepEqual(preview.views, [{ title: 'night-review', path: 'report.md' }])
+  put('data/items.csv', 'Key,Value')
+  assert.throws(() => lib.deliver(dir, { name: 'rail' }), {
+    code: 'VIEW_REQUIRED',
+    message: /items.csv.*report.md/,
+  })
+  put('index.html', 'choose')
+  const one = lib.deliver(dir, { name: 'rail', title: '铁路' })
+  const views = [
+    { title: '说明', path: 'report.md' },
+    { title: '试用', path: 'index.html' },
+  ]
+  put('artiflux.json', JSON.stringify({ views }))
+  assert.deepEqual(content.view(`draft:${preview.id}`).views, views)
+  const two = lib.deliver(dir)
+  assert.deepEqual(content.view(one.ref).views, [{ title: '铁路', path: 'index.html' }])
+  assert.deepEqual(content.view(two.ref).views, views)
+  put('artiflux.json', JSON.stringify({ views: views.toReversed() }))
+  assert.equal(lib.deliver(dir).ref, 'rail/v3')
+  assert.deepEqual(content.view('rail').views, views.toReversed())
+  assert.deepEqual(content.view(two.ref).views, views)
+})
+
+test('invalid declarations cannot advance the branch or start a broken preview', (t) => {
+  const { lib, put, dir } = workspace(t)
+  put('index.html', 'a')
+  const { id } = lib.deliver(dir, { name: 'rail' })
+  const head = lib.history.head(id)
+  const page = { title: '方案', path: 'index.html' }
+  for (const value of [
+    null,
+    [],
+    [{}],
+    [{ ...page, title: ' ' }],
+    [page, { ...page, path: './index.html' }],
+    ...['absent.html', 'artiflux.json', '/index.html', '../index.html'].map((path) => [{ ...page, path }]),
+  ]) {
+    put('artiflux.json', value ? JSON.stringify({ views: value }) : '{')
+    assert.throws(() => lib.preview(dir), { code: 'INVALID_VIEWS', message: /artiflux.json/ })
+    assert.throws(() => lib.deliver(dir), { code: 'INVALID_VIEWS' })
+    assert.equal(lib.history.head(id), head)
+  }
+})

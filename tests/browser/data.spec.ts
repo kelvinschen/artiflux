@@ -68,7 +68,9 @@ test('draft data keeps its filter through sibling changes and filters JSON value
   const result = page.locator('.json [data-pointer="/trains/0/id"]')
   await expect(result).toContainText('LH 028')
   writeFileSync(join(sample.dir, 'additional.md'), '# 另一份文档')
-  await expect(page.getByRole('button', { name: '打开 additional.md' })).toBeVisible()
+  await page.waitForResponse(
+    async (r) => r.url().includes('/api/revision?') && (await r.text()).includes('additional.md'),
+  )
   await expect(search).toHaveValue('028')
   await expect(result).toBeVisible()
   writeFileSync(join(sample.dir, 'availability.json'), '{"updated": "new data"}')

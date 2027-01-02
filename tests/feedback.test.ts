@@ -17,6 +17,7 @@ test('the resolved list covers all matching versions and files, with or without 
   const { lib, put, dir } = workspace(t)
   const name = 'night-review'
   put('other.md', 'other')
+  put('artiflux.json', JSON.stringify({ views: [{ title: 'Terms', path: 'terms.md' }] }))
   const content = new Content(lib)
   t.after(() => content.close())
   const deferred: string[] = []
@@ -110,7 +111,7 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
   const {
     notes: [seat],
   } = complete(lib, {
-    ref: one.url,
+    ref: `${one.url}/v1`,
     request_id: 'a'.repeat(24),
     notes: [
       {
@@ -153,7 +154,7 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
     ],
   )
   assert.deepEqual(
-    feedback(lib, `${one.url}?file=index.html`).annotations.map((n) => n.status),
+    feedback(lib, `${one.url}/v1?file=index.html`).annotations.map((n) => n.status),
     ['open', 'resolved'],
   )
   assert.equal(feedback(lib, one.ref).results, undefined)
