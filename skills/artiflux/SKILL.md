@@ -7,6 +7,8 @@ description: Create and revise Artiflux Artifacts that people can read, compare,
 
 An Artifact keeps each version of the work together with its feedback. Someone opening the link without this conversation should know where to start, what to check, and how to point to a detail worth discussing.
 
-For new work, write directly to `${ARTIFLUX_HOME:-$HOME/.artiflux}/work/<name>/`. An `index.html` or `index.md` needs no setup. Run `artiflux deliver DIR` when ready. Give the reader the stable URL. To revise, run `artiflux show NAME` and work in the associated directory.
+For new work, write directly to `${ARTIFLUX_HOME:-$HOME/.artiflux}/work/<name>/`. Use JSON Canvas (`index.canvas`) for a mostly static overview, `index.html` for a prototype or `index.md` for a report. Each works on its own without setup. When delivering both a canvas and a prototype that adapts to the browser window, list them as separate Views in `artiflux.json`.
+
+Run `artiflux deliver DIR` when ready. Give the reader the stable URL. To revise, run `artiflux show NAME` and work in the associated directory.
 
 Run `artiflux skill` for the complete workflow and topic list that match the installed CLI.

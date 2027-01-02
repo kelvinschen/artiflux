@@ -1,16 +1,16 @@
 # Interactive pages
 
-Open on a scenario the reviewer can try immediately. When comparing variants, keep the data and viewport constant and preserve the reader's inputs as they switch. Give each action visible feedback near the control. Check that the page still works with the annotation sidebar open.
+Open on a scenario the reviewer can try immediately. When comparing variants, use the same data at matching widths and preserve the reader's inputs as they switch. Give each action visible feedback near the control. Test responsive HTML in its own View at narrow and wide window sizes. Check that the page still works with the annotation sidebar open.
 
 Keep text and controls as distinct HTML elements so people can point to the exact price, label, or action. Artiflux already handles comments and screenshots. Ordinary pages need no SDK.
 
-The HTML sandbox has an opaque origin. Use relative paths to files inside the delivered directory. Inline scripts, modules and local fetches work. Network dependencies are blocked. Use relative links to jump to another View or supporting document. The reader can return to the source page.
+The HTML sandbox has an opaque origin. Use relative paths to files inside the delivered directory. Inline scripts, modules and local fetches work. Network dependencies are blocked. Use relative links to jump to another View or supporting document. The reader can return to the source page. Inside a canvas, ordinary links open in place. Link to the canvas file with a node ID to pan to a different board.
 
 ## Drafts on this device
 
-Use `localStorage` to keep unfinished work through View changes, refreshes and new versions. The current browser, site, signed-in user and Artifact define the storage scope. All Views and versions of that Artifact share it. Keep stable identifiers for selected records. Prefix keys yourself if variants should be independent. Drafts stay on this device.
+Use `localStorage` to keep unfinished work through View changes, refreshes and new versions. The current browser, site, signed-in user and Artifact define the storage scope. All Views, canvas nodes and versions of that Artifact share it. Keep stable identifiers for selected records. Prefix keys yourself if variants should be independent. Drafts stay on this device.
 
-If the same element can mean different things, call `window.artiflux?.setContext({ train: selectedTrain.id, theme })` when the state changes. Use `null` to clear it. Include only what helps reproduce later annotations. Exclude secrets.
+Call `window.artiflux?.setContext({ train: selectedTrain.id, theme })` when a state change would help the agent understand feedback. Each click or region annotation captures the current context. Use `null` to clear it for future annotations. Artiflux locates the target independently of this data and leaves page state alone. Exclude secrets.
 
 ## Submitting structured answers
 
