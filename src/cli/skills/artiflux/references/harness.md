@@ -18,7 +18,9 @@ Each object has `ref`, `author` and `type`. Use `--only` to select one type.
 | -------- | ------------------------------------------------------------------------------------------------ |
 | `note`   | All notes submitted together in `notes`, each with its own `note_ref`, text and position summary |
 | `reply`  | A written reply with `note_ref`, `text` and the current `status`                                 |
-| `result` | A confirmed page result with `target`, `key` and `payload`                                       |
+| `result` | A submitted page result with `target`, `key` and `payload`                                       |
+
+For a visual note, open the local PNG at `screenshot_file` when available. The View `title` and page `context` inside each position help identify the scene.
 
 `--once` exits after the first matching submission. `--timeout` limits total runtime in seconds. A timeout exits successfully without emitting a record. Edits, status-only changes and CLI writes produce no records.
 

@@ -10,4 +10,4 @@ Use `artiflux deliver DIR` in an associated workspace. For a new directory, a wo
 
 If the team version differs, inspect additions, edits and deletions. Compare with `artiflux diff NAME/v3 NAME/v4`. Preserve team changes and rebuild if needed. After reviewing v4, use `artiflux deliver DIR --to NAME/v4`. If someone delivered again, inspect the new differences before changing the pinned version. Ask the user only about conflicting intent.
 
-`artiflux remove NAME` deletes the entire Artifact at its home for everyone. Use it only on explicit request.
+On an explicit cleanup request, use `artiflux list` or `artiflux list --size` to identify the targets. Run `artiflux remove NAME OTHER-NAME` with explicit names, IDs or whole Artifact links. Check each receipt, including partial failures. This affects everyone with access and preserves the working directory. Use `artiflux list --trash` and `artiflux restore NAME` to recover the same links, versions, discussions and results within 30 days. On the team server, only the original sharer or an administrator can remove or restore.

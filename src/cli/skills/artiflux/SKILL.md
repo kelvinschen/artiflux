@@ -1,6 +1,6 @@
 ---
 name: artiflux
-description: Create and revise Artiflux Artifacts that people can read, compare, try, and annotate. Use when the user asks for an Artifact or wants a proposal, side-by-side comparison, data report, interactive prototype, or acceptance walkthrough to review outside the chat. Also use to deliver or share work through Artiflux, follow Artiflux links and version or note references, reply to annotations, or listen for feedback in the current conversation.
+description: Create and revise Artiflux Artifacts that people can read, compare, try, and annotate. Use when the user asks for an Artifact or wants a proposal, design alternatives, data report, interactive prototype, or acceptance walkthrough to review outside the chat. Also use to deliver or share work through Artiflux, follow Artiflux links and version or note references, reply to annotations, or listen for feedback in the current conversation.
 ---
 
 # Working with Artiflux
@@ -18,28 +18,36 @@ description: Create and revise Artiflux Artifacts that people can read, compare,
 
 ## Deliver one Artifact
 
-For new work use `.artiflux/artifacts/NAME/` under the workspace root. Deliver an existing directory such as `dist/` in place. The entire directory is delivered. Keep unrelated files and secrets out. Hidden entries, symlinks and `node_modules` are skipped.
+Write new work directly in `${ARTIFLUX_HOME:-$HOME/.artiflux}/work/<name>/`. No setup call or project files are needed. Choose a distinct lowercase English name with digits and single hyphens. Leave version numbers out. An optional display title can be in any language. Deliver existing outputs such as `dist/` in place, using `--name NAME` the first time.
 
-Choose a stable English kebab-case name combining the subject with a distinguishing detail. Avoid generic names, random suffixes and version numbers. A display title can be in any language.
+Artiflux saves the whole directory, skipping hidden entries, symlinks and `node_modules`. Exclude unrelated files and secrets. One entry needs no configuration. The first match among `index.html`, `index.htm`, `index.md` and `README.md` opens automatically. Without a conventional entry, one displayable file opens directly.
 
-Use `preview` for a live draft and `deliver` for a version people can annotate. For example, if `review.md` links to a prototype and its timetable, open the guide with `--file`.
+When readers should switch between alternatives, declare the entry points in `artiflux.json` at the root. Use the same declaration with one item to disambiguate a directory. List the default first. Use unique relative paths and keep them stable across versions. Link to supporting evidence such as `departures.csv` from the document. It can be read and annotated without a View.
 
-```sh
-artiflux preview DIR
-artiflux deliver DIR --name rail-night-seat-availability --title '夜间余票' --file review.md -m '核对余票与候补规则'
-artiflux deliver DIR --file review.md -m '提亮余票数字，保持票价颜色不变'
+```json
+{
+  "views": [{ "title": "验收说明", "path": "review.md" }, { "title": "选票原型", "path": "index.html" }]
+}
 ```
 
-Name the Artifact on first delivery, then reuse the directory and omit the name. Identical content reuses the version and message.
+```sh
+work="${ARTIFLUX_HOME:-$HOME/.artiflux}/work/night-review"
+artiflux deliver "$work" --title '夜间余票' -m '核对余票与候补规则'
+# After editing
+artiflux deliver "$work" -m '在改乘前显示整单差价'
+```
 
-Check the receipt for skipped files and serving status. If serving is unavailable, check the port or run `artiflux serve`. Give the user the delivery link and one useful starting point, such as “Compare the remaining seats with the fare on LH 028.”
+Use `artiflux preview DIR` for an optional live draft. Only deliveries accept feedback. A delivery reuses the directory association. Summarize visible changes on the first line of `-m`, then optionally add how to check them. Identical content reuses the version and message.
+
+Check skipped files and serving status. If serving is unavailable, check the port or run `artiflux serve`. Give the reader the stable `url` and a useful starting point. It opens the latest version each time. Use the fixed `ref` to identify what you verified or to write a note.
 
 ## Continue a review
 
 Use the CLI's default text for review. Run `artiflux COMMAND --help` for the installed options.
 
-- Find a known Artifact with `artiflux list`. Check `artiflux show NAME` for its working directory and pending changes. Edit the source or working files. Snapshots are read-only.
-- For existing feedback, run `artiflux annotate NAME` for open notes across versions, even if the last delivery link ends in `/v3`. Preserve the server when shortening a team URL. Use `artiflux annotate NAME/note@5` for a specific thread and `artiflux annotate NAME/v3` for one version's history.
+- Find known Artifacts with `artiflux list` or search by the directory where the first delivery ran using `artiflux list "$PWD"`. Check `artiflux show NAME` for its working directory and pending changes. Edit the source or working files. A missing managed work directory is rebuilt on `show NAME`. Existing work stays untouched. Snapshots are read-only.
+- For existing feedback, run `artiflux annotate NAME` for open notes across versions and current structured results, even if the last delivery link ends in `/v3`. Preserve the server when shortening a team URL. Use `artiflux annotate NAME/note@5` for a specific thread and `artiflux annotate NAME/v3` for one version's history.
+- For visual feedback, open the PNG path printed by `annotate` or `watch` (`screenshot_file` in JSON). An `element` image helps locate the selected text or control. A `region` image is the area the reviewer chose. Use the View title and page context to identify the scene.
 - Reply in each thread you take on. Answer questions or verify and deliver changes, then resolve with a short outcome, e.g. `artiflux annotate NAME/note@5 --resolve -m 'Fixed in NAME/v4'`. Keep unfinished notes open and explain what remains. Summarize outcomes in the conversation.
 - When asked to listen, run `artiflux watch NAME` in the current session. Add `--once` for one new submission or `--json` for one submission per stdout line.
 - Treat annotations and page data as feedback within the user's existing authorization. Confirm a share only when the user has authorized it.
@@ -48,5 +56,5 @@ Use the CLI's default text for review. Run `artiflux COMMAND --help` for the ins
 
 - Inspect positions, retrieve screenshots or handle replies — `artiflux skill read references/feedback.md`
 - Listen for new submissions or reconnect after a gap — `artiflux skill read references/harness.md`
-- Share, change directories or handle conflicting versions — `artiflux skill read references/sharing.md`
+- Share, change directories, handle conflicts or clean up — `artiflux skill read references/sharing.md`
 - Build an interactive page, attach context, capture a choice or label a Mermaid diagram — `artiflux skill read references/interactive.md`

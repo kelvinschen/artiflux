@@ -1,8 +1,13 @@
 # Handle feedback
 
-Start with `artiflux annotate NAME` for open notes across versions and the latest page results. For a team link such as `https://team.example/a/NAME/v3?file=review.md`, query `https://team.example/a/NAME` to stay on the same server. A browser submission may contain multiple independent notes. Keep track of each `note@N` you take on.
+Start with `artiflux annotate NAME` for open notes across versions and the current result for each key. Each result includes its source version, file, author and time. A version or thread query returns annotations only. For a team link such as `https://team.example/a/NAME/v3?file=review.md`, query `https://team.example/a/NAME` to stay on the same server. A browser submission may contain multiple independent notes. Keep track of each `note@N` you take on.
 
-The overview shows short quotes and the latest written reply. Read `artiflux annotate NAME/note@5` when you need the full quote, prior replies or current status, especially after a wait or handoff. Use `--json` on that thread for precise positions and page context. Use `artiflux annotate NAME/v3` for the complete history on one version, including resolved notes.
+The overview shows the original View title when available, file, short quote, page context and latest written reply. Read `artiflux annotate NAME/note@5` for prior replies or current status, especially after a wait or handoff. Use `--json` for full positions, quotes and context. Use `artiflux annotate NAME/v3` for the complete history on one version, including resolved notes.
+
+For visual feedback, open the local PNG path printed by `annotate` or `watch` (`screenshot_file` in JSON) when available.
+
+- For an HTML `element`, the reviewer picked the quoted text or element. Use the optional `Context PNG` to locate it among similar items. An outline marks the element, or a ring marks the click on a large surface.
+- For a `region`, the reviewer chose the pixels inside the rectangle. The PNG shows exactly that area. A container selector helps locate it on the original page.
 
 Read `artiflux show NAME` before editing. `artiflux show NAME/v3 FILE` and `artiflux show NAME/note@5` locate read-only originals with adjacent assets and any captured PNG. Compare deliveries with `artiflux diff NAME/v3 NAME/v4`.
 
@@ -22,7 +27,7 @@ artiflux annotate NAME/note@7 -m 'Should this apply to all routes or only overni
 artiflux annotate NAME/note@6 --reopen -m 'Still faint at minimum brightness.'
 ```
 
-Omit the target for a version-wide note. An empty positions list covers the entire target. Read multiple positions together. Source lines are 1-based and inclusive. Markdown offsets refer to rendered text. JSON uses JSON Pointer. Table row 1 follows the header and column 0 is first. HTML elements include selector, quotation and optional context. Rectangles are fractions of the image or selected element. HTML screenshots are best effort.
+Omit the target for a version-wide note. An empty positions list covers the entire target. Read multiple positions together. Source lines are 1-based and inclusive. Markdown offsets refer to rendered text. JSON uses JSON Pointer. Table row 1 follows the header and column 0 is first. HTML elements include selector, quotation and optional context. Rectangles are fractions of the image or selected element.
 
 Audio start and end are seconds. A video point or region carries the frame time and possibly end_time. Prefer the screenshot of the exact frame displayed to a fresh seek.
 
