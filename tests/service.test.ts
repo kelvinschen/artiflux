@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, symlinkSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -70,6 +70,22 @@ test('concurrent launchers reuse one instance and an upgraded CLI only replaces 
   } finally {
     await run(['stop'])
   }
+})
+
+test('reloading a delivered page picks up the annotation bridge from the current web build', async (t) => {
+  const { root, lib, dir, put } = workspace(t)
+  put('index.html', '<p>1A</p>')
+  const { ref } = lib.deliver(dir, { name: 'night-review' })
+  const bridge = join(root, 'bridge.js')
+  writeFileSync(bridge, 'first()')
+  const app = application(lib, { web: root })
+  t.after(app.close)
+  const request = (path: string) => app.fetch(new Request(lib.origin + path))
+  const { content } = await (await request(`/api/revision?ref=${ref}`)).json()
+  const page = async () => (await request(`${content}index.html`)).text()
+  assert.equal(await page(), '<script>first()</script><p>1A</p>')
+  writeFileSync(bridge, 'second()')
+  assert.equal(await page(), '<script>second()</script><p>1A</p>')
 })
 
 test('foreground serve remains under user control', async (t) => {

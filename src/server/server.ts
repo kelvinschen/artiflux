@@ -1,5 +1,6 @@
 import { once } from 'node:events'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { getRequestListener } from '@hono/node-server'
@@ -48,7 +49,6 @@ interface ServerOptions {
 
 export function application(lib: Library, { web = webRoot, automatic = false, auth }: ServerOptions = {}) {
   const content = new Content(lib)
-  const bridge = `<script>${readFileSync(join(web, 'bridge.js'), 'utf8')}</script>`
   const configured = new URL(lib.origin)
   const local = !lib.shared && loopback.test(configured.hostname)
   const instance = lib.shared
@@ -145,6 +145,8 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
       c.header('Content-Range', `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`)
       return c.body(part, 206)
     }
+    // A long-running server can outlive a rebuild of the review window and its bridge.
+    const bridge = `<script>${await readFile(join(web, 'bridge.js'), 'utf8')}</script>`
     const raw = bytes.toString('utf8')
     // Anything before the doctype except comments would switch the page to quirks mode.
     const boundary =
