@@ -158,7 +158,9 @@ export function Composer({ pick, batch, view, file, inline, extending, closing, 
           const quote = quoteOf(p)
           return quote && <blockquote key={i}>{quote}</blockquote>
         })}
-        {!png && positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
+        {!png && (positions[0]?.type === 'region' || positions[0]?.type === 'canvas_region') && (
+          <small>未能生成截图，将保留选区位置</small>
+        )}
         <NoteField
           save={save}
           onText={setText}

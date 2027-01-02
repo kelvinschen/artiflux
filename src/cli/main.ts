@@ -5,8 +5,8 @@ import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 import { Desk, type WatchOptions } from '../app/desk.ts'
 import { type DeliveryOptions, Library } from '../app/library.ts'
-import { labelPattern, Problem, requireValue } from '../core/model.ts'
-import { discussion, notice } from './feedback.ts'
+import { labelPattern, Problem, positionSummary, requireValue } from '../core/model.ts'
+import { discussion, location, notice } from './feedback.ts'
 import { deviceToken } from './login.ts'
 import { serveLocal, stop } from './service.ts'
 
@@ -153,7 +153,7 @@ program
   .addHelpText(
     'after',
     `
-  A single index.html, index.htm, index.md or README.md needs no setup.
+  A single index.canvas, index.html, index.htm, index.md or README.md needs no setup.
   To choose or order entries, add artiflux.json to the delivery root:
   {"views":[{"title":"Report","path":"review.md"},{"title":"Prototype","path":"index.html"}]}
   Send the stable url to readers. Use ref to name this exact delivery.`,
@@ -193,6 +193,7 @@ program
         : [...data.views.map((v) => `View: ${v.title}  ${v.path}`), ...data.root]),
       ...(data.directories?.flatMap((d) => d.entries.map((child) => d.path + child)) ?? []),
       ...(data.snapshot_directory && !data.files ? [data.snapshot_directory] : []),
+      ...(data.positions?.map((p) => location(positionSummary(p))) ?? []),
       ...(data.screenshot_file ? [data.screenshot_file] : []),
       ...(data.files?.map((f) => f.snapshot_file) ?? []),
     ])

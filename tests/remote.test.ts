@@ -787,3 +787,59 @@ test('managed work survives a share rename and a bad view cannot advance a team 
   assert.equal(delivery.ref, 'rail-review/v3')
   assert.deepEqual((await desk.show(id, [])).views, views.toReversed())
 })
+
+test('a shared canvas preserves its node references, PNG, page result and original files after v2', async (t) => {
+  const { lib, dir, put, hub, url, enrol } = await team(t)
+  const { desk } = await enrol('kyran', lib)
+  cpSync('examples/night-canvas', dir, { recursive: true })
+  const { ref, id } = await desk.deliver(dir, { name: 'rail' })
+  const notes = complete(lib, {
+    ref,
+    request_id: '1'.repeat(24),
+    notes: [
+      {
+        target: 'index.canvas',
+        message: 'check both',
+        positions: [
+          {
+            type: 'canvas_region',
+            rect: { x: -160, y: 80, width: 460, height: 120 },
+            nodes: [{ id: 'pair', page: { path: 'seats.html', hash: 'window' } }],
+          },
+        ],
+        png: `data:image/png;base64,${png().toString('base64')}`,
+      },
+      {
+        target: 'index.canvas',
+        message: 'price',
+        positions: [
+          { type: 'element', node: { id: 'pair' }, selector: '#later', quote: '改乘', context: { passengers: 3 } },
+        ],
+      },
+    ],
+  })
+  submitResult(lib, ref, 'seats.html', 'seat', { id: '4C' })
+  const before = feedback(lib, ref)
+  await desk.share('rail', url, { yes: true })
+  assert.deepEqual(
+    feedback(hub, 'rail/v1').annotations.map((n) => n.positions),
+    before.annotations.map((n) => n.positions),
+  )
+  put('index.canvas', '{"nodes":[]}')
+  const next = await desk.deliver(dir, { to: 'rail' })
+  assert.equal(next.ref, 'rail/v2')
+  const current = await desk.feedback('rail')
+  assert.equal(current.results![0].target, 'seats.html')
+  assert.equal(current.annotations.length, 2)
+  const show = await desk.show(notes.notes[0], [])
+  assert.equal(show.ref, ref)
+  assert.deepEqual(show.positions, before.annotations[0].positions)
+  assert.deepEqual(
+    show.files?.map((f) => f.path),
+    ['index.canvas', 'colors.svg', 'ticket.html', 'seats.html'],
+  )
+  assert.deepEqual(readFileSync(show.screenshot_file!), png())
+  assert.equal(hub.history.versions(id).length, 2)
+  await desk.annotate({ ref: notes.notes[1], action: 'resolve', message: 'Fixed in v2' })
+  assert.equal((await desk.feedback('rail')).annotations.length, 1)
+})

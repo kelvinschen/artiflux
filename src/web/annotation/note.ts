@@ -17,6 +17,8 @@ export function quoteOf(p: Position) {
 
 const period = (start: number, end = start) => (end > start ? `${clock(start)}–${clock(end)}` : clock(start))
 export function spotLabel(p: Position) {
+  if (p.type === 'canvas_point') return p.node ? '画板' : '画布位置'
+  if (p.type === 'canvas_region') return '画布选区'
   if (p.type === 'time') return period(p.start, p.end)
   if (p.type === 'element') return '页面元素'
   if (p.type === 'json') return '数据字段'

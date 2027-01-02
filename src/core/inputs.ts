@@ -19,33 +19,58 @@ const lines = { line, end_line: line, quote }
 /** In a video: the frame, and the end when the remark covers what follows. */
 const frame = { time: seconds.optional(), end_time: seconds.optional() }
 const cell = { row: offset, column: offset, column_name: quote }
-const position = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('element'), selector, quote, context }),
-  z.object({ type: z.literal('source'), ...lines }),
-  z.object({
-    type: z.literal('markdown'),
-    ...lines,
-    block: offset,
-    start: offset,
-    end_block: offset,
-    end: offset,
-    prefix: z.string().max(32),
-    suffix: z.string().max(32),
-    cell: z.object(cell).optional(),
-  }),
-  z.object({ type: z.literal('cell'), ...lines, ...cell }),
-  z.object({ type: z.literal('json'), pointer: z.string(), quote }),
-  z.object({ type: z.literal('time'), start: seconds, end: seconds }),
-  z.object({ type: z.literal('point'), rect, ...frame }),
-  z.object({
-    type: z.literal('region'),
-    rect,
-    ...frame,
-    selector: selector.optional(),
-    viewport: viewport.optional(),
-    context,
-  }),
-])
+const nodeRef = z.object({
+  id: z.string().min(1),
+  page: z
+    .object({ path: z.string().min(1), hash: z.string().optional(), search: z.string().optional() })
+    .optional(),
+  file: z.string().optional(),
+  subpath: z.string().optional(),
+  width: line.optional(),
+  height: line.optional(),
+})
+export type NodeRef = z.infer<typeof nodeRef>
+
+const position = z
+  .discriminatedUnion('type', [
+    z.object({ type: z.literal('canvas_point'), x: z.number(), y: z.number() }),
+    z.object({
+      type: z.literal('canvas_region'),
+      rect: z.object({
+        x: z.number(),
+        y: z.number(),
+        width: z.number().positive(),
+        height: z.number().positive(),
+      }),
+      nodes: z.array(nodeRef).optional(),
+    }),
+    z.object({ type: z.literal('element'), selector, quote, context }),
+    z.object({ type: z.literal('source'), ...lines }),
+    z.object({
+      type: z.literal('markdown'),
+      ...lines,
+      block: offset,
+      start: offset,
+      end_block: offset,
+      end: offset,
+      prefix: z.string().max(32),
+      suffix: z.string().max(32),
+      cell: z.object(cell).optional(),
+    }),
+    z.object({ type: z.literal('cell'), ...lines, ...cell }),
+    z.object({ type: z.literal('json'), pointer: z.string(), quote }),
+    z.object({ type: z.literal('time'), start: seconds, end: seconds }),
+    z.object({ type: z.literal('point'), rect, ...frame }),
+    z.object({
+      type: z.literal('region'),
+      rect,
+      ...frame,
+      selector: selector.optional(),
+      viewport: viewport.optional(),
+      context,
+    }),
+  ])
+  .and(z.object({ node: nodeRef.optional() }))
 
 const request_id = z
   .string()

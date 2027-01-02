@@ -119,3 +119,56 @@ test('invalid declarations cannot advance the branch or start a broken preview',
     assert.equal(lib.history.head(id), head)
   }
 })
+
+test('a JSON Canvas is one entry, with root-relative assets even in a subdirectory', (t) => {
+  const { lib, dir, put } = workspace(t)
+  const content = new Content(lib)
+  t.after(() => content.close())
+  const box = { x: -360, y: 20, width: 320, height: 400 }
+  const canvas = JSON.stringify({
+    nodes: [
+      { ...box, type: 'file', id: 'pair', file: 'index.html', subpath: '#party-2' },
+      { ...box, type: 'group', id: 'brand', color: '2', label: 'Brand' },
+      { ...box, type: 'file', id: 'palette', file: 'assets/palette.svg' },
+    ],
+  })
+  put('index.html', 'interactive')
+  put('assets/palette.svg', '<svg/>')
+  put('index.canvas', canvas)
+  const preview = lib.preview(dir)
+  assert.deepEqual(preview.views, [{ title: 'night-review', path: 'index.canvas' }])
+  const first = lib.deliver(dir, { name: 'rail' })
+  put('screens/review.canvas', canvas)
+  const views = [
+    { title: '原型', path: 'index.html' },
+    { title: '画布', path: 'screens/review.canvas' },
+  ]
+  put('artiflux.json', JSON.stringify({ views }))
+  const second = lib.deliver(dir)
+  assert.deepEqual(content.view(first.ref).views, [{ title: 'rail', path: 'index.canvas' }])
+  assert.deepEqual(content.view(second.ref).views, views)
+  assert.deepEqual(content.view(`draft:${preview.id}`).views, views)
+})
+
+test('validate canvas geometry, colors and file references before advancing a delivery', (t) => {
+  const { lib, dir, put } = workspace(t)
+  put('board.canvas', '{}')
+  const { id } = lib.deliver(dir, { name: 'rail' })
+  const head = lib.history.head(id)
+  const text = { id: 'a', type: 'text', text: 'Hello', x: 0, y: 0, width: 10, height: 10 }
+  for (const invalid of [
+    null,
+    { nodes: [text, text] },
+    { nodes: [{ ...text, x: 0.5 }] },
+    { nodes: [{ ...text, height: 0 }] },
+    { nodes: [{ ...text, type: 'file', file: '../a.png' }] },
+    { nodes: [{ ...text, type: 'group', color: '7' }] },
+    { nodes: [{ ...text, type: 'file', file: 'gone.svg' }] },
+    { nodes: [{ ...text, type: 'file', file: 'board.canvas', subpath: 'oops' }] },
+  ]) {
+    put('board.canvas', invalid ? JSON.stringify(invalid) : '{')
+    assert.throws(() => lib.preview(dir), { code: 'INVALID_CANVAS', message: /board.canvas/ })
+    assert.throws(() => lib.deliver(dir), { code: 'INVALID_CANVAS' })
+    assert.equal(lib.history.head(id), head)
+  }
+})

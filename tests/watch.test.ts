@@ -276,3 +276,78 @@ test('CLI watch keeps JSON lines clean, including on timeout and error', async (
   assert.equal(await missing.output, '')
   assert.equal(JSON.parse(await err).error.code, 'NOTE_NOT_FOUND')
 })
+
+test('canvas watch identifies repeated files, derives intersecting nodes and validates source lines in the node', async (t) => {
+  const { lib, desk, put, dir } = workspace(t)
+  put('ticket.html', '<button>pay</button>')
+  put('data.csv', 'name,price\none,4\ntwo,8')
+  const box = { type: 'file', width: 300, height: 200, y: 0 }
+  const nodes = [
+    { ...box, id: 'data', file: 'data.csv', x: -340 },
+    { ...box, id: 'pair', file: 'ticket.html', subpath: '#party-2', x: 0 },
+    { ...box, id: 'family', file: 'ticket.html', subpath: '#party-4', x: 340 },
+  ]
+  put('index.canvas', JSON.stringify({ nodes }))
+  const { ref } = lib.deliver(dir, { name: 'rail' })
+  const target = 'index.canvas'
+  const point = { type: 'element' as const, selector: '#pay', quote: 'pay', context: { people: 3 } }
+  const spot = { type: 'canvas_region' as const, rect: { x: -180, y: 15, width: 300, height: 50 } }
+  for (const position of [
+    { ...point, node: { id: 'missing' } },
+    { ...point, node: { id: 'pair', page: { path: '../outside' } } },
+    { ...spot, nodes: [{ id: 'family' }] },
+    { type: 'canvas_point' as const, x: 0, y: 0, node: { id: 'missing' } },
+  ])
+    assert.throws(
+      () =>
+        complete(lib, { ref, request_id: uid(), notes: [{ target, message: 'invalid', positions: [position] }] }),
+      { code: 'INVALID_TARGET' },
+    )
+  const ready = Promise.withResolvers<void>()
+  const stream = desk.watch('rail', { once: true, timeout: 5 }, ready.resolve)
+  const next = stream.next()
+  await ready.promise
+  complete(lib, {
+    ref,
+    request_id: uid(),
+    notes: [
+      { target, message: 'item', positions: [{ ...point, node: { id: 'pair', file: 'wrong.html' } }] },
+      { target, message: 'compare', positions: [spot] },
+      {
+        target,
+        message: 'two',
+        positions: [
+          {
+            type: 'cell',
+            node: { id: 'data' },
+            row: 2,
+            column: 1,
+            column_name: 'price',
+            quote: '8',
+            line: 3,
+            end_line: 3,
+          },
+        ],
+      },
+    ],
+  })
+  const { value } = await next
+  assert.ok(value && value.type === 'note')
+  assert.equal(value.notes.length, 3)
+  const first = value.notes[0].positions[0]
+  assert.ok(first.type === 'element')
+  assert.deepEqual(first.node, {
+    id: 'pair',
+    file: 'ticket.html',
+    subpath: '#party-2',
+    width: 300,
+    height: 200,
+  })
+  const output = notice(value).join('\n')
+  assert.match(output, /index.canvas #pair ticket.html#party-2 300×200 #pay/)
+  assert.match(output, /canvas -180,15 300×50 · #data data.csv 300×200 · #pair ticket.html#party-2/)
+  assert.match(output, /#data data.csv 300×200 3 \[price\]/)
+  assert.doesNotMatch(output, /#family/)
+  assert.deepEqual(feedback(lib, ref, 'ticket.html').annotations, [])
+  assert.equal(feedback(lib, ref, target).annotations.length, 3)
+})

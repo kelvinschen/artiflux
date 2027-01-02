@@ -1,0 +1,59 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: white;
+  color: #14253f;
+  font: 15px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { display: flex; flex-direction: column; min-height: 100vh; padding: 0 22px 14px }
+header {
+  margin: 0 -22px;
+  padding: 21px 22px 20px;
+  background: #14253f;
+  color: white;
+}
+header small { color: #fbd474; font-size: 12px; letter-spacing: .15em; font-weight: 700 }
+h1 { margin: 13px 0 4px; font-size: 25px; font-weight: 620 }
+header div { color: #c4d2e2; font-size: 14px }
+header svg { float: right; width: 86px; margin: 23px 0 0 }
+button, a { font: inherit; color: inherit; cursor: pointer }
+button { border: 0; background: transparent; padding: 0 }
+button:disabled { opacity: .46; cursor: default }
+a { text-align: center; text-decoration: none }
+a:hover { text-decoration: underline }
+.action {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  font-weight: 650;
+  border-radius: 13px;
+  background: #fbd474;
+  font-size: 16px;
+}
+.action:active { transform: translateY(1px) }
+.secondary { display: block; padding: 12px 0 4px; font-size: 14px; color: #48617c }
+.row { display: flex; justify-content: space-between; align-items: center }
+.count { min-height: 72px; line-height: 1.2 }
+.count button { width: 32px; height: 32px; border-radius: 50%; background: #edf1f5; font-size: 20px }
+.count output { display: inline-block; width: 42px; text-align: center; font-weight: 650 }
+.trip { margin-bottom: 10px; padding: 15px; border: 1px solid #dce2eb; border-radius: 13px }
+.trip small { color: #687586; font-size: 14px }
+.trip b { font-size: 18px }
+.trip[data-current] { background: #f4f6f8; border-color: transparent }
+.trip:not([data-current]) { border-color: #537a78 }
+.tag { border-radius: 6px; padding: 4px 9px; font-size: 13px; color: #235956; background: #ddefea }
+footer { margin-top: auto }
+.price { font-weight: 650; padding: 12px 0 16px }
+.price b { font-size: 22px }
+.seats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr) 18px repeat(2, 1fr);
+  gap: 10px;
+  margin: 20px 0 0;
+}
+.seats button:nth-child(4n+3) { grid-column: 4 }
+.seats button { padding: 10px 0; background: #ddefea; font-weight: 600; border-radius: 12px 12px 5px 5px; border-bottom: 4px solid #bedbd3 }
+.seats button:disabled { background: #e5e8ed; color: #818b9a; border-color: #d4d8df; opacity: 1 }
+.seats button[aria-pressed=true] { background: #fbd474; border-color: #e4b650 }
+.seats button:enabled:hover { outline: 2px solid #14253f; outline-offset: 1px }

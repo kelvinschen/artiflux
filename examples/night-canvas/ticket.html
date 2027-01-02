@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>夜行列车 · 改乘</title>
+<link rel="stylesheet" href="night.css">
+<main>
+  <header>
+    <svg viewBox="0 0 100 80" aria-hidden="true">
+      <circle cx="69" cy="22" r="21" fill="#fbd474"/>
+      <path d="M0 55 38 23 86 55" fill="#405b7d"/>
+      <path d="M34 55 75 30 100 55" fill="#273d5b"/>
+      <path d="M8 52h59q11 0 23 13H8Z" fill="#e3eef8"/>
+      <path d="M70 54q8 0 13 6H70ZM57 55h9v5h-9zm-14 0h9v5h-9zm-14 0h9v5h-9zm-14 0h9v5h-9z" fill="#14253f"/>
+      <path d="M2 69h94M18 74h62" stroke="#b0c6d4" stroke-linecap="round"/>
+    </svg>
+    <small>LH 030　/　夜行线</small>
+    <h1>临湖　→　南山</h1>
+    <div>周五　21:05 出发</div>
+  </header>
+  <div class="row count">
+    <strong>出行人数</strong>
+    <div><button id="minus" aria-label="减少人数">−</button><output id="count"></output><button id="plus" aria-label="增加人数">+</button></div>
+  </div>
+  <div class="row trip" data-current>
+    <b>21:05</b><small>本班已售罄</small>
+  </div>
+  <div class="row trip">
+    <b>22:10</b><span class="tag">余 8 张</span><small>每人补 ¥4</small>
+  </div>
+  <footer>
+    <div class="row price">整单需补 <b id="total"></b></div>
+    <a class="action" id="later" href="seats.html">改乘 22:10　→</a>
+    <a class="secondary" href="index.canvas#seats">查看右侧选座方案</a>
+  </footer>
+</main>
+<script>
+  let passengers = location.hash === '#party-4' ? 4 : 2
+  function update() {
+    count.textContent = passengers
+    total.textContent = '¥' + passengers * 4
+    minus.disabled = passengers === 1
+    plus.disabled = passengers === 8
+    window.artiflux?.setContext({ train: 'LH 030', passengers, extra: passengers * 4 })
+  }
+  minus.onclick = () => { passengers--; update() }
+  plus.onclick = () => { passengers++; update() }
+  update()
+</script>
+</html>

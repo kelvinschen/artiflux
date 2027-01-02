@@ -38,17 +38,18 @@ export function elementSummary(p: Extract<Position, { type: 'element' }>) {
 
 /** Keep the page's explicit context and selector alongside the short excerpt. */
 export function positionSummary(p: Position, fullQuote = false) {
-  if (p.type === 'time' || p.type === 'point') return p
+  if (p.type === 'time' || p.type === 'point' || p.type === 'canvas_point' || p.type === 'canvas_region') return p
+  const origin = p.node ? { node: p.node } : {}
   if (p.type === 'region') {
     const { type, rect, time, end_time, context } = p
-    return { type, rect, time, end_time, context }
+    return { ...origin, type, rect, time, end_time, context }
   }
   const quote = fullQuote ? p.quote : excerpt(p.quote)
   if (p.type === 'element') return { ...p, quote }
-  if (p.type === 'json') return { type: p.type, pointer: p.pointer, quote }
+  if (p.type === 'json') return { ...origin, type: p.type, pointer: p.pointer, quote }
   const cell = p.type === 'cell' ? p : p.type === 'markdown' ? p.cell : undefined
   const column_name = cell && (cell.column_name || `C${cell.column + 1}`)
-  return { type: p.type, line: p.line, end_line: p.end_line, column_name, quote }
+  return { ...origin, type: p.type, line: p.line, end_line: p.end_line, column_name, quote }
 }
 
 export type WatchInput = { ref: string; author: string } & (
@@ -162,6 +163,7 @@ export function requireValue(value: unknown, code: string, message: string): ass
 }
 
 export function format(file: string) {
+  if (/\.canvas$/i.test(file)) return 'canvas'
   if (/\.html?$/i.test(file)) return 'html'
   if (/\.(md|markdown)$/i.test(file)) return 'markdown'
   if (/\.(png|webp|jpe?g|avif|gif|svg|ico|bmp)$/i.test(file)) return 'image'

@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    { "id": "journey", "type": "group", "label": "01   /   改乘 · 两种人数", "color": "#536B80", "x": -18, "y": -40, "width": 778, "height": 586 },
+    { "id": "materials", "type": "group", "label": "设计参考", "color": "#8B7663", "x": -376, "y": -40, "width": 334, "height": 586 },
+    { "id": "destination", "type": "group", "label": "02   /   选座", "color": "#387A76", "x": 784, "y": -40, "width": 396, "height": 586 },
+    { "id": "colors", "type": "file", "file": "colors.svg", "x": -359, "y": 0, "width": 300, "height": 244 },
+    { "id": "guide", "type": "text", "text": "## 夜行列车\n核对改乘时的整单差价。调整一侧的人数，观察另一侧的报价。\n\n[查看四人方案 ›](index.canvas#family)　[查看选座 ›](index.canvas#seats)\n\n[回到全图](index.canvas)", "x": -359, "y": 262, "width": 300, "height": 266 },
+    { "id": "pair", "type": "file", "file": "ticket.html", "subpath": "#party-2", "x": 0, "y": 0, "width": 360, "height": 528 },
+    { "id": "family", "type": "file", "file": "ticket.html", "subpath": "#party-4", "x": 382, "y": 0, "width": 360, "height": 528 },
+    { "id": "seats", "type": "file", "file": "seats.html", "x": 802, "y": 0, "width": 360, "height": 528 }
+  ]
+}

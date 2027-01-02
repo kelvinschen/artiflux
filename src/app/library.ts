@@ -298,7 +298,7 @@ export class Library {
       current,
       files,
       views: this.history.views(files, title ?? name),
-      note: note && { target: note.target, screenshot: note.screenshot },
+      note: note && { target: note.target, positions: note.positions, screenshot: note.screenshot },
     }
   }
 
@@ -327,7 +327,14 @@ export class Library {
     const { version, commit, message, author } = current
     const byPath = new Map(files.map((file) => [file.path, file]))
     const anchor = note?.target ?? ref.file
-    const requested = paths.length ? paths : anchor ? [anchor] : []
+    const requested = new Set(paths.length ? paths : anchor ? [anchor] : [])
+    if (note && !paths.length)
+      for (const p of note.positions) {
+        for (const node of p.type === 'canvas_region' ? (p.nodes ?? []) : p.node ? [p.node] : []) {
+          if (node.file) requested.add(node.file)
+          if (node.page) requested.add(node.page.path)
+        }
+      }
     const materialize = async () =>
       touch(remote ? await remote.snapshot(this.home, id, current) : this.history.materialize(commit))
     const work = local.directory
@@ -335,7 +342,7 @@ export class Library {
       !this.shared &&
       !ref.version &&
       !ref.note &&
-      !requested.length &&
+      !requested.size &&
       work &&
       workName(work, this.home) &&
       !existsSync(work)
@@ -397,6 +404,7 @@ export class Library {
           }),
       url: link(origin, { ...ref, id: name, file: ref.note ? undefined : anchor }),
       file_count: files.length,
+      ...(note ? { target: note.target, positions: note.positions } : {}),
       ...(screenshot_file ? { screenshot_file } : {}),
       root: children(''),
       ...(snapshot ? { snapshot_directory: snapshot } : {}),
