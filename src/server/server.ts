@@ -103,16 +103,13 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
     await next()
   })
   const limits: Record<string, number> = { '/api/complete': 32, '/remote/import': 32, '/remote/deliver': 1024 }
-  app.on(
-    'POST',
-    ['/api/*', '/oauth/*', '/remote/import', '/remote/remove', '/remote/deliver', '/remote/finish'],
-    (c, next) =>
-      bodyLimit({
-        maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
-        onError: () => {
-          throw new Problem('TOO_LARGE', 'Request too large. Try a smaller selection.')
-        },
-      })(c, next),
+  app.on('POST', ['/api/*', '/oauth/*', '/remote/import', '/remote/deliver', '/remote/finish'], (c, next) =>
+    bodyLimit({
+      maxSize: (limits[c.req.path] ?? 0.125) * 1024 * 1024,
+      onError: () => {
+        throw new Problem('TOO_LARGE', 'Request too large. Try a smaller selection.')
+      },
+    })(c, next),
   )
   app.use('/api/*', async (c, next) => {
     requireValue(
@@ -141,8 +138,6 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
     }
     c.header('Content-Type', type)
     if (!type.startsWith('text/html')) {
-      // A sealed address always means the same bytes. HTML also carries the current bridge.
-      if (!key.startsWith('draft-')) c.header('Cache-Control', 'private, max-age=86400, immutable')
       c.header('Accept-Ranges', 'bytes')
       const [, from, to] = c.req.header('Range')?.match(/^bytes=(\d+)-(\d*)$/) ?? []
       if (!from || Number(from) >= bytes.length) return c.body(bytes)
@@ -206,7 +201,14 @@ export function application(lib: Library, { web = webRoot, automatic = false, au
     return c.json({ error: { code: 'FAILED', message: 'The request could not be completed.' } }, 500)
   })
 
-  return { fetch: app.fetch, close: () => content.close() }
+  const cleanup = setInterval(() => lib.clean(), 3600000).unref()
+  return {
+    fetch: app.fetch,
+    close: () => {
+      clearInterval(cleanup)
+      content.close()
+    },
+  }
 }
 
 export function createAppServer(lib: Library, options?: ServerOptions) {

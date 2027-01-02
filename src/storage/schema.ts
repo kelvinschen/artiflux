@@ -11,10 +11,16 @@ export function createCatalog(path: string) {
   CREATE TABLE artifacts (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, directory TEXT UNIQUE, cwd TEXT, base TEXT,
     remote TEXT, local_name TEXT UNIQUE, outgoing TEXT, incoming TEXT,
+    owner TEXT, deleted INTEGER,
     last_note INTEGER NOT NULL DEFAULT 0, stamp INTEGER NOT NULL DEFAULT 0, touched INTEGER NOT NULL
   ) STRICT;
   CREATE UNIQUE INDEX local_names ON artifacts(name) WHERE remote IS NULL OR local_name IS NOT NULL;
   CREATE UNIQUE INDEX team_names ON artifacts(remote, name);
+  CREATE INDEX recycle ON artifacts(deleted) WHERE deleted IS NOT NULL AND remote IS NULL;
+  CREATE TABLE pins (
+    artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, account TEXT NOT NULL,
+    PRIMARY KEY (artifact,account)
+  ) STRICT;
   CREATE TABLE previews (id TEXT PRIMARY KEY, directory TEXT UNIQUE NOT NULL) STRICT;
   CREATE TABLE notes (
     artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, id INTEGER NOT NULL,

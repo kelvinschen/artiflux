@@ -3,9 +3,12 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { isIP } from 'node:net'
@@ -122,6 +125,14 @@ export function draftViews(dir: string, files: { path: string }[], title: string
   return views(files, title, (file) => readFileSync(join(dir, file.path), 'utf8'))
 }
 
+const day = 86400000
+
+function touch(path: string) {
+  const now = new Date(Date.now())
+  utimesSync(path, now, now)
+  return path
+}
+
 export class Library {
   readonly home: string
   readonly origin: string
@@ -136,6 +147,7 @@ export class Library {
     this.shared = options.shared ?? false
     this.history = new History(this.home)
     this.catalog = new Catalog(this.home, this.origin)
+    this.clean()
   }
 
   close() {
@@ -147,8 +159,16 @@ export class Library {
     return !this.shared && directory && existsSync(directory) ? directory : null
   }
 
-  list(query = '', size = false) {
-    const matches = this.catalog.list(query, !this.shared)
+  list(
+    query = '',
+    {
+      size = false,
+      trash = false,
+      account,
+      limit,
+    }: { size?: boolean; trash?: boolean; account?: string; limit?: number } = {},
+  ) {
+    const matches = this.catalog.list(query, !this.shared, trash, account, limit)
     const heads = this.history.latest(matches.filter((a) => !a.remote))
     const artifacts = matches.map(({ open, ...artifact }) => {
       const { id, name, title, remote } = artifact
@@ -159,6 +179,9 @@ export class Library {
         title: title ?? name,
         url: link(remote ?? this.origin, { id: name }),
         server: remote,
+        deleted_at: artifact.deleted === null ? undefined : new Date(artifact.deleted).toISOString(),
+        pinned: artifact.pinned,
+        manageable: !this.shared || !account || artifact.owner === account,
         latest_ref: latest && fixed({ id: name, version: latest.version }),
         message: latest?.message,
         author: latest?.author,
@@ -232,12 +255,22 @@ export class Library {
     return { version: (last?.version ?? 0) + 1, message, commit, created: true }
   }
 
-  remove(key: string) {
-    const id = this.catalog.remove(key)
-    for (const { commit } of this.history.versions(id))
-      rmSync(join(this.home, 'cache', 'snapshots', commit), { recursive: true, force: true })
-    rmSync(join(this.home, 'cache', 'screenshots', id), { recursive: true, force: true })
-    this.history.remove(id)
+  clean() {
+    if (this.catalog.expire((id) => this.history.remove(id))) this.history.tidy()
+    const root = join(this.home, 'cache')
+    const last = statSync(root, { throwIfNoEntry: false })
+    if (!last || last.mtimeMs > Date.now() - day) return
+    for (const name of ['snapshots', 'screenshots']) {
+      const folder = join(root, name)
+      if (!existsSync(folder)) continue
+      for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+        const dir = join(folder, entry.name)
+        const lastUse = statSync(dir, { throwIfNoEntry: false })
+        if (lastUse && lastUse.mtimeMs <= Date.now() - 7 * day) rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    touch(root)
   }
 
   menu(key: string) {
@@ -281,7 +314,7 @@ export class Library {
     const anchor = note?.target ?? ref.file
     const requested = paths.length ? paths : anchor ? [anchor] : []
     const materialize = async () =>
-      remote ? remote.snapshot(this.home, id, current) : this.history.materialize(commit)
+      touch(remote ? await remote.snapshot(this.home, id, current) : this.history.materialize(commit))
     const work = local.directory
     if (
       !this.shared &&

@@ -10,6 +10,7 @@ import { copyRef } from './client.ts'
 import { Dock } from './Dock.tsx'
 import { Share } from './Share.tsx'
 import { Toolbar } from './Toolbar.tsx'
+import { move } from './trash.ts'
 import { Button, notify } from './ui/index.tsx'
 import { type Delivery, draft, type Visit } from './useDelivery.ts'
 import { useNavigation, usePlace } from './usePlace.ts'
@@ -21,11 +22,13 @@ export function Workspace({
   visit,
   setVisit,
   moved: remote,
+  onRemoved,
 }: {
   view: Delivery
   visit: Visit
   setVisit: (visit: Visit) => void
   moved?: string
+  onRemoved: () => void
 }) {
   // Polling can discover the move before the browser finishes copying the link.
   const [sharing, setSharing] = useState(false)
@@ -136,6 +139,14 @@ export function Workspace({
           toggle={toggle}
           onToggle={toggleSide}
           onVersion={nav.version}
+          onRemove={
+            !moved && view.manageable
+              ? async () => {
+                  if (unsubmitted() || selection || batch.save.locked) return notify('请先提交或取消正在写的意见')
+                  if ((await move([view.id], false)).length) onRemoved()
+                }
+              : undefined
+          }
         />
         <main className="body">
           <div className="stage">

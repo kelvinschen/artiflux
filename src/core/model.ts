@@ -16,6 +16,8 @@ export interface Artifact {
   /** Set on the original machine for browser redirects, including a share under the same name. */
   local_name: string | null
   remote: string | null
+  owner: string | null
+  deleted: number | null
   incoming: string | null
   outgoing: string | null
 }

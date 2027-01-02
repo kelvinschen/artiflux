@@ -61,11 +61,15 @@ export const signIn = (token: string) => parseResponse(api.login.$post({ json: {
 export const signOut = () => parseResponse(api.logout.$post())
 export const signedOut = (error: Error | null) => error instanceof DetailedError && error.statusCode === 401
 
-export const recent = queryOptions({
-  queryKey: ['recent'],
-  queryFn: ({ signal }) => parseResponse(api.list.$get({ query: {} }, { init: { signal } })),
-})
-
+type ListQuery = InferRequestType<typeof api.list.$get>['query']
+export function recent(query: ListQuery) {
+  return queryOptions({
+    queryKey: ['recent', query],
+    queryFn: ({ signal }) => parseResponse(api.list.$get({ query }, { init: { signal } })),
+  })
+}
+export const pin = (id: string, pinned: boolean) => parseResponse(api.pin.$post({ json: { id, pinned } }))
+export const trash = (id: string, restore: boolean) => parseResponse(api.trash.$post({ json: { id, restore } }))
 export const missing = (error: Error | null) => error instanceof DetailedError && error.statusCode === 404
 
 export function historyFor(ref: string) {

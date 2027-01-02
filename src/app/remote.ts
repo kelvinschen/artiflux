@@ -83,7 +83,8 @@ export class Remote {
   import = (json: ImportInput) => answer(this.url, parseResponse(this.sync.import.$post({ json })))
   finish = (id: string, last_note: number) =>
     answer(this.url, parseResponse(this.sync.finish.$post({ json: { id, last_note } })))
-  remove = (id: string) => answer(this.url, parseResponse(this.sync.remove.$post({ json: { id } })))
+  trash = (id: string, restore: boolean) =>
+    answer(this.url, parseResponse(this.api.trash.$post({ json: { id, restore } })))
 
   private async transfer(path: string, init?: RequestInit & { duplex?: 'half' }) {
     const response = await answer(this.url, this.request(this.url + path, init))

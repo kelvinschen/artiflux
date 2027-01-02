@@ -32,10 +32,17 @@ interface RemoteRow {
 export const uid = () => randomBytes(12).toString('hex')
 const iso = (time: unknown) => new Date(Number(time)).toISOString()
 const digest = (token: string | Uint8Array) => createHash('sha256').update(token).digest('hex')
-const columns = 'id,name,title,directory,base,remote,local_name,incoming,outgoing'
+const columns = 'id,name,title,directory,base,remote,local_name,incoming,outgoing,owner,deleted'
+const retention = 30 * 86400000
 const artifact = (row: unknown) => row as Artifact
 
+function active(item: Artifact) {
+  requireValue(item.deleted === null, 'NOT_FOUND', 'This Artifact is in the trash.')
+  return item
+}
+
 export function checkDirectory(dir: Artifact | undefined, id?: string) {
+  if (dir) active(dir)
   requireValue(
     !dir || dir.id === id,
     'CONFLICT',
@@ -90,6 +97,7 @@ export class Catalog {
 
   preview(dir: string) {
     const bound = this.byDirectory(dir)
+    if (bound) active(bound)
     if (bound && (!bound.remote || bound.local_name)) return bound.name
     return String(
       this.db
@@ -105,6 +113,8 @@ export class Catalog {
     const row = this.db.prepare('SELECT directory FROM previews WHERE id=?').get(key)
     requireValue(row, 'NOT_FOUND', 'Unknown preview.')
     const directory = String(row.directory)
+    const bound = this.byDirectory(directory)
+    if (bound) active(bound)
     return { directory, name: basename(directory), title: null }
   }
 
@@ -129,10 +139,14 @@ export class Catalog {
       .get(key) as Artifact | undefined
   }
 
-  find(key: string) {
+  onSite(key: string) {
     const found = this.known(key)
     requireValue(found, 'NOT_FOUND', `Unknown Artifact: ${key}.`)
     return found
+  }
+
+  find(key: string) {
+    return active(this.onSite(key))
   }
 
   hosted(key: string): Artifact {
@@ -197,7 +211,12 @@ export class Catalog {
     this.db.prepare('DELETE FROM artifacts WHERE remote=? AND name=? AND id<>?').run(remote, name, id)
   }
 
-  remember({ id, name, title }: Identity, url: string, directory?: string, base?: string) {
+  remember(
+    { id, name, title, deleted = null }: Identity & { deleted?: number | null },
+    url: string,
+    directory?: string,
+    base?: string,
+  ) {
     this.transaction(() => {
       if (directory) checkDirectory(this.byDirectory(directory), id)
       const known = this.known(id)
@@ -208,10 +227,8 @@ export class Catalog {
           .prepare('INSERT INTO artifacts(id,name,title,remote,touched) VALUES (?,?,?,?,?)')
           .run(id, name, title, url, Date.now())
       }
-      if (directory)
-        this.db
-          .prepare('UPDATE artifacts SET directory=?,base=?,touched=? WHERE id=?')
-          .run(directory, base!, Date.now(), id)
+      this.db.prepare('UPDATE artifacts SET deleted=? WHERE id=?').run(deleted, id)
+      if (directory) this.bind(id, directory, base!)
     })
   }
 
@@ -221,7 +238,7 @@ export class Catalog {
       const target = `${url}/a/${name}`
       const { changes } = this.db
         .prepare(`
-        UPDATE artifacts SET outgoing=?1 WHERE id=?2 AND remote IS NULL AND (outgoing IS NULL OR outgoing=?1)
+        UPDATE artifacts SET outgoing=?1 WHERE id=?2 AND remote IS NULL AND deleted IS NULL AND (outgoing IS NULL OR outgoing=?1)
       `)
         .run(target, id)
       requireValue(changes, 'CONFLICT', 'This Artifact is already being shared. Retry the original command.')
@@ -245,11 +262,12 @@ export class Catalog {
   }
 
   status(id: string, name: string, sender: string) {
-    const row = this.db.prepare('SELECT name,incoming FROM artifacts WHERE id=?').get(id)
+    const row = this.db.prepare('SELECT name,incoming,deleted FROM artifacts WHERE id=?').get(id)
     if (!row) {
       this.checkName(name, id)
       return
     }
+    requireValue(row.deleted === null, 'NOT_FOUND', 'This Artifact is in the trash.')
     requireValue(
       !row.incoming || row.incoming === sender,
       'DENIED',
@@ -263,8 +281,8 @@ export class Catalog {
       const existing = this.status(id, name, sender)
       if (existing) return existing
       this.db
-        .prepare('INSERT INTO artifacts(id,name,title,incoming,touched) VALUES (?,?,?,?,?)')
-        .run(id, name, title, sender, Date.now())
+        .prepare('INSERT INTO artifacts(id,name,title,incoming,owner,touched) VALUES (?,?,?,?,?,?)')
+        .run(id, name, title, sender, sender, Date.now())
       advance()
       return { name, ready: false }
     })
@@ -292,16 +310,28 @@ export class Catalog {
     return { annotations: Number(row.annotations), results: Number(row.results) }
   }
 
-  list(query: string, local: boolean): (Artifact & { open: number })[] {
+  list(query: string, local: boolean, trash: boolean, account?: string, limit?: number) {
     return this.db
       .prepare(`
-      SELECT ${columns},(SELECT count(*) FROM notes WHERE artifact=artifacts.id AND status='open') AS open
-      FROM artifacts WHERE incoming IS NULL AND (remote IS NULL OR ?1) AND
-        (id=?2 OR instr(lower(name),lower(?2)) OR instr(lower(title),lower(?2)) OR (?1 AND (instr(lower(directory),lower(?2)) OR instr(lower(cwd),lower(?2)))))
-      ORDER BY touched DESC, rowid DESC
+      SELECT ${columns},(SELECT count(*) FROM notes WHERE artifact=artifacts.id AND status='open') AS open,
+        EXISTS(SELECT 1 FROM pins WHERE artifact=artifacts.id AND account=?4) AS pinned
+      FROM artifacts WHERE incoming IS NULL AND (remote IS NULL OR ?1)
+        AND (deleted IS NOT NULL)=?3 AND (NOT ?3 OR ?1 OR ?4 IS NULL OR owner=?4)
+        AND (id=?2 OR instr(lower(name),lower(?2)) OR instr(lower(title),lower(?2)) OR (?1 AND
+          (instr(lower(directory),lower(?2)) OR instr(lower(cwd),lower(?2)))))
+      ORDER BY deleted DESC,pinned DESC,touched DESC,rowid DESC LIMIT ?5
     `)
-      .all(Number(local), query)
-      .map((row) => ({ ...artifact(row), open: Number(row.open) }))
+      .all(Number(local), query, Number(trash), account ?? null, limit ?? -1)
+      .map((row) => ({ ...artifact(row), open: Number(row.open), pinned: Boolean(row.pinned) }))
+  }
+
+  pin(id: string, account: string, pinned: boolean) {
+    this.transaction(() => {
+      const item = this.find(id)
+      requireValue(!item.incoming && item.deleted === null, 'NOT_FOUND', 'Choose an active Artifact.')
+      if (pinned) this.db.prepare('INSERT OR IGNORE INTO pins VALUES (?,?)').run(item.id, account)
+      else this.db.prepare('DELETE FROM pins WHERE artifact=? AND account=?').run(item.id, account)
+    })
   }
 
   stamp(id: string) {
@@ -647,18 +677,41 @@ export class Catalog {
     })
   }
 
-  remove(key: string) {
+  trash(key: string, restore: boolean, account?: string) {
     return this.transaction(() => {
-      const { id, remote, outgoing } = this.find(key)
-      requireValue(!remote, 'SHARED', 'Remove this Artifact at its team server.')
-      requireValue(!outgoing, 'UNFINISHED', 'Finish sharing before removing this Artifact.')
-      this.forget(id)
-      return id
+      const item = this.onSite(key)
+      requireValue(!item.remote, 'SHARED', 'Manage this Artifact at its team server.')
+      requireValue(!item.outgoing && !item.incoming, 'UNFINISHED', 'Finish sharing before removing this Artifact.')
+      requireValue(
+        !account || item.owner === account,
+        'DENIED',
+        'Only the first sharer or a server administrator can remove or restore this Artifact.',
+      )
+      const now = Date.now()
+      requireValue(
+        item.deleted === null || item.deleted > now - retention,
+        'NOT_FOUND',
+        'The recovery period has ended.',
+      )
+      const { id, name, title } = item
+      const deleted = restore ? null : (item.deleted ?? now)
+      this.db.prepare('UPDATE artifacts SET deleted=? WHERE id=?').run(deleted, id)
+      return { id, name, title, deleted }
     })
   }
 
-  forget(id: string) {
-    this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
+  expire(release: (id: string) => void) {
+    const cutoff = Date.now() - retention
+    const expired = this.db.prepare('SELECT id FROM artifacts WHERE deleted<=? AND remote IS NULL').all(cutoff)
+    for (const { id } of expired)
+      this.transaction(() => {
+        // A restore on another connection may have won since the scan.
+        const { changes } = this.db
+          .prepare('DELETE FROM artifacts WHERE id=? AND deleted<=? AND remote IS NULL')
+          .run(id, cutoff)
+        if (changes) release(String(id))
+      })
+    return expired.length
   }
 
   login(url: string, token: string, author: string) {

@@ -39,12 +39,20 @@ export class Desk {
     return new Remote(url, known.token, this.author)
   }
 
-  private async resolve(ref: Ref, signal?: AbortSignal) {
+  private localEntry(ref: Ref) {
     const { catalog, origin } = this.lib
     if (!ref.origin) return catalog.resolve(ref.id)
-    if (ref.origin === origin) return catalog.find(ref.id)
-    const remote = this.connect(ref.origin)
-    const item = await remote.find(ref.id, signal)
+    return ref.origin === origin ? catalog.onSite(ref.id) : undefined
+  }
+
+  private async resolve(ref: Ref, signal?: AbortSignal) {
+    const { catalog } = this.lib
+    const known = this.localEntry(ref)
+    if (known && known.deleted === null) return known
+    // Another machine may have restored an Artifact since we last saw it.
+    if (known && !known.remote) return catalog.find(known.id)
+    const remote = this.connect(known?.remote ?? ref.origin!)
+    const item = await remote.find(known?.id ?? ref.id, signal)
     catalog.remember(item, remote.url)
     return catalog.find(item.id)
   }
@@ -187,15 +195,18 @@ export class Desk {
     return share(this.lib, artifact, this.connect(server.url), server.author, options)
   }
 
-  async remove(input: string) {
-    const { ref, remote } = await this.locate(input)
-    requireValue(!ref.version && !ref.note, 'INVALID_REF', 'Remove a whole Artifact.')
-    const { id } = ref
-    if (remote) {
-      await remote.remove(id)
-      this.lib.catalog.forget(id)
-    } else this.lib.remove(id)
-    return { id, removed_from: remote?.url ?? 'this store' }
+  async trash(
+    input: string,
+    restore: boolean,
+  ): Promise<ReturnType<Library['catalog']['trash']> & { server: string | null }> {
+    const ref = parseRef(input)
+    requireValue(!ref.version && !ref.note && !ref.file, 'INVALID_REF', 'Choose a whole Artifact.')
+    const { catalog } = this.lib
+    const source = this.localEntry(ref) ?? { id: ref.id, remote: ref.origin! }
+    if (!source.remote) return { ...catalog.trash(source.id, restore), server: null }
+    const item = await this.connect(source.remote).trash(source.id, restore)
+    catalog.remember(item, source.remote)
+    return { ...item, server: source.remote }
   }
 
   server(address?: string) {

@@ -109,10 +109,11 @@ program
 
 program
   .command('list [query]')
-  .description('Find local and known team Artifacts by name, title, directory or ID')
+  .description('Find local and known team Artifacts by name, title, work or starting directory, or ID')
   .option('--size', 'sort by Git disk usage at this store')
-  .action((query: string | undefined, options: { size?: boolean }) => {
-    const data = library().list(query, options.size)
+  .option('--trash', 'find removed Artifacts during the 30-day recovery period')
+  .action((query: string | undefined, options: { size?: boolean; trash?: boolean }) => {
+    const data = library().list(query, options)
     print(data, () =>
       data.artifacts.map((a) =>
         [
@@ -120,6 +121,7 @@ program
           a.id,
           a.title,
           a.server ?? `${a.open_annotations} open`,
+          a.deleted_at && `removed ${a.deleted_at}`,
           a.bytes === undefined ? '' : `${a.bytes} bytes`,
           a.working_directory,
         ]
@@ -284,13 +286,43 @@ program
     )
   })
 
-program
-  .command('remove <artifact>')
-  .description('Delete history and feedback at the owning site, keeping the working directory')
-  .action(async (artifact: string) => {
-    const data = await desk().remove(artifact)
-    print(data, () => [`${data.id}  removed from ${data.removed_from}`])
-  })
+for (const verb of ['remove', 'restore']) {
+  const restore = verb === 'restore'
+  program
+    .command(`${verb} <artifacts...>`)
+    .description(
+      restore
+        ? 'Restore Artifacts from the trash at each owning site'
+        : 'Move Artifacts to the trash for 30 days, keeping working directories',
+    )
+    .action(async (refs: string[]) => {
+      const client = desk()
+      const items = []
+      for (const ref of refs) {
+        try {
+          const { id, server, deleted } = await client.trash(ref, restore)
+          items.push({ ref, id, server, deleted_at: deleted === null ? null : new Date(deleted).toISOString() })
+        } catch (error) {
+          process.exitCode = 1
+          items.push({
+            ref,
+            error: {
+              code: error instanceof Problem ? error.code : 'FAILED',
+              message: error instanceof Error ? error.message : String(error),
+            },
+          })
+        }
+      }
+      const results = { items }
+      print(results, () =>
+        results.items.map((item) =>
+          item.error
+            ? `${item.ref}  ${item.error.code}  ${item.error.message}`
+            : `${item.ref}  ${restore ? 'restored' : 'in trash for 30 days'}  ${item.server ?? 'local'}`,
+        ),
+      )
+    })
+}
 
 program
   .command('login [url]')

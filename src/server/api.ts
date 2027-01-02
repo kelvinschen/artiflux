@@ -39,8 +39,50 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
         return c.json(await new Desk(lib, 'cli').share(id, server, { as, yes }))
       },
     )
-    .get('/list', zValidator('query', z.object({ q: z.string().optional() }), validate), (c) =>
-      c.json(lib.list(c.req.valid('query').q)),
+    .get(
+      '/list',
+      zValidator(
+        'query',
+        z.object({
+          q: z.string().optional(),
+          size: z.literal('1').optional(),
+          trash: z.literal('1').optional(),
+          all: z.literal('1').optional(),
+        }),
+        validate,
+      ),
+      (c) => {
+        const { q, size, trash, all } = c.req.valid('query')
+        const manage = lib.shared || !!instance?.local
+        requireValue(!trash || manage, 'DENIED', 'Open the trash on the host machine.')
+        const limit = q || size || trash || all ? undefined : 12
+        const { artifacts } = lib.list(q, {
+          size: !!size,
+          trash: !!trash,
+          account: c.var.sender ?? c.var.author,
+          limit: limit && limit + 1,
+        })
+        const more = !!limit && artifacts.length > limit
+        if (more) artifacts.pop()
+        return c.json({ artifacts, more, manage })
+      },
+    )
+    .post('/pin', zValidator('json', z.object({ id: z.string(), pinned: z.boolean() }), validate), (c) => {
+      requireValue(lib.shared || instance?.local, 'DENIED', 'Pin on this machine.')
+      const { id, pinned } = c.req.valid('json')
+      lib.catalog.pin(id, c.var.sender ?? c.var.author, pinned)
+      return c.json({ id, pinned })
+    })
+    .post(
+      '/trash',
+      zValidator('json', z.object({ id: z.string().regex(/^[a-z0-9_-]+$/), restore: z.boolean() }), validate),
+      async (c) => {
+        const { id, restore } = c.req.valid('json')
+        if (lib.shared) return c.json(lib.catalog.trash(id, restore, c.var.sender ?? c.var.author))
+        requireValue(instance?.local, 'DENIED', 'Manage Artifacts on this machine.')
+        const { server, ...item } = await new Desk(lib, 'cli').trash(id, restore)
+        return c.json(item)
+      },
     )
     .get('/history', zValidator('query', reference, validate), (c) => c.json(lib.menu(c.req.valid('query').ref)))
     .get('/head', zValidator('query', reference, validate), (c) => {
@@ -72,7 +114,10 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
         const panel = view.versions.length
           ? reviewFeedback(lib, view, { ...options, author: c.var.author })
           : undefined
-        return c.json({ ...view, ...panel })
+        const manageable =
+          !!panel &&
+          (lib.shared ? lib.catalog.find(view.id).owner === (c.var.sender ?? c.var.author) : !!instance?.local)
+        return c.json({ ...view, ...panel, manageable })
       },
     )
     .post('/complete', zValidator('json', batchInput, validate), (c) => {

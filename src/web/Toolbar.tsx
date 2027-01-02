@@ -1,11 +1,12 @@
-import { ArrowLeft, ChevronRight, Download, Ellipsis, Link2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, ChevronRight, Download, Ellipsis, Link2, Trash2 } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import type { ReactNode, Ref } from 'react'
 import { type Revision, webFileLimit } from '../core/model.ts'
 import { Bubble } from './annotation/Bubble.tsx'
 import { Brand } from './Brand.tsx'
-import { copyRef, rawUrl, urlFor } from './client.ts'
+import { copyRef, identity, rawUrl, urlFor } from './client.ts'
 import { notify, Picker, PickerItem, Tool } from './ui/index.tsx'
 import { pop, quick } from './ui/tokens.ts'
 import { About } from './Versions.tsx'
@@ -20,11 +21,25 @@ interface Props {
   side: boolean
   toggle: Ref<HTMLButtonElement>
   onToggle: () => void
+  onRemove?: () => void
   onVersion: (version: number, latest: boolean) => void
   back?: { label: string; run: () => void }
 }
 
-export function Toolbar({ share, view, file, pending, notice, side, toggle, onToggle, onVersion, back }: Props) {
+export function Toolbar({
+  share,
+  view,
+  file,
+  pending,
+  notice,
+  side,
+  toggle,
+  onToggle,
+  onVersion,
+  back,
+  onRemove,
+}: Props) {
+  const team = useQuery(identity).data?.shared
   const current = view.files.find((f) => f.path === file)
   const linked = current && !view.views.some((v) => v.path === file)
   const verb = notice?.written ? '回复了' : '解决了'
@@ -70,6 +85,16 @@ export function Toolbar({ share, view, file, pending, notice, side, toggle, onTo
             >
               <Download />
               下载
+            </PickerItem>
+          )}
+          {onRemove && (
+            <PickerItem
+              className="option remove"
+              title={team ? '删除共享作品后，团队成员将无法访问' : undefined}
+              onClick={onRemove}
+            >
+              <Trash2 />
+              删除
             </PickerItem>
           )}
         </Picker>

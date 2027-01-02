@@ -181,7 +181,7 @@ test('a name is an explicit site identity, independent of the title, path and de
   await assert.rejects(desk.deliver(other, { name: 'rail-night-2' }), { code: 'NAME_TAKEN', message: /余票原型/ })
   const two = await desk.deliver(other, { name: 'my-report' })
   assert.equal((await desk.show(two.id, [])).title, 'my-report')
-  assert.ok(lib.list('', true).artifacts.every((a) => a.bytes! > 0))
+  assert.ok(lib.list('', { size: true }).artifacts.every((a) => a.bytes! > 0))
 })
 test('one delivery creates the named work folder association, and only a missing work tree is restored', async (t) => {
   const { home, lib, desk, root } = workspace(t)

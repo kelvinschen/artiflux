@@ -2,6 +2,7 @@
 import './ui/styles.css'
 import './app.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './Brand.tsx'
 import { Connect } from './Connect.tsx'
@@ -12,9 +13,19 @@ import { UIProvider } from './ui/index.tsx'
 import { id, useDelivery } from './useDelivery.ts'
 import { Workspace } from './Workspace.tsx'
 
-function DeliveryPage() {
+function DeliveryPage({ onRemoved }: { onRemoved: () => void }) {
   const { view, visit, setVisit, error, moved } = useDelivery()
-  if (view) return <Workspace key={view.ref} view={view} visit={visit} setVisit={setVisit} moved={moved} />
+  if (view)
+    return (
+      <Workspace
+        onRemoved={onRemoved}
+        key={view.ref}
+        view={view}
+        visit={visit}
+        setVisit={setVisit}
+        moved={moved}
+      />
+    )
   if (error)
     return (
       <main className="recent">
@@ -34,6 +45,7 @@ function DeliveryPage() {
 }
 
 function App() {
+  const [home, setHome] = useState(!id)
   const me = useQuery(identity)
   const locked = signedOut(me.error)
   if (!me.data && !locked) return me.error && <p className="empty">{errorMessage(me.error)}</p>
@@ -44,8 +56,13 @@ function App() {
         <div className="session" key={me.data.name} inert={locked}>
           {location.pathname === '/connect' && me.data.shared ? (
             <Connect name={me.data.name} />
-          ) : id ? (
-            <DeliveryPage />
+          ) : !home ? (
+            <DeliveryPage
+              onRemoved={() => {
+                history.replaceState(null, '', '/')
+                setHome(true)
+              }}
+            />
           ) : (
             <Recent />
           )}

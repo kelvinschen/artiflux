@@ -143,17 +143,6 @@ export function remote(lib: Library) {
       catalog.finish(id, last_note, c.var.sender!)
       return c.json({ name: catalog.hosted(id).name })
     })
-    .post('/remove', zValidator('json', id, validate), (c) => {
-      const { id } = catalog.hosted(c.req.valid('json').id)
-      const owner = history.versions(id)[0].author.split('/')[0]
-      requireValue(
-        owner === c.var.sender,
-        'DENIED',
-        `Only ${owner} or the server administrator can remove this Artifact.`,
-      )
-      lib.remove(id)
-      return c.json({ id })
-    })
 }
 
 export type RemoteApi = ReturnType<typeof remote>

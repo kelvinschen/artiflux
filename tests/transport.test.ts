@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { execFile, spawnSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -335,4 +335,51 @@ test('concurrent agents preserve all replies and only advance a branch once per 
   assert.equal(attempts.filter((a) => a.created).length, 1)
   assert.equal(lib.history.versions(lib.catalog.find(id).id).length, 2)
   assert.equal((await desk.show(id, [])).ref, `${id}/v2`)
+})
+test('the first CLI call leaves a business repo clean and trash reports each explicit reference', (t) => {
+  const { root } = workspace(t)
+  const cwd = join(root, 'business')
+  const home = join(root, 'personal')
+  const env = { ...process.env, ARTIFLUX_HOME: home, ARTIFLUX_PORT: '4317', ARTIFLUX_HOST: '127.0.0.1' }
+  execFileSync('git', ['init', '-q', cwd])
+  const work = join(home, 'work', 'acceptance')
+  mkdirSync(work, { recursive: true })
+  writeFileSync(join(work, 'report.md'), '# Acceptance')
+  const first = JSON.parse(
+    execFileSync(process.execPath, [binary, 'deliver', work, '--json'], { cwd, env, encoding: 'utf8' }),
+  )
+  assert.equal(first.ref, 'acceptance/v1')
+  assert.equal(first.url, 'http://127.0.0.1:4317/a/acceptance')
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }), '')
+  assert.equal(cli(home, 'list', cwd).artifacts[0].id, first.id)
+  rmSync(cwd, { recursive: true })
+  const demo = join(home, 'work', 'demo')
+  cpSync(work, demo, { recursive: true })
+  const other = cli(home, 'deliver', demo)
+  assert.equal(cli(home, 'deliver', work).created, false)
+  assert.deepEqual(
+    cli(home, 'list').artifacts.map((a: { id: string }) => a.id),
+    [other.id, first.id],
+  )
+  const mixed = spawnSync(
+    process.execPath,
+    [binary, 'remove', first.url, 'unknown', first.ref, other.id, '--json'],
+    { env, encoding: 'utf8' },
+  )
+  assert.equal(mixed.status, 1)
+  const { items } = JSON.parse(mixed.stdout)
+  assert.equal(items[0].id, first.id)
+  assert.ok(items[0].deleted_at)
+  assert.equal(items[1].error.code, 'NOT_FOUND')
+  assert.equal(items[2].error.code, 'INVALID_REF')
+  assert.equal(items[3].id, other.id)
+  assert.equal(cli(home, 'list').artifacts.length, 0)
+  assert.equal(cli(home, 'list', '--trash').artifacts.length, 2)
+  assert.equal(cli(home, 'show', first.url).error.code, 'NOT_FOUND')
+  assert.deepEqual(
+    cli(home, 'restore', 'acceptance', other.url).items.map((i: { id: string }) => i.id),
+    [first.id, other.id],
+  )
+  assert.equal(cli(home, 'show', first.url).working_directory, work)
+  assert.equal(readFileSync(join(demo, 'report.md'), 'utf8'), '# Acceptance')
 })
