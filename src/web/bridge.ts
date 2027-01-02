@@ -1,14 +1,20 @@
 import { markShortcut } from './annotation/surface.ts'
+import { exitFocusShortcut, gestures } from './canvas/gestures.ts'
 import { capture, elementShot } from './capture.ts'
 import type { HostMessage, HostMessages, HtmlAnchor, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
 let enabled = false
+let canvas: HostMessages['mode']['canvas']
+let releaseGestures: (() => void) | undefined
 let pinned = false
 let ink: string
 let radius: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
+const crosshair = document.createElement('style')
+crosshair.dataset.artifluxOverlay = ''
+crosshair.textContent = 'html,body,body *{cursor:crosshair!important;touch-action:none!important}'
 const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
 function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type], ...ports: MessagePort[]) {
@@ -18,13 +24,18 @@ function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Ty
 // An opaque frame cannot use the host's Storage. The first script needs a synchronous snapshot.
 const initial = window.name.startsWith('artiflux:') ? window.name.slice(9) : '[]'
 window.name = ''
+const shared = new Map<string, string>(JSON.parse(initial))
+function apply(values: Map<string, string>, key: string | null, value: string | null) {
+  if (key === null) values.clear()
+  else if (value === null) values.delete(key)
+  else values.set(key, value)
+}
 for (const name of ['localStorage', 'sessionStorage']) {
   const local = name === 'localStorage'
-  const values = new Map<string, string>(local ? JSON.parse(initial) : [])
+  const values = local ? shared : new Map<string, string>()
   function update(key: string | null, value: string | null) {
-    if (key === null) values.clear()
-    else if (value === null) values.delete(key)
-    else values.set(key, value)
+    if (key === null ? !values.size : (values.get(key) ?? null) === value) return
+    apply(values, key, value)
     if (local) send('storage', { key, value })
   }
   const storage = {
@@ -70,7 +81,15 @@ window.addEventListener(
   true,
 )
 // Links can move this frame to another page of the delivery. Notes must name the page on screen.
-send('page', { url: location.href })
+let reported = location.href
+send('page', { url: reported })
+function reportRoute() {
+  if (!canvas || location.href === reported || location.pathname !== new URL(reported).pathname) return
+  reported = location.href
+  send('page', { url: reported })
+}
+window.addEventListener('hashchange', reportRoute)
+window.addEventListener('popstate', reportRoute)
 window.addEventListener('scroll', () => send('scroll', { top: window.scrollY, left: window.scrollX }))
 window.addEventListener('click', (e) => {
   const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
@@ -187,11 +206,27 @@ function schedule() {
 window.addEventListener('message', (event) => {
   if (event.source !== parent || !event.data) return
   const data = event.data as HostMessage
-  if (data.type === 'artiflux:scroll') window.scrollTo(data)
+  if (data.type === 'artiflux:storage') {
+    const oldValue = data.key === null ? null : (shared.get(data.key) ?? null)
+    apply(shared, data.key, data.value)
+    window.dispatchEvent(new StorageEvent('storage', { key: data.key, oldValue, newValue: data.value }))
+  } else if (data.type === 'artiflux:scroll') window.scrollTo(data)
   else if (data.type === 'artiflux:mode') {
+    if (data.canvas !== canvas) {
+      releaseGestures?.()
+      canvas = data.canvas
+      releaseGestures =
+        canvas === 'overview'
+          ? gestures(document.documentElement, (gesture) => send('gesture', { gesture }), cancelDrag)
+          : undefined
+    }
     ink = data.ink
     radius = data.radius
     enabled = Boolean(data.enabled)
+    if (enabled) {
+      reportRoute()
+      document.head.append(crosshair)
+    } else crosshair.remove()
     if (!enabled) {
       cursor = undefined
       lent?.removeAttribute('tabindex')
@@ -203,6 +238,14 @@ window.addEventListener('message', (event) => {
     drag = undefined
     pointAt()
     if (data.keys) step(0)
+  } else if (data.type === 'artiflux:capture' && canvas && event.ports[0]) {
+    const port = event.ports[0]
+    void capture({ rect: DOMRect.fromRect(data.rect) })
+      .catch(() => undefined)
+      .then((png) => {
+        port.postMessage(png)
+        port.close()
+      })
   } else if (data.type === 'artiflux:focus') {
     focus(data.spot, ++epoch, performance.now() + 2000)
   } else if (data.type === 'artiflux:pins') {
@@ -267,17 +310,18 @@ function step(by: number) {
   pointAt(next.getBoundingClientRect())
 }
 function rect(e: PointerEvent) {
-  const x = Math.max(0, Math.min(innerWidth, e.clientX)),
-    y = Math.max(0, Math.min(innerHeight, e.clientY))
+  const x = canvas === 'overview' ? e.clientX : Math.max(0, Math.min(innerWidth, e.clientX)),
+    y = canvas === 'overview' ? e.clientY : Math.max(0, Math.min(innerHeight, e.clientY))
   return new DOMRect(Math.min(drag!.x, x), Math.min(drag!.y, y), Math.abs(x - drag!.x), Math.abs(y - drag!.y))
 }
 window.addEventListener(
   'pointerdown',
   (e) => {
     const el = target(e)
-    if (!el || e.button !== 0) return
+    if (!el || e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
     e.stopImmediatePropagation()
+    if (canvas) window.focus()
     drag = { x: e.clientX, y: e.clientY, el }
     el.setPointerCapture(e.pointerId)
   },
@@ -289,27 +333,43 @@ window.addEventListener(
     const el = target(e)
     if (!el) return
     const box = drag && rect(e)
+    if (canvas === 'overview' && box) {
+      pointAt()
+      send('gesture', { gesture: { kind: 'box', ...box.toJSON(), done: false } })
+      return
+    }
     pointAt(box && box.width > 4 && box.height > 4 ? box : el.getBoundingClientRect())
   },
   true,
 )
-window.addEventListener('pointercancel', () => {
+function cancelDrag() {
+  if (canvas === 'overview' && drag)
+    send('gesture', { gesture: { kind: 'box', x: 0, y: 0, width: 0, height: 0, done: true } })
   drag = undefined
   pointAt()
-})
+}
+window.addEventListener('pointercancel', cancelDrag)
 window.addEventListener('pointerout', (e) => {
   if (!pinned && !drag && !e.relatedTarget) pointAt()
 })
 window.addEventListener(
   'pointerup',
   (e) => {
-    if (!enabled || !drag || pinned) return
+    if (!enabled || !drag || pinned || !e.isPrimary || e.button !== 0) return
     e.preventDefault()
     e.stopImmediatePropagation()
     const { el } = drag
     const box = rect(e)
     drag = undefined
-    void choose(el, e.clientX, e.clientY, box)
+    if (canvas === 'overview' && box.width >= 5 && box.height >= 5) {
+      const { port1, port2 } = new MessageChannel()
+      const attempt = epoch
+      port1.onmessage = ({ data }) => {
+        port1.close()
+        if (data && epoch === attempt) void choose(el, e.clientX, e.clientY, box)
+      }
+      send('gesture', { gesture: { kind: 'box', ...box.toJSON(), done: true } }, port2)
+    } else void choose(el, e.clientX, e.clientY, box)
   },
   true,
 )
@@ -366,12 +426,23 @@ window.addEventListener(
 )
 window.addEventListener('scroll', schedule, true)
 window.addEventListener('resize', schedule)
+window.addEventListener('keydown', (e) => {
+  if (canvas === 'focused' && !enabled && exitFocusShortcut(e)) send('gesture', { gesture: { kind: 'escape' } })
+})
 window.addEventListener(
   'keydown',
   (e) => {
-    if (!enabled) return
+    if (!enabled) {
+      if (canvas && markShortcut(e)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        send('gesture', { gesture: { kind: 'mark' } })
+      }
+      return
+    }
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-    if (e.key === 'Escape' || markShortcut(e)) {
+    if (e.key === 'Escape' && drag) cancelDrag()
+    else if (e.key === 'Escape' || markShortcut(e)) {
       epoch++
       send('cancel', {})
     } else if (!pinned && by) step(by)

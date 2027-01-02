@@ -1,9 +1,14 @@
-type Rect = { x: number; y: number; width: number; height: number }
+import type { Rect } from '../core/geometry.ts'
+import type { Gesture } from './canvas/gestures.ts'
+
+export type CanvasGesture = Gesture | { kind: 'mark' | 'escape' } | (Rect & { kind: 'box'; done: boolean })
+
 type Messages<Kinds> = { [Type in keyof Kinds & string]: { type: `artiflux:${Type}` } & Kinds[Type] }[keyof Kinds &
   string]
 
 /** From the sandboxed page to the review window. */
 export interface PageMessages {
+  gesture: { gesture: CanvasGesture }
   page: { url: string }
   link: { url: string }
   scroll: { top: number; left: number }
@@ -36,8 +41,10 @@ export type HtmlAnchor =
 
 /** From the review window to the page. */
 export interface HostMessages {
+  storage: PageMessages['storage']
   scroll: { top: number; left: number }
-  mode: { enabled: boolean; keys: boolean; ink: string; radius: string }
+  mode: { canvas?: 'overview' | 'focused'; enabled: boolean; keys: boolean; ink: string; radius: string }
+  capture: { rect: Rect }
   focus: { spot: HtmlAnchor }
   pins: { pins: { id: string; spot: HtmlAnchor }[]; ink: string }
 }

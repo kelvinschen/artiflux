@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Position } from '../../core/model.ts'
+import { contentUrl, localFile } from '../../core/refs.ts'
 import type { Surface } from '../annotation/surface.ts'
 import { requestId } from '../annotation/useReviewWrite.ts'
-import { contentUrl, identity, localFile, readResult, writeResult } from '../client.ts'
+import { identity, readResult, writeResult } from '../client.ts'
 import type { HostMessages, HtmlAnchor, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
 import { token } from '../ui/tokens.ts'
@@ -67,14 +68,16 @@ export function Frame({
   const me = useQuery(identity).data!
   const storageKey = JSON.stringify(['artiflux', me.name, s.view.id])
   const active = useRef(false)
+  const followed = useRef<string>(undefined)
   const [blocked, setBlocked] = useState<string[]>([])
   function send<Type extends keyof HostMessages>(type: Type, data: HostMessages[Type]) {
     frame.current?.contentWindow?.postMessage({ ...data, type: `artiflux:${type}` }, '*')
   }
+  const canvas = s.canvas && (s.canvas.focused ? 'focused' : 'overview')
   function mode() {
     if (s.selection) return
     if (s.keys) frame.current?.focus()
-    send('mode', { enabled: s.mark, keys: s.keys, ink, radius })
+    send('mode', { canvas, enabled: s.mark, keys: s.keys, ink, radius })
   }
   function focus() {
     const spot = anchor(s.focus?.spot)
@@ -87,13 +90,15 @@ export function Frame({
     })
     send('pins', { pins, ink })
   }
-  useEffect(mode, [s.mark, s.keys, Boolean(s.selection)])
+  useEffect(mode, [canvas, s.mark, s.keys, Boolean(s.selection)])
   useEffect(focus, [s.focus])
   useEffect(pins, [s.pins])
   const message = useEffectEvent((e: MessageEvent) => {
     const node = frame.current
     if (!node || e.source !== node.contentWindow || e.origin !== 'null' || !e.data) return
     const data = e.data as PageMessage
+    if (data.type === 'artiflux:gesture' && active.current && data.gesture)
+      return s.canvas?.gesture(node, data.gesture as PageMessages['gesture']['gesture'], e.ports[0])
     if (data.type === 'artiflux:page' || data.type === 'artiflux:link') {
       if (data.type === 'artiflux:page') active.current = false
       const target = localFile(s.view.content, String(data.url), url)
@@ -105,6 +110,10 @@ export function Frame({
         setBlocked([])
         if (target.path === s.file) {
           active.current = true
+          if (s.canvas && target.url.href !== src) {
+            followed.current = target.url.href
+            onFile(target.path, { hash: target.hash, search: target.search })
+          }
           return
         }
       }
@@ -123,11 +132,17 @@ export function Frame({
       const { key, value } = data
       if ((key !== null && typeof key !== 'string') || (value !== null && typeof value !== 'string')) return
       try {
-        if (key === null) return localStorage.removeItem(storageKey)
-        const items = new Map<string, string>(JSON.parse(localStorage.getItem(storageKey) ?? '[]'))
-        if (value === null) items.delete(key)
-        else items.set(key, value)
-        localStorage.setItem(storageKey, JSON.stringify([...items]))
+        if (key === null) localStorage.removeItem(storageKey)
+        else {
+          const items = new Map<string, string>(JSON.parse(localStorage.getItem(storageKey) ?? '[]'))
+          if (value === null) items.delete(key)
+          else items.set(key, value)
+          localStorage.setItem(storageKey, JSON.stringify([...items]))
+        }
+        if (s.canvas)
+          for (const other of node.closest('.canvas')!.querySelectorAll('iframe')) {
+            if (other !== node) other.contentWindow?.postMessage({ type: 'artiflux:storage', key, value }, '*')
+          }
       } catch {
         notify('浏览器无法保存本页的本地状态')
       }
@@ -178,10 +193,11 @@ export function Frame({
       return
     const { context, viewport } = data as PageMessages['pick']
     const rect = node.getBoundingClientRect()
+    const scale = rect.width / node.clientWidth
     const pick = {
-      x: rect.left + x,
-      y: rect.top + y,
-      box: new DOMRect(rect.left + box.x, rect.top + box.y, box.width, box.height),
+      x: rect.left + x * scale,
+      y: rect.top + y * scale,
+      box: new DOMRect(rect.left + box.x * scale, rect.top + box.y * scale, box.width * scale, box.height * scale),
     }
     if (area)
       s.onPick({
@@ -216,6 +232,10 @@ export function Frame({
     }
   }, [storageKey, assets])
   useLayoutEffect(() => {
+    if (followed.current === src) {
+      followed.current = undefined
+      return
+    }
     active.current = false
     s.frameScroll.current = undefined
     frame.current!.src = src
@@ -223,10 +243,10 @@ export function Frame({
   return (
     <>
       {!!blocked.length && (
-        <details className="blocked">
+        <details className="blocked" data-artiflux-overlay="">
           <summary>
             <ChevronRight className="disclosure" />
-            {blocked.length} 项外部或缺失的内容未加载，画面可能不完整
+            {blocked.length} {s.canvas ? '项未加载' : '项外部或缺失的内容未加载，画面可能不完整'}
           </summary>
           {blocked.map((url) => (
             <code key={url}>{url}</code>

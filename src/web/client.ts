@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query'
 import { DetailedError, hc, type InferRequestType, type InferResponseType, parseResponse } from 'hono/client'
 import type { Revision } from '../core/model.ts'
-import { link, parseRef } from '../core/refs.ts'
+import { contentUrl, link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
 import type { DeviceApi } from '../server/device.ts'
 
@@ -157,24 +157,6 @@ export const writeResult = (json: ResultInput) => parseResponse(api.results.$pos
 
 export function urlFor(ref: string) {
   return link(location.origin, parseRef(ref, location.origin))
-}
-
-export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>
-  content + file.split('/').map(encodeURIComponent).join('/')
-
-export function localFile(content: string, href: string, base: URL) {
-  const url = URL.parse(href, base)
-  if (url?.origin !== base.origin || !url.pathname.startsWith(content)) return
-  try {
-    return {
-      url,
-      path: decodeURIComponent(url.pathname.slice(content.length)),
-      hash: decodeURIComponent(url.hash.slice(1)),
-      search: url.search,
-    }
-  } catch {
-    return
-  }
 }
 
 /** Intranet HTTP pages can lack the async Clipboard API. Keep copying on the click gesture. */

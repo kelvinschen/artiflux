@@ -29,7 +29,7 @@ function pickOn(image: Still, spot: Visual, x: number, y: number, ratio = 1): Pi
   const video = image instanceof HTMLVideoElement
   const on = image.getBoundingClientRect()
   let png: string | undefined
-  // A point in a video keeps its whole frame, which nobody could find again from the numbers alone.
+  // A video point includes the frame already on screen. Still images keep just the point.
   if (video || type === 'region') {
     const box =
       type === 'region' ? new DOMRect(r.x * w, r.y * h, r.width * w, r.height * h) : new DOMRect(0, 0, w, h)
@@ -86,7 +86,7 @@ export function Picture({ surface: s, src, video }: Props) {
     const { width, height } = pixels(img.current)
     if (!width) return
     const { clientWidth: w, clientHeight: h } = root.current
-    setFit(Math.min((w - 32) / width, (h - 40) / height, svg ? 4 : 1))
+    setFit(s.canvas ? Math.min(w / width, h / height) : Math.min((w - 32) / width, (h - 40) / height, svg ? 4 : 1))
   }
   useLayoutEffect(() => {
     const observer = new ResizeObserver(resize)
@@ -146,6 +146,7 @@ export function Picture({ surface: s, src, video }: Props) {
     const moved = Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y)
     start.current = null
     setDrag(undefined)
+    if (e.defaultPrevented) return
     if (!s.mark) {
       if (video && moved < 5) toggle(video.current!)
       return
@@ -219,20 +220,22 @@ export function Picture({ surface: s, src, video }: Props) {
           )
         })}
       </div>
-      <div className="zoom">
-        <Tool label="缩小" onClick={() => scale(0.8)}>
-          <Minus />
-        </Tool>
-        <Tool label="原始尺寸" aria-label={`原始尺寸 ${Math.round(ratio * 100)}%`} onClick={() => setZoom(1)}>
-          {Math.round(ratio * 100)}%
-        </Tool>
-        <Tool label="放大" onClick={() => scale(1.25)}>
-          <Plus />
-        </Tool>
-        <Tool label="适应视口" onClick={() => setZoom(undefined)}>
-          <Scaling />
-        </Tool>
-      </div>
+      {!s.canvas && (
+        <div className="zoom">
+          <Tool label="缩小" onClick={() => scale(0.8)}>
+            <Minus />
+          </Tool>
+          <Tool label="原始尺寸" aria-label={`原始尺寸 ${Math.round(ratio * 100)}%`} onClick={() => setZoom(1)}>
+            {Math.round(ratio * 100)}%
+          </Tool>
+          <Tool label="放大" onClick={() => scale(1.25)}>
+            <Plus />
+          </Tool>
+          <Tool label="适应视口" onClick={() => setZoom(undefined)}>
+            <Scaling />
+          </Tool>
+        </div>
+      )}
     </section>
   )
 }

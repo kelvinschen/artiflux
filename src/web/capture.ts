@@ -1,3 +1,6 @@
+import { intersects } from '../core/geometry.ts'
+import type { HostMessage } from './messages.ts'
+
 export type Still = HTMLImageElement | HTMLVideoElement
 
 /** Intrinsic size. Zero until the file has loaded. */
@@ -89,8 +92,39 @@ async function asset(url: string) {
   return response.blob()
 }
 
+// Preserve DOM stacking and clipping by replacing each intersecting opaque frame in place.
+async function frameImage(node: HTMLIFrameElement, clone: Element, box: DOMRect) {
+  const bounds = node.getBoundingClientRect()
+  const left = Math.max(bounds.left, box.left)
+  const top = Math.max(bounds.top, box.top)
+  const width = Math.min(bounds.right, box.right) - left
+  const height = Math.min(bounds.bottom, box.bottom) - top
+  if (width <= 0 || height <= 0) return
+  const scale = bounds.width / node.clientWidth
+  const rect = {
+    x: (left - bounds.x) / scale,
+    y: (top - bounds.y) / scale,
+    width: width / scale,
+    height: height / scale,
+  }
+  const { port1, port2 } = new MessageChannel()
+  const reply = new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('No frame image')), 4000)
+    port1.onmessage = ({ data }) => {
+      clearTimeout(timer)
+      if (typeof data === 'string' && data.startsWith('data:image/png;base64,')) resolve(data)
+      else reject(Error('Invalid frame image'))
+    }
+  })
+  node.contentWindow!.postMessage({ type: 'artiflux:capture', rect } satisfies HostMessage, '*', [port2])
+  const image = clone.ownerDocument.createElement('img')
+  image.src = await reply.finally(() => port1.close())
+  image.style.cssText = `position:absolute;left:${rect.x}px;top:${node.offsetTop + rect.y}px;width:${rect.width}px;height:${rect.height}px`
+  clone.replaceWith(image)
+}
+
 // Redraw once, with local stylesheets/images and the current form controls.
-export async function capture(shot: Shot) {
+export async function capture(shot: Shot, board?: HTMLElement) {
   const doc = document.implementation.createHTMLDocument()
   const copy = doc.importNode(document.documentElement, true)
   const cache = new Map<string, Promise<string>>()
@@ -136,13 +170,37 @@ export async function capture(shot: Shot) {
   }
   const originals = document.documentElement.querySelectorAll('*')
   const clones = copy.querySelectorAll('*')
-  const pending: Promise<void>[] = []
-  originals.forEach((el, i) => {
+  const pending = Array.from(originals, async (el, i) => {
     const clone = clones[i]
+    if (board) {
+      if (el === board) {
+        const r = board.getBoundingClientRect()
+        const root = clone as HTMLElement
+        root.style.cssText = `position:absolute;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`
+        copy.querySelector('body')!.replaceChildren(root)
+      }
+      if (!copy.contains(clone) || (!board.contains(el) && !document.head.contains(el))) return
+      if (el.classList.contains('canvas-node') && !intersects(shot.rect, el.getBoundingClientRect())) {
+        clone.remove()
+        return
+      }
+      if (el instanceof HTMLIFrameElement) return frameImage(el, clone, shot.rect)
+      if (el instanceof HTMLVideoElement && intersects(shot.rect, el.getBoundingClientRect())) {
+        if (!el.videoWidth || el.readyState < 2) throw Error('No video frame')
+        const frame = doc.createElement('img')
+        frame.src = cropImage(el, { rect: new DOMRect(0, 0, el.videoWidth, el.videoHeight) }, 1)
+        clone.replaceWith(frame)
+        return
+      }
+      if (el instanceof HTMLElement && el.style.backgroundImage.startsWith('url("')) {
+        const src = await image(el.style.backgroundImage.slice(5, -2))
+        ;(clone as HTMLElement).style.backgroundImage = `url("${src}")`
+      }
+    }
     if (el.shadowRoot) throw Error('Shadow content cannot be redrawn')
     if (el instanceof HTMLStyleElement || (el instanceof HTMLLinkElement && el.relList.contains('stylesheet'))) {
       if (el.sheet?.disabled) clone.remove()
-      else pending.push(sheet(el, clone))
+      else return sheet(el, clone)
     }
     if (el instanceof HTMLImageElement && clone instanceof HTMLImageElement) {
       const url = el.currentSrc || el.src
@@ -152,12 +210,7 @@ export async function capture(shot: Shot) {
       if (r.right < 0 || r.bottom < 0 || r.x > innerWidth || r.y > innerHeight) {
         clone.removeAttribute('src')
         Object.assign(clone.style, { width: `${r.width}px`, height: `${r.height}px` })
-      } else if (url)
-        pending.push(
-          image(url).then((src) => {
-            clone.src = src
-          }),
-        )
+      } else if (url) clone.src = await image(url)
     }
     if (el instanceof HTMLInputElement) {
       if (el.type === 'password' || el.type === 'file') clone.removeAttribute('value')
@@ -196,6 +249,9 @@ export async function capture(shot: Shot) {
     'script,meta,base,link,noscript,source,iframe,object,embed,[data-artiflux-overlay]',
   ))
     el.remove()
+  if (board)
+    for (const el of copy.querySelectorAll('.pin,.image-ink,.margin-ink,.line-ink,.time-ink,.time-handle'))
+      el.remove()
   const reset = doc.createElement('style')
   reset.textContent =
     '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'

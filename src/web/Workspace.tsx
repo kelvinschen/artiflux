@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { format, lineFileLimit, webFileLimit } from '../core/model.ts'
 import { MarkButton } from './annotation/MarkButton.tsx'
 import { Notes } from './annotation/Notes.tsx'
@@ -16,6 +16,8 @@ import { type Delivery, draft, type Visit } from './useDelivery.ts'
 import { narrow, useNavigation, usePlace } from './usePlace.ts'
 import { Viewer } from './viewers/Viewer.tsx'
 import './Workspace.css'
+
+const Canvas = lazy(() => import('./canvas/Canvas.tsx'))
 
 export function Workspace({
   view,
@@ -74,6 +76,7 @@ export function Workspace({
     if (batch.save.isError && !selection) setSide(true)
   }, [batch.save.error])
   const pending = view.pending ?? []
+  const [corner, setCorner] = useState<HTMLDivElement | null>(null)
   const kind = format(file)
   const lines = kind === 'text' || kind === 'markdown' || kind === 'data'
   const size = view.files.find((f) => f.path === file)?.size ?? 0
@@ -165,6 +168,19 @@ export function Workspace({
                 <Button onClick={() => nav.choose(view.views[0].path)}>打开{view.views[0].title}</Button>
                 {visit.viewTitle && <Button onClick={() => history.back()}>返回</Button>}
               </div>
+            ) : kind === 'canvas' && !fileOnly ? (
+              <Suspense fallback={<p className="empty waiting">读取画布…</p>}>
+                <Canvas
+                  key={file}
+                  surface={surface}
+                  visit={visit}
+                  camera={nav.camera}
+                  onFocusBoard={nav.focusBoard}
+                  onFile={nav.open}
+                  corner={corner}
+                  onMark={() => setMark('keys')}
+                />
+              </Suspense>
             ) : (
               <Viewer key={file} surface={surface} hash={visit.hash} search={visit.search} onFile={nav.open} />
             )}
@@ -194,6 +210,7 @@ export function Workspace({
                 />
               )}
             </Dock>
+            {kind === 'canvas' && <div className="canvas-corner" ref={setCorner} />}
             {selection && !selection.extendable && <div aria-hidden className="pick-shield" />}
           </div>
         </main>

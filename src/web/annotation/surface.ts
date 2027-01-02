@@ -1,12 +1,16 @@
 import type { RefObject } from 'react'
 import type { Position, Revision } from '../../core/model.ts'
+import type { CanvasGesture } from '../messages.ts'
 import type { Visit } from '../useDelivery.ts'
 import type { Note } from './note.ts'
 
 export function markShortcut(e: KeyboardEvent) {
   if (e.key.toLowerCase() !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false
   if (e.repeat || e.isComposing || e.defaultPrevented) return false
-  if (e.target instanceof Element && e.target.closest('input:not([type="range"]), textarea, [contenteditable]'))
+  if (
+    e.target instanceof Element &&
+    e.target.closest('input:not([type="range"]), textarea, select, [contenteditable]')
+  )
     return false
   return !document.querySelector('[role="dialog"]')
 }
@@ -34,6 +38,10 @@ export type Focus = { note: Note; spot?: Position }
  */
 export type Surface = {
   view: Revision
+  canvas?: {
+    focused: boolean
+    gesture: (frame: HTMLIFrameElement, gesture: CanvasGesture, port?: MessagePort) => void
+  }
   file: string
   mark: boolean
   /** Marking began from the keyboard, so the keyboard also chooses what to mark. */

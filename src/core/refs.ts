@@ -1,4 +1,4 @@
-import { type FileEntry, requireValue } from './model.ts'
+import { type FileEntry, type Revision, requireValue } from './model.ts'
 
 export interface Ref {
   id: string
@@ -69,4 +69,22 @@ export function parseTarget(value: string, files: FileEntry[]) {
     'Use a 1-based inclusive range.',
   )
   return { file, range: { line, end_line } }
+}
+
+export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>
+  content + file.split('/').map(encodeURIComponent).join('/')
+
+export function localFile(content: string, href: string, base: URL) {
+  const url = URL.parse(href, base)
+  if (url?.origin !== base.origin || !url.pathname.startsWith(content)) return
+  try {
+    return {
+      url,
+      path: decodeURIComponent(url.pathname.slice(content.length)),
+      hash: decodeURIComponent(url.hash.slice(1)),
+      search: url.search,
+    }
+  } catch {
+    return
+  }
 }

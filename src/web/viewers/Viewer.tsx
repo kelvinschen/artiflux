@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { format, lineFileLimit, webFileLimit } from '../../core/model.ts'
+import { contentUrl } from '../../core/refs.ts'
 import type { Surface } from '../annotation/surface.ts'
-import { contentUrl, original, rawUrl } from '../client.ts'
+import { original, rawUrl } from '../client.ts'
 import type { OpenFile } from '../useDelivery.ts'
 import { Frame } from './Frame.tsx'
 import { Sound, Video } from './Media.tsx'
@@ -24,10 +25,12 @@ function Unavailable({ surface: s, label }: { surface: Surface; label: string })
   return (
     <div className="empty">
       {label}
-      <a className="download" download href={rawUrl(s.view, s.file)}>
-        <Download />
-        下载原文件
-      </a>
+      {!s.canvas && (
+        <a className="download" download href={rawUrl(s.view, s.file)}>
+          <Download />
+          下载原文件
+        </a>
+      )}
     </div>
   )
 }
@@ -48,9 +51,9 @@ function TextFile({ surface: s, onFile, hash }: Props) {
       ) : (
         <Document
           text={data}
+          embedded={!!s.canvas}
           file={file}
-          content={view.content}
-          assets={view.ref.startsWith('draft:') ? view.files : undefined}
+          view={view}
           onFile={onFile}
           hash={s.scroll ? undefined : hash}
         />
@@ -62,7 +65,8 @@ function TextFile({ surface: s, onFile, hash }: Props) {
 export function Viewer(props: Props) {
   const s = props.surface
   const kind = format(s.file)
-  const record = s.view.files.find((f) => f.path === s.file)!
+  const record = s.view.files.find((f) => f.path === s.file)
+  if (!record) return <div className="empty">工作稿中已没有此文件</div>
   if (record.size > webFileLimit)
     return (
       <div className="empty">

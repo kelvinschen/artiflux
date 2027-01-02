@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import type { Viewport } from './canvas/geometry.ts'
 import { errorMessage, latest, missing, queries, revision } from './client.ts'
 import { notify } from './ui/index.tsx'
 
@@ -16,6 +17,8 @@ export interface Visit {
   note?: { id: string; index: number }
   hash?: string
   search?: string
+  camera?: Viewport
+  board?: string
   scroll?: { top: number; left: number }
   discussion?: number
   source?: string

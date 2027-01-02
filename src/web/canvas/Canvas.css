@@ -1,0 +1,321 @@
+.canvas {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: clip;
+  overscroll-behavior: none;
+  background: var(--desk);
+  cursor: grab;
+  touch-action: none;
+}
+.canvas-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.canvas-dots pattern {
+  transform: var(--tile);
+  fill: var(--quiet);
+  fill-opacity: 0.29;
+}
+.canvas-dots pattern circle {
+  r: calc(0.72px / var(--unit));
+}
+.canvas-dots pattern g {
+  opacity: calc((var(--unit) - 1.12) * 3);
+}
+.canvas-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+.canvas[data-mark] {
+  cursor: crosshair;
+}
+.canvas[data-grab],
+.canvas[data-grab] * {
+  cursor: grab;
+}
+.canvas[data-grab] iframe,
+.canvas[data-editing] iframe {
+  pointer-events: none;
+}
+.canvas-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  isolation: isolate;
+  cursor: auto;
+}
+.canvas-node {
+  transition:
+    opacity var(--expand) var(--ease),
+    visibility var(--expand);
+}
+.canvas[data-focused] {
+  cursor: auto;
+  touch-action: auto;
+}
+.canvas-node[inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.board-focus {
+  --size: clamp(20px, 48px * var(--scale), 32px);
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--size) / var(--scale) / 5);
+  right: calc(var(--size) / var(--scale) / 5);
+  width: var(--size);
+  height: var(--size);
+  min-width: 0;
+  padding: 0;
+  transform: scale(calc(1 / var(--scale)));
+  transform-origin: top right;
+  border-radius: var(--pill);
+  background: var(--paper);
+  box-shadow: var(--shadow-md);
+  color: var(--sub);
+  transition-property: opacity, color, scale, box-shadow;
+}
+.board-focus svg {
+  width: 60%;
+  height: 60%;
+  stroke-width: 2.25;
+}
+.board-focus:is(:hover, :focus-visible) {
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+@media (hover: hover) {
+  .canvas-node:not(:hover) .board-focus:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+    scale: 0.9;
+  }
+}
+@media (hover: none) {
+  .board-focus::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: 40px;
+    aspect-ratio: 1;
+  }
+}
+.canvas-node[data-color] {
+  outline: 2px solid var(--node-color);
+}
+.canvas-node .blocked {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 1;
+  max-width: calc(100% - 2 * var(--space-6));
+  max-height: calc(100% - 2 * var(--space-6));
+  overflow: auto;
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+.canvas-node[data-kind="group"] {
+  --node-color: var(--quiet);
+  cursor: inherit;
+  overflow: visible;
+  outline: 1.5px solid color-mix(in srgb, var(--node-color) 46%, transparent);
+  background-color: color-mix(in srgb, var(--node-color) 5%, transparent);
+  border-radius: var(--radius-surface);
+}
+.group-label {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: var(--ui);
+  color: var(--node-color);
+  user-select: none;
+}
+.canvas-node[data-kind="text"] {
+  background: var(--paper);
+  border-radius: var(--radius-frame);
+}
+.canvas-node[data-kind="text"][data-color] {
+  background: color-mix(in srgb, var(--node-color) 7%, var(--paper));
+}
+.canvas-node .reader,
+.canvas-node .picture {
+  background: transparent;
+}
+.canvas-node .reader {
+  cursor: text;
+}
+.canvas-node .sheet {
+  padding: 16px 20px;
+}
+.canvas-node .prose > :first-child {
+  margin-top: 0;
+}
+.canvas-node .prose > :last-child {
+  margin-bottom: 0;
+}
+.canvas-node .picture {
+  padding: 0;
+  overflow: clip;
+}
+.canvas-node .picture:has(video) .image-bounds {
+  cursor: pointer;
+}
+.canvas-node .timeline,
+.canvas-node .data-tools,
+.canvas-node .reader:not([data-mark]):has(.source-lines) {
+  background: var(--paper);
+}
+/* The right edge and top of the dock bound the corner available to the canvas. */
+.canvas-corner {
+  position: absolute;
+  inset: anchor(--dock top, 0px) 0 var(--dock-offset, 0px) anchor(--dock right, 0px);
+  container: corner / size;
+  pointer-events: none;
+}
+.canvas-zoom,
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--pill);
+  font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: var(--sub);
+}
+.canvas-zoom {
+  --diameter: calc(var(--dock-control) + var(--space-8));
+  position: absolute;
+  right: var(--space-12);
+  bottom: calc(var(--dock-axis) - var(--diameter) / 2);
+  width: max-content;
+  min-width: var(--diameter);
+  height: var(--diameter);
+  font-size: 10px;
+  pointer-events: auto;
+  isolation: isolate;
+  interpolate-size: allow-keywords;
+  transition: scale var(--quick) var(--ease);
+  animation: rise var(--expand) var(--ease);
+}
+/* Inset the surface, keeping the percentage and its full hit area fixed. */
+.canvas-zoom::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--space-4);
+  border-radius: inherit;
+  background: var(--dock-glass);
+  backdrop-filter: blur(24px);
+  box-shadow: var(--shadow-md);
+  transition:
+    inset var(--glide) var(--spring),
+    background-color var(--expand) var(--ease),
+    box-shadow var(--expand) var(--ease);
+}
+.canvas-zoom:is(:hover, :has(:focus-visible), [data-popup-open])::before,
+.zoom-controls.options {
+  box-shadow: var(--shadow-lg);
+}
+.canvas-zoom.zoom-controls {
+  flex-direction: row-reverse;
+}
+.canvas-zoom.zoom-controls:not([data-folded])::before {
+  inset: 0;
+  background: var(--paper);
+}
+.zoom-steps {
+  display: flex;
+  justify-content: flex-end;
+  width: max-content;
+  overflow: clip;
+  transition:
+    width var(--glide) var(--spring),
+    opacity var(--quick) var(--ease) var(--stagger);
+}
+.zoom-steps > :first-child {
+  margin-left: var(--space-4);
+}
+.zoom-steps[inert] {
+  width: 0;
+  opacity: 0;
+  transition-delay: var(--stagger), 0s;
+}
+.zoom-controls .icon {
+  min-width: 30px;
+  height: 30px;
+  padding-inline: var(--space-6);
+  border-radius: var(--pill);
+}
+.canvas-zoom > .icon {
+  width: var(--diameter);
+  height: var(--diameter);
+  padding: 0;
+  border: var(--space-4) solid transparent;
+  background-clip: padding-box;
+  font-size: inherit;
+  color: var(--sub);
+}
+.zoom-controls.options .icon:nth-child(2) {
+  min-width: 44px;
+  color: var(--sub);
+}
+button.canvas-zoom:active {
+  scale: 0.96;
+}
+@container corner (width < 64px) and (height < 120px) {
+  .canvas-zoom {
+    bottom: calc(100% + var(--space-8));
+  }
+}
+@media (pointer: coarse) {
+  .canvas-zoom {
+    font-size: 11px;
+  }
+  .zoom-controls.options {
+    padding: var(--space-4);
+  }
+  .zoom-controls .icon {
+    min-width: 36px;
+    height: 36px;
+  }
+}
+.canvas-ink {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.canvas-ink .pin {
+  pointer-events: auto;
+}
+.canvas-selection {
+  position: absolute;
+  background: var(--mark-over);
+  outline: 2px solid var(--focus-ink);
+  border-radius: var(--radius-sm);
+}
+.canvas-selection.point {
+  background: var(--focus-ink);
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  outline-color: var(--paper);
+}
+.canvas:has(.canvas-selection) :is(.image-ink, .live-guide) {
+  display: none;
+}
