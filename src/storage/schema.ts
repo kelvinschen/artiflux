@@ -9,7 +9,7 @@ export function createCatalog(path: string) {
   PRAGMA journal_mode = WAL;
   BEGIN;
   CREATE TABLE artifacts (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, directory TEXT UNIQUE, base TEXT,
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, directory TEXT UNIQUE, cwd TEXT, base TEXT,
     remote TEXT, local_name TEXT UNIQUE, outgoing TEXT, incoming TEXT,
     last_note INTEGER NOT NULL DEFAULT 0, stamp INTEGER NOT NULL DEFAULT 0, touched INTEGER NOT NULL
   ) STRICT;

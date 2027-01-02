@@ -145,7 +145,7 @@ program
 
 program
   .command('deliver <dir>')
-  .description('Pin a snapshot or reuse the current delivery')
+  .description('Pin a snapshot or reuse the current delivery. Use ~/.artiflux/work/<name> or --name')
   .addOption(messageOption('describe this delivery'))
   .option('--file <path>', 'open this relative file in the returned link')
   .addOption(new Option('--name <name>', 'choose a unique kebab-case name on first delivery').conflicts('to'))
@@ -167,7 +167,9 @@ program
 
 program
   .command('show <ref> [path...]')
-  .description('Inspect an artifact, delivery or original files')
+  .description(
+    'Inspect an Artifact, restore a missing managed work folder with show NAME, or read fixed originals',
+  )
   .action(async (ref: string, paths: string[]) => {
     const data = await desk().show(ref, paths)
     print(data, () => [

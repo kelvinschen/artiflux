@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { homedir, networkInterfaces } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
   type Artifact,
   entry,
@@ -13,7 +13,7 @@ import {
 } from '../core/model.ts'
 import { fixed, link, parseRef, type Ref, shortRef } from '../core/refs.ts'
 import { Catalog, checkDirectory, uid } from '../storage/catalog.ts'
-import { createOnce, directory, inventory } from '../storage/files.ts'
+import { createOnce, directory, inventory, workName } from '../storage/files.ts'
 import { History } from '../storage/git.ts'
 import type { Remote } from './remote.ts'
 
@@ -182,8 +182,9 @@ export class Library {
     const current = to ? this.catalog.hosted(to.id) : bound
     checkDirectory(bound, options.name ? undefined : current?.id)
     requireValue(!current?.remote, 'SHARED', 'Deliver to the team server.')
+    const name = options.name ?? workName(dir, this.home)
     requireValue(
-      current || options.name,
+      current || name,
       'NAME_REQUIRED',
       'Name this Artifact with --name NAME, or continue one with --to REF.',
     )
@@ -193,7 +194,7 @@ export class Library {
       'INVALID_TITLE',
       'Use --title with a short display title on first delivery.',
     )
-    const item = current ?? { id: `af_${uid()}`, name: validName(options.name!), title: title ?? null }
+    const item = current ?? { id: `af_${uid()}`, name: validName(name!), title: title ?? null }
     if (!current) this.catalog.checkName(item.name, item.id)
     const versions = current ? this.history.versions(item.id) : []
     if (to?.version) select(versions, to.version)
@@ -273,7 +274,29 @@ export class Library {
     const byPath = new Map(files.map((file) => [file.path, file]))
     const anchor = note?.target ?? ref.file
     const requested = paths.length ? paths : anchor ? [anchor] : []
-    const materialize = () => (remote ? remote.snapshot(this.home, id, current) : this.history.materialize(commit))
+    const materialize = async () =>
+      remote ? remote.snapshot(this.home, id, current) : this.history.materialize(commit)
+    const work = local.directory
+    if (
+      !this.shared &&
+      !ref.version &&
+      !ref.note &&
+      !requested.length &&
+      work &&
+      workName(work, this.home) &&
+      !existsSync(work)
+    ) {
+      const original = await materialize()
+      createOnce(work, (path) => {
+        requireValue(
+          realpathSync(dirname(work)) === dirname(work),
+          'INVALID_DIRECTORY',
+          'The work directory moved.',
+        )
+        cpSync(original, path, { recursive: true })
+        for (const file of files) chmodSync(join(path, file.path), 0o600)
+      })
+    }
     let snapshot = ref.note ? await materialize() : undefined
     const children = (prefix: string) => [
       ...new Set(

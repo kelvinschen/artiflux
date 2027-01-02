@@ -5,7 +5,7 @@ import { setTimeout } from 'node:timers/promises'
 import { type AnnotationInput, type Feedback, Problem, requireValue, type WatchInput } from '../core/model.ts'
 import { link, parseRef, type Ref, shortRef } from '../core/refs.ts'
 import { checkDirectory } from '../storage/catalog.ts'
-import { directory } from '../storage/files.ts'
+import { directory, workName } from '../storage/files.ts'
 import { annotate, feedback } from './annotations.ts'
 import { changes, type DeliveryOptions, type Library, receipt, select, serverUrl } from './library.ts'
 import { Remote } from './remote.ts'
@@ -76,7 +76,7 @@ export class Desk {
     if (!remote) return lib.deliver(dir, { ...options, to: shortRef(ref) }, author)
     const { name, id } = artifact
     requireValue(
-      options.to || !dir.startsWith(realpathSync(tmpdir()) + sep),
+      options.to || workName(dir, lib.home) || !dir.startsWith(realpathSync(tmpdir()) + sep),
       'TARGET_REQUIRED',
       `This temporary directory was shared. To continue, use --to ${name}.`,
     )

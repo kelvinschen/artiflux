@@ -178,8 +178,8 @@ export class Catalog {
       else {
         this.checkName(name, id)
         this.db
-          .prepare('INSERT INTO artifacts(id,name,title,touched) VALUES (?,?,?,?)')
-          .run(id, name, title, Date.now())
+          .prepare('INSERT INTO artifacts(id,name,title,cwd,touched) VALUES (?,?,?,?,?)')
+          .run(id, name, title, directory ? process.cwd() : null, Date.now())
       }
       this.db
         .prepare('UPDATE artifacts SET directory=?,base=?,touched=? WHERE id=?')
@@ -293,7 +293,7 @@ export class Catalog {
       .prepare(`
       SELECT ${columns},(SELECT count(*) FROM notes WHERE artifact=artifacts.id AND status='open') AS open
       FROM artifacts WHERE incoming IS NULL AND (remote IS NULL OR ?1) AND
-        (id=?2 OR instr(lower(name),lower(?2)) OR instr(lower(title),lower(?2)) OR (?1 AND instr(lower(directory),lower(?2))))
+        (id=?2 OR instr(lower(name),lower(?2)) OR instr(lower(title),lower(?2)) OR (?1 AND (instr(lower(directory),lower(?2)) OR instr(lower(cwd),lower(?2)))))
       ORDER BY touched DESC, rowid DESC
     `)
       .all(Number(local), query)
