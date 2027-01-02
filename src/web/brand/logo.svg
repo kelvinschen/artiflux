@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -7.5 111 111">
+  <title>Artiflux</title>
+  <style>
+    .shade { stop-color: #64291f }
+    .mid { stop-color: #a05941 }
+    .lit { stop-color: #e08d66 }
+    @media (prefers-color-scheme: dark) {
+      .shade { stop-color: #b66a59 }
+      .mid { stop-color: #cf9887 }
+      .lit { stop-color: #e9c6b5 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="2" y1="45.29" x2="30" y2="62">
+      <stop class="shade"/>
+      <stop class="mid" offset=".5"/>
+      <stop class="lit" offset="1"/>
+    </linearGradient>
+    <radialGradient id="fold" gradientUnits="userSpaceOnUse" cx="-175.94" cy="-93.53" r="278.71">
+      <stop class="shade" offset=".92346"/>
+      <stop class="mid" offset=".96173"/>
+      <stop class="lit" offset="1"/>
+    </radialGradient>
+    <radialGradient id="right" gradientUnits="userSpaceOnUse" cx="-56" cy="-14" r="162">
+      <stop class="shade" offset=".83642"/>
+      <stop class="mid" offset=".91821"/>
+      <stop class="lit" offset="1"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#fold)" d="M30 62 40 24 67 0 57 96H23Z"/>
+  <path fill="url(#left)" d="M0 62 36 0H67L30 62Z"/>
+  <path fill="url(#right)" d="M23 96Q61 69 78 16H111Q92 64 57 96Z"/>
+</svg>

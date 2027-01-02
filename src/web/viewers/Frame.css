@@ -5,7 +5,7 @@ iframe {
   border: 0;
 }
 /* A sandboxed page would take the pointer as soon as a drag crosses it. */
-.app:has(.resize[data-dragging]) iframe {
+.app:has([data-dragging]) iframe {
   pointer-events: none;
 }
 .blocked {
@@ -16,10 +16,10 @@ iframe {
 }
 .blocked summary {
   border: 0;
-  padding: 7px 14px;
+  padding: var(--space-7) var(--space-14);
 }
 .blocked code {
   display: block;
-  padding: 0 14px 6px;
+  padding: 0 var(--space-14) var(--space-6);
   overflow-wrap: anywhere;
 }

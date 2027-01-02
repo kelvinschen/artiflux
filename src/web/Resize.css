@@ -5,12 +5,7 @@
   width: 9px;
   cursor: col-resize;
   touch-action: none;
-}
-.resize[data-edge="left"] {
   left: 0;
-}
-.resize[data-edge="right"] {
-  right: 0;
 }
 .resize::after {
   content: "";
@@ -21,12 +16,10 @@
   opacity: 0;
   transition: opacity var(--quick) var(--ease);
 }
-.resize[data-edge="right"]::after {
-  right: 0;
-}
-.resize:is(:hover, :focus-visible, [data-dragging])::after {
+.resize:is(:hover, [data-dragging])::after {
   opacity: 1;
 }
-.resize:focus-visible {
-  outline: none;
+[data-navigating] .resize:focus::after {
+  opacity: 1;
+  background: var(--quiet);
 }

@@ -1,34 +1,33 @@
 /* One review surface. The iframe keeps its own typography and colors. */
 .app {
   --bar: 56px;
-  --gutter: 13px;
-  --files: 0px;
+  --gutter: var(--inset);
   --panel: min(var(--notes-width, clamp(308px, 23.4vw, 372px)), 45vw);
   --notes: 0px;
   height: 100dvh;
   display: grid;
-  grid-template-columns: var(--files) minmax(0, 1fr) var(--notes);
+  grid-template-columns: minmax(0, 1fr) var(--notes);
   grid-template-rows: var(--bar) minmax(0, 1fr);
-  padding: 9px;
+  padding: var(--space-9);
   overflow: hidden;
   transition: grid-template-columns var(--expand) var(--ease);
 }
 .app:has(.resize[data-dragging]) {
   transition: none;
 }
-.app > :is(.toolbar, .rail, .body) {
+.app > :is(.toolbar, .body) {
   animation: appear var(--expand) var(--ease);
 }
 .app::before {
   content: "";
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   grid-row: 1 / -1;
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
 .body {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 2;
   display: flex;
   padding: 0 var(--gutter) var(--gutter);
@@ -37,7 +36,7 @@
 @media (max-width: 730px) {
   .app {
     --bar: 48px;
-    --gutter: 8px;
+    --gutter: var(--space-8);
     padding: 0;
   }
   .app::before {
@@ -52,9 +51,8 @@
     --bar: 56px;
   }
 }
-/* A phone at its narrowest, or a desktop at 400% zoom. The tools take their own row. */
-@media (max-width: 360px) {
-  .app {
-    --bar: 92px;
+@media (max-width: 730px) {
+  .app:has(.breadcrumb) {
+    --bar: 65px;
   }
 }

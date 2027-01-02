@@ -1,39 +1,36 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { createInterface } from 'node:readline/promises'
-import { Writable } from 'node:stream'
+#!/usr/bin/env node
+import { globSync, readFileSync } from 'node:fs'
+import { join, normalize } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
-import { Desk } from '../app/desk.ts'
-import { config, Library } from '../app/library.ts'
-import { type Feedback, labelPattern, Problem, requireValue } from '../core/model.ts'
-import { parseRef } from '../core/refs.ts'
-import { skill } from './guide.ts'
+import { Desk, type WatchOptions } from '../app/desk.ts'
+import { type DeliveryOptions, Library } from '../app/library.ts'
+import { labelPattern, Problem, positionSummary, requireValue } from '../core/model.ts'
+import { discussion, location, notice } from './feedback.ts'
+import { deviceToken } from './login.ts'
+import { serveLocal, stop } from './service.ts'
 
 process.stdout.on('error', (err) => {
   if (err.code !== 'EPIPE') throw err
+  process.exit(0)
 })
 
 const program: Command = new Command()
   .name('artiflux')
   .description('Artifact delivery and review, on this machine or a shared server')
   .option('--json', 'print machine-readable output')
-  .option('--skill', 'print the workflow for agents')
   .helpCommand(false)
   .configureHelp({ showGlobalOptions: true })
   .exitOverride()
   .configureOutput({ writeErr: () => {} })
-  .on('option:skill', () => {
-    console.log(skill)
-    throw new CommanderError(0, 'artiflux.skill', '')
-  })
   .action(() => program.outputHelp())
   .addHelpText(
     'afterAll',
     `
-  ID          show latest delivery / annotate open notes across versions
-  ID@N        one delivery and its full feedback
-  ID@N#note   a single discussion, including replies`,
+  night-review          latest delivery / open notes / watch all versions
+  night-review/v3       one specific version
+  night-review/note@5   a single discussion, including replies
+  Use an ID or full link to distinguish names on different sites.`,
   )
 
 function messageOption(description: string) {
@@ -48,26 +45,6 @@ const plain = (text: string) => text.replace(/[^\P{Cc}\n\t]/gu, '')
 
 function print(data: unknown, lines: () => string[]) {
   console.log(program.opts().json ? JSON.stringify(data) : plain(lines().join('\n')))
-}
-
-// Text from a page or a person can span lines. Keep every one of them under its own heading.
-const nested = (text: string) => text.replaceAll('\n', '\n    ')
-
-function discussion(data: Feedback) {
-  const scope = data.ref.includes('@') ? 'notes' : 'open notes'
-  const lines = [`${data.ref} · ${data.annotations.length} ${scope} · latest ${data.latest_ref}`]
-  for (const note of data.annotations) {
-    lines.push('', `${note.note_ref}  ${note.status}  ${note.author}  ${note.created_at}  ${note.target ?? ''}`)
-    for (const p of note.positions) lines.push(`  ${JSON.stringify(p)}`)
-    if (note.screenshot)
-      lines.push(`  PNG ${note.screenshot.width}×${note.screenshot.height} · artiflux show '${note.note_ref}'`)
-    lines.push(`  ${nested(note.text) || '[withdrawn]'}`)
-    for (const reply of note.replies)
-      lines.push(`  ↳ ${reply.action}  ${reply.author}  ${reply.created_at}  ${nested(reply.text ?? '')}`)
-  }
-  for (const result of data.results ?? [])
-    lines.push('', `${result.target}  ${result.key}  ${JSON.stringify(result.payload)}`)
-  return lines
 }
 
 // Help, the Skill and invalid invocations never open the store.
@@ -89,87 +66,79 @@ function author() {
 }
 const desk = () => new Desk(library(), author())
 
-/** Whether a receipt opens right now. A server that just answered certainly does. */
-async function opens(receipt: { ref: string; url: string }) {
-  const { origin } = library()
-  return !receipt.url.startsWith(`${origin}/`) || serving(parseRef(receipt.ref, origin).id)
-}
+const offline = (serving: boolean) => (serving ? [] : ['Not serving. Check ARTIFLUX_PORT or run artiflux serve.'])
 
-/** Never an argument: those end up in the shell history and the process list. */
-async function readToken() {
-  if (!process.stdin.isTTY) return (await text(process.stdin)).trim()
-  process.stderr.write('Token: ')
-  const silent = new Writable({ write: (_chunk, _encoding, done) => done() })
-  const prompt = createInterface({ input: process.stdin, output: silent, terminal: true })
-  const token = await prompt.question('')
-  prompt.close()
-  process.stderr.write('\n')
-  return token.trim()
+function readSkill(path: string) {
+  const dir = join(import.meta.dirname, 'skills/artiflux')
+  requireValue(
+    globSync('**/*.md', { cwd: dir }).includes(normalize(path)),
+    'NOT_FOUND',
+    'Choose a document listed in artiflux skill.',
+  )
+  process.stdout.write(readFileSync(join(dir, path)))
 }
+const guide = program
+  .command('skill')
+  .description('Read the Artiflux agent workflow')
+  .action(() => readSkill('SKILL.md'))
+guide.command('read <path>').description('Read a topic such as references/feedback.md').action(readSkill)
 
-/** Whether the returned link opens right now, from this same store. */
-async function serving(id: string) {
-  const { origin, history } = library()
-  try {
-    const response = await fetch(`${origin}/api/head?ref=${id}`, { signal: AbortSignal.timeout(1500) })
-    return response.ok && ((await response.json()) as { commit: string }).commit === history.head(id)
-  } catch {
-    return false
-  }
-}
-const offline = (serving: boolean) => (serving ? [] : ['Not serving yet. Run: artiflux serve'])
+program
+  .command('stop')
+  .description('Stop the background server for this store')
+  .action(async () => {
+    const stopped = await stop(library())
+    print({ stopped }, () => [stopped ? 'Stopped.' : 'No matching background server.'])
+  })
 
 program
   .command('serve')
   .description('Open the review window for people, until interrupted')
   .action(async () => {
-    const web = join(import.meta.dirname, 'web')
-    requireValue(existsSync(web), 'NOT_BUILT', 'Run pnpm build, then dist/cli.js serve.')
     const { start } = await import('../server/server.ts')
-    const { origin } = library()
-    try {
-      await start(library(), web)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
-      const { host, port } = config().listen
-      throw new Problem('PORT_IN_USE', `${host} port ${port} is taken, perhaps by another artiflux serve.`)
+    const { origin, shared, catalog } = await start({ automatic: Boolean(process.send) })
+    if (process.send) {
+      process.send('listening')
+      process.disconnect()
     }
-    const { shared, catalog } = library()
     print({ url: origin, shared }, () => [
       `Artiflux  ${origin}`,
       ...(shared && !catalog.tokens().length ? ['Nobody can sign in yet. Run: artiflux token add NAME'] : []),
     ])
-    // The server now owns the store and closes it when stopped.
-    lib = undefined
   })
 
 program
   .command('list [query]')
-  .description('Find recent deliveries by name, directory or ID')
-  .action(async (query?: string) => {
-    const data = await desk().list(query)
-    print(data, () => [
-      ...data.artifacts.map((a) =>
+  .description('Find local and known team Artifacts by name, title, work or starting directory, or ID')
+  .option('--size', 'sort by Git disk usage at this store')
+  .option('--trash', 'find removed Artifacts during the 30-day recovery period')
+  .action((query: string | undefined, options: { size?: boolean; trash?: boolean }) => {
+    const data = library().list(query, options)
+    print(data, () =>
+      data.artifacts.map((a) =>
         [
-          a.latest_ref,
-          a.name,
-          `${a.open_annotations} open`,
-          ...('server' in a ? [`on ${a.server}`] : []),
-          a.working_directory ?? '(no directory here)',
-        ].join('  '),
+          a.latest_ref ?? a.name,
+          a.id,
+          a.title,
+          a.server ?? `${a.open_annotations} open`,
+          a.deleted_at && `removed ${a.deleted_at}`,
+          a.bytes === undefined ? '' : `${a.bytes} bytes`,
+          a.working_directory,
+        ]
+          .filter(Boolean)
+          .join('  '),
       ),
-      ...(data.unreachable?.map(({ server, reason }) => `${server} is missing: ${reason}`) ?? []),
-    ])
+    )
   })
 
 program
   .command('preview <dir>')
   .description('Preview the working directory without delivering')
   .action(async (dir: string) => {
-    const { id, ...draft } = library().preview(dir)
-    const data = { ...draft, serving: await serving(id) }
+    const draft = library().preview(dir)
+    const data = { ...draft, serving: await serveLocal(library()) }
     print(data, () => [
-      data.entry,
+      ...data.views.map((v) => v.path),
       ...data.skipped.map((path) => `skipped  ${path}`),
       data.url,
       ...offline(data.serving),
@@ -178,13 +147,27 @@ program
 
 program
   .command('deliver <dir>')
-  .description('Pin a snapshot or reuse the current delivery')
-  .addOption(messageOption('describe this delivery'))
-  .option('--file <path>', 'open this relative file in the returned link')
-  .option('--to <ref>', 'continue this artifact from another directory or machine')
-  .action(async (dir: string, options: { message?: string; file?: string; to?: string }) => {
+  .description(
+    'Deliver a folder and return its stable link and fixed version. Use ~/.artiflux/work/<name> or --name',
+  )
+  .addHelpText(
+    'after',
+    `
+  A single index.canvas, index.html, index.htm, index.md or README.md needs no setup.
+  To choose or order entries, add artiflux.json to the delivery root:
+  {"views":[{"title":"Report","path":"review.md"},{"title":"Prototype","path":"index.html"}]}
+  Send the stable url to readers. Use ref to name this exact delivery.`,
+  )
+  .addOption(messageOption('summarize visible changes on the first line, then add optional review instructions'))
+  .addOption(new Option('--name <name>', 'choose a unique kebab-case name on first delivery').conflicts('to'))
+  .addOption(new Option('--title <title>', 'optional display title on first delivery').conflicts('to'))
+  .option('--to <ref>', 'continue an Artifact, optionally pinning the expected latest version')
+  .action(async (dir: string, options: DeliveryOptions) => {
     const receipt = await desk().deliver(dir, options)
-    const data = { ...receipt, serving: await opens(receipt) }
+    const data = {
+      ...receipt,
+      serving: new URL(receipt.url).origin !== library().origin || (await serveLocal(library())),
+    }
     print(data, () => [
       `${data.ref}  ${data.created ? 'delivered' : 'unchanged'}  ${data.message}`,
       ...data.skipped.map((path) => `skipped  ${path}`),
@@ -195,16 +178,22 @@ program
 
 program
   .command('show <ref> [path...]')
-  .description('Inspect an artifact, delivery or original files')
+  .description(
+    'Inspect an Artifact, restore a missing managed work folder with show NAME, or read fixed originals',
+  )
   .action(async (ref: string, paths: string[]) => {
     const data = await desk().show(ref, paths)
     print(data, () => [
-      `${data.ref}  ${data.message}`,
+      `${data.ref}  ${data.title}  ${data.id}  ${data.message}`,
       data.url,
       `Work: ${data.working_directory ?? '(no directory here)'}${data.undelivered_changes ? '  (undelivered changes)' : ''}`,
       ...(data.versions?.map((v) => `${v.ref}  ${v.author}  ${v.created_at}  ${v.message}`) ?? []),
-      ...(data.files || data.directories ? [] : data.root),
+      ...(data.files || data.directories
+        ? []
+        : [...data.views.map((v) => `View: ${v.title}  ${v.path}`), ...data.root]),
       ...(data.directories?.flatMap((d) => d.entries.map((child) => d.path + child)) ?? []),
+      ...(data.snapshot_directory && !data.files ? [data.snapshot_directory] : []),
+      ...(data.positions?.map((p) => location(positionSummary(p))) ?? []),
       ...(data.screenshot_file ? [data.screenshot_file] : []),
       ...(data.files?.map((f) => f.snapshot_file) ?? []),
     ])
@@ -216,35 +205,28 @@ program
   .addOption(messageOption('new annotation, reply or optional resolution message'))
   .addOption(new Option('--resolve', 'mark a thread as resolved').conflicts('reopen'))
   .option('--reopen', 'return a thread to open')
-  .addOption(
-    new Option('--wait <seconds>', 'return the notes that need your answer as soon as there are any')
-      .conflicts(['message', 'resolve', 'reopen'])
-      .argParser((value) => {
-        if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
-        return Number(value)
-      }),
-  )
   .addHelpText(
     'after',
     `
-  artiflux annotate ID --wait 540
-  artiflux annotate ID@N review.md:5-7 -m 'Why this number?'
-  artiflux annotate 'ID@N#note' --resolve -m 'Verified'`,
+  artiflux annotate night-review          Open notes across versions and latest page results
+  artiflux annotate night-review/note@5   Original quote and full conversation
+  artiflux annotate night-review/v3       All notes on that version
+
+  artiflux annotate night-review/v3 review.md:5-7 -m 'Why this number?'
+  artiflux annotate night-review/note@5 --resolve -m 'Verified'`,
   )
   .action(
     async (
       ref: string,
       target: string | undefined,
-      options: { resolve?: boolean; reopen?: boolean; message?: string; wait?: number },
+      options: { resolve?: boolean; reopen?: boolean; message?: string },
     ) => {
       const action = options.resolve ? 'resolve' : options.reopen ? 'reopen' : undefined
       if (action || options.message) {
         const saved = await desk().annotate({ ref, target, action, message: options.message })
         print(saved, () => [`${saved.note_ref}  ${saved.status}`, saved.url])
       } else {
-        const data = options.wait
-          ? await desk().wait(ref, options.wait, target)
-          : await desk().feedback(ref, target)
+        const data = await desk().feedback(ref, target)
         print(data, () => discussion(data))
       }
     },
@@ -255,54 +237,121 @@ program
   .description('Compare two fixed deliveries of one artifact')
   .action(async (from: string, to: string) => {
     const data = await desk().diff(from, to)
-    print(data, () => [data.url, ...Object.entries(data.changes).map(([p, status]) => `${status}  ${p}`)])
-  })
-
-program
-  .command('publish <id> [server]')
-  .description('Move an artifact with its history and feedback to a server')
-  .option('--yes', 'upload it, instead of showing what would be uploaded')
-  .action(async (id: string, server: string | undefined, options: { yes?: boolean }) => {
-    const data = await desk().publish(id, server, options.yes ?? false)
     print(data, () => [
-      `${data.id}  ${data.published ? 'published to' : 'would be published to'} ${data.server}`,
-      `${data.versions} versions, ${data.annotations} annotations, ${data.latest_bytes} bytes in the latest delivery. All files ever delivered:`,
-      ...data.files.map((path) => `  ${path}`),
-      data.published ? data.url : 'Everyone on that server can read all of it. Add --yes to upload.',
+      `${data.from} → ${data.to}`,
+      ...Object.entries(data.changes).map(([p, status]) => `${status}  ${p}`),
     ])
   })
 
 program
-  .command('remove <id>')
-  .description('Delete an artifact with its history and feedback, also from its server')
-  .action(async (id: string) => {
-    const data = await desk().remove(id)
-    print(data, () => [`${data.id}  removed from ${data.removed_from}`])
+  .command('watch <ref>')
+  .description('Stream new browser feedback without replaying past submissions')
+  .addOption(new Option('--only <type>', 'filter by type').choices(['note', 'reply', 'result']))
+  .option('--once', 'exit after the first matching submission')
+  .option('--timeout <seconds>', 'exit successfully after this many seconds', (value) => {
+    if (!/^[1-9]\d{0,5}$/.test(value)) throw new InvalidArgumentError('Use whole seconds.')
+    return Number(value)
+  })
+  .addHelpText(
+    'after',
+    `
+  artiflux watch night-review --json
+  artiflux watch night-review/v3 --only note --once --timeout 540
+  artiflux watch night-review/note@5 --once
+
+  With --json, stdout contains one JSON object per line. Notes submitted
+  together share one line. Readiness and errors go to stderr.`,
+  )
+  .action(async (ref: string, options: WatchOptions) => {
+    const ready = () => console.error(plain(`Watching ${ref}`))
+    for await (const input of desk().watch(ref, options, ready)) print(input, () => notice(input))
   })
 
-const remote = program.command('remote').description('Servers this machine can publish to')
-remote
-  .command('add <name> <url>')
-  .description('Connect a server, reading its token from the terminal or standard input')
-  .action(async (name: string, url: string) => {
-    const data = await desk().addServer(name, url, await readToken())
-    print(data, () => [`${data.name}  ${data.url}  signed as ${data.signed_as}`])
+program
+  .command('share <artifact> [server]')
+  .description('Preview or confirm sharing the entire history and feedback')
+  .option('--as <name>', 'use this name at both sites on first share')
+  .option('--yes', 'confirm the transfer')
+  .action(async (artifact: string, server: string | undefined, options: { yes?: boolean; as?: string }) => {
+    const data = await desk().share(artifact, server, options)
+    print(data, () =>
+      data.shared
+        ? [data.url]
+        : [
+            `${data.name}  ${data.server}`,
+            data.url,
+            `${data.versions} versions, ${data.annotations} annotations, ${data.results} results. All files ever delivered:`,
+            ...data.files.map((path) => `  ${path}`),
+            'All members can see this history and future deliveries. Add --yes to share.',
+          ],
+    )
   })
-remote
-  .command('list')
-  .description('Show connected servers')
-  .action(() => {
-    const remotes = library()
-      .catalog.remotes()
-      .map(({ name, url, author }) => ({ name, url, author }))
-    print({ remotes }, () => remotes.map((r) => `${r.name}  ${r.url}  ${r.author}`))
+
+for (const verb of ['remove', 'restore']) {
+  const restore = verb === 'restore'
+  program
+    .command(`${verb} <artifacts...>`)
+    .description(
+      restore
+        ? 'Restore Artifacts from the trash at each owning site'
+        : 'Move Artifacts to the trash for 30 days, keeping working directories',
+    )
+    .action(async (refs: string[]) => {
+      const client = desk()
+      const items = []
+      for (const ref of refs) {
+        try {
+          const { id, server, deleted } = await client.trash(ref, restore)
+          items.push({ ref, id, server, deleted_at: deleted === null ? null : new Date(deleted).toISOString() })
+        } catch (error) {
+          process.exitCode = 1
+          items.push({
+            ref,
+            error: {
+              code: error instanceof Problem ? error.code : 'FAILED',
+              message: error instanceof Error ? error.message : String(error),
+            },
+          })
+        }
+      }
+      const results = { items }
+      print(results, () =>
+        results.items.map((item) =>
+          item.error
+            ? `${item.ref}  ${item.error.code}  ${item.error.message}`
+            : `${item.ref}  ${restore ? 'restored' : 'in trash for 30 days'}  ${item.server ?? 'local'}`,
+        ),
+      )
+    })
+}
+
+program
+  .command('login [url]')
+  .description('Authorize this device or list signed-in sites')
+  .option('--token', 'read a token from standard input')
+  .action(async (url: string | undefined, options: { token?: boolean }) => {
+    if (!url) {
+      requireValue(!options.token, 'USAGE', 'Specify the server URL.')
+      const servers = library()
+        .catalog.remotes()
+        .map(({ url, author }) => ({ url, author }))
+      print({ servers }, () => servers.map((s) => `${s.url}  ${s.author}`))
+      return
+    }
+    const data = await desk().login(
+      url,
+      options.token ? (await text(process.stdin)).trim() : await deviceToken(url),
+    )
+    print(data, () => [`${data.url}  signed as ${data.signed_as}`])
   })
-remote
-  .command('remove <name>')
-  .description('Forget a server and its token')
-  .action((name: string) => {
-    library().catalog.removeRemote(name)
-    print({ name }, () => [`${name}  forgotten`])
+
+program
+  .command('logout <host>')
+  .description('Forget this login and keep Artifact references')
+  .action((host: string) => {
+    const { url } = desk().server(host)
+    library().catalog.logout(url)
+    print({ url }, () => [`${url}  signed out`])
   })
 
 const token = program.command('token').description('On a shared server: who can sign in')
@@ -336,8 +385,11 @@ try {
   else {
     const code = error instanceof Problem ? error.code : error instanceof CommanderError ? 'USAGE' : 'FAILED'
     const message = error instanceof Error ? error.message : String(error)
-    if (process.argv.includes('--json')) console.log(JSON.stringify({ error: { code, message } }))
-    else console.error(plain(`${code}: ${message}`))
+    if (program.opts().json) {
+      const output = JSON.stringify({ error: { code, message } })
+      if (program.args[0] === 'watch') console.error(output)
+      else console.log(output)
+    } else console.error(plain(`${code}: ${message}`))
     process.exitCode = code === 'USAGE' ? 2 : 1
   }
 } finally {

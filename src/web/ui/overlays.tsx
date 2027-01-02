@@ -2,6 +2,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ReactNode } from 'react'
+import { space } from './tokens.ts'
 
 export function Tool({
   label,
@@ -9,10 +10,10 @@ export function Tool({
   ...props
 }: Tooltip.Trigger.Props & { label: string; hint?: ReactNode }) {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root disabled={hint === null}>
       <Tooltip.Trigger type={props.render ? undefined : 'button'} className="icon" aria-label={label} {...props} />
       <Tooltip.Portal>
-        <Tooltip.Positioner sideOffset={6} collisionPadding={8}>
+        <Tooltip.Positioner sideOffset={space(6)} collisionPadding={space(8)}>
           <Tooltip.Popup role="tooltip" className="hint">
             {hint}
           </Tooltip.Popup>
@@ -25,6 +26,8 @@ export function Tool({
 export function Picker({
   label,
   value,
+  sideOffset = 7,
+  initialFocus,
   className,
   trigger,
   children,
@@ -32,6 +35,8 @@ export function Picker({
   label: string
   /** What the trigger shows, so its accessible name can include it. */
   value?: string
+  sideOffset?: number
+  initialFocus?: Popover.Popup.Props['initialFocus']
   className: string
   trigger: ReactNode
   children: ReactNode
@@ -42,8 +47,8 @@ export function Picker({
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={7} collisionPadding={10}>
-          <Popover.Popup aria-label={label} className="options">
+        <Popover.Positioner align="start" sideOffset={space(sideOffset)} collisionPadding={space(10)}>
+          <Popover.Popup aria-label={label} className="options" initialFocus={initialFocus}>
             {children}
           </Popover.Popup>
         </Popover.Positioner>
@@ -57,17 +62,24 @@ export const PickerItem = Popover.Close
 export function Dialog({
   label,
   busy,
+  open = true,
   onClose,
+  onClosed,
   children,
 }: {
   label: string
   busy: boolean
+  open?: boolean
   onClose: () => void
+  onClosed?: () => void
   children: ReactNode
 }) {
   return (
     <BaseDialog.Root
-      open
+      open={open}
+      onOpenChangeComplete={(visible) => {
+        if (!visible) onClosed?.()
+      }}
       onOpenChange={(open, event) => {
         if (busy) event.cancel()
         else if (!open) onClose()

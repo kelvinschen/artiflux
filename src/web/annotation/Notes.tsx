@@ -1,27 +1,31 @@
-import { ChevronRight, Eye, EyeOff, MessageSquareDashed, PanelRightClose } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Check, Eye, EyeOff, ListFilter, MessageSquareDashed, PanelRightClose, X } from 'lucide-react'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PageResult } from '../../core/model.ts'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import type { Revision } from '../../core/model.ts'
+import { errorMessage, resolved } from '../client.ts'
 import { Resize } from '../Resize.tsx'
-import { Button, Tabs, Tool } from '../ui/index.tsx'
-import { type Note, signature } from './note.ts'
-import { Remark } from './Remark.tsx'
-import { Thread } from './Thread.tsx'
+import { Button, Picker, PickerItem, Tool } from '../ui/index.tsx'
+import { type Note, pageName, sourceName } from './note.ts'
+import { Remark, Staged } from './Remark.tsx'
+import { Discussion, Resolved } from './Resolved.tsx'
+import type { Batch } from './useBatch.ts'
 import './Notes.css'
 
 interface Props {
   /** The delivery that new remarks are about. */
-  reference: string
-  files: ReadonlySet<string>
-  notes: Note[]
+  view: Revision
+  batch: Batch
+  scope: string
+  arrivals: { id: string }[]
   pending: Note[]
-  results?: PageResult[]
   file: string
-  comparing: boolean
-  selected?: string
-  /** A file, or a folder ending with a slash, whose open notes to show. */
-  reveal?: { path: string }
+  source?: string
+  onSource: (source?: string) => void
+  selected?: Note
+  reveal?: string
+  scroll?: number
   showPins: boolean
   editor?: ReactNode
   onPins: () => void
@@ -30,7 +34,6 @@ interface Props {
 }
 
 const hidden = { opacity: 0, x: 18 }
-const open = (notes: Note[]) => notes.filter((n) => n.status === 'open')
 
 /** Unfold at once, since what follows scrolls to a place inside. */
 function unfold(group: HTMLDetailsElement) {
@@ -40,94 +43,88 @@ function unfold(group: HTMLDetailsElement) {
   group.style.removeProperty('--expand')
 }
 
-/** Keep a title that stuck to the top in view while its group folds beneath it. */
-function hold(group: HTMLDetailsElement) {
-  if (group.open) return
-  group.firstElementChild!.scrollIntoView({ block: 'nearest' })
-  if (getComputedStyle(group, '::details-content').contentVisibility === 'visible')
-    requestAnimationFrame(() => hold(group))
-}
-
 export function Notes({
-  reference,
-  files,
-  notes,
+  view,
+  batch,
+  scope,
+  arrivals,
   pending,
-  results,
   file,
-  comparing,
+  source,
+  onSource,
   selected,
   reveal,
+  scroll,
   showPins,
   editor,
   onPins,
   onClose,
   onFocus,
 }: Props) {
-  const [whole, setWhole] = useState(false)
+  const { data: history = [], error } = useQuery(resolved(scope))
+  const [jump, setJump] = useState(reveal)
   const panel = useRef<HTMLElement>(null)
   const present = useIsPresent()
-  // What earlier deliveries left open still concerns this one.
-  const all = [...notes, ...pending.filter((p) => !notes.some((n) => n.id === p.id))]
-  const here = all.filter((n) => n.target === file)
-  const groups = [...Map.groupBy(all, (n) => n.target ?? '')].sort(([a], [b]) => a.localeCompare(b))
-  const shownResults = results?.filter((r) => whole || r.target === file)
-  const [sent, setSent] = useState<string>()
-  useEffect(() => {
-    if (editor) setWhole(false)
-  }, [Boolean(editor)])
-  /** Bring a note into view, with the other files if it is not about this one. */
-  function lead(id?: string) {
+  useLayoutEffect(() => {
+    if (scroll) panel.current?.querySelector('.discussion')?.scrollTo(0, scroll)
+  }, [])
+  const [rows, setRows] = useState(() => pending.map((note) => ({ note, held: false })))
+  // A reply can close the very card being read or edited. Keep that card and its editor in place.
+  useLayoutEffect(() => {
+    const live = new Set(pending.map((n) => n.id))
+    const container = panel.current!.querySelector('.discussion')!.getBoundingClientRect()
+    const keep = rows.filter(({ note, held }) => {
+      if (live.has(note.id)) return false
+      const node = panel.current!.querySelector(`[data-note="${note.id}"]`)
+      if (!node) return false
+      if (node.querySelector('textarea')) return true
+      if (!held && !arrivals.some((r) => r.id === note.id)) return false
+      const box = node.getBoundingClientRect()
+      return box.bottom > container.top && box.top < container.bottom
+    })
+    setRows([...pending.map((note) => ({ note, held: false })), ...keep.map(({ note }) => ({ note, held: true }))])
+  }, [pending])
+  const held = new Set(rows.filter((r) => r.held).map((r) => r.note.id))
+  const matches = (note: { target?: string }) => !source || note.target === source
+  const visible = rows
+    .map((r) => r.note)
+    .filter(matches)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || Number(b.id) - Number(a.id))
+  const openIds = new Set(visible.map((n) => n.id))
+  const closed = history.filter((item) => matches(item) && !openIds.has(item.id))
+  const sources = new Map<string, string>()
+  for (const note of [...pending, ...history]) {
+    if (note.target && !sources.has(note.target))
+      sources.set(note.target, view.views.find((v) => v.path === note.target)?.title ?? sourceName(note)!)
+  }
+  const sourceTitle = source && (sources.get(source) ?? pageName(view, source))
+  const active = selected?.status === 'resolved' && matches(selected) ? selected : undefined
+  const { sent } = batch
+  function filter(path?: string) {
+    if (source === path) return
+    if (held.size) setRows(pending.map((note) => ({ note, held: false })))
+    onSource(path)
+    setJump(undefined)
+    panel.current?.querySelector('.discussion')?.scrollTo(0, 0)
+  }
+  function lead(id?: string, reply = false) {
     if (!id || editor) return
-    if (!whole && !here.some((n) => n.id === id) && all.some((n) => n.id === id)) return setWhole(true)
     const node = panel.current!.querySelector(`[data-note="${CSS.escape(id)}"]`)
     if (!node) return
     for (let group = node.closest('details'); group; group = group.parentElement?.closest('details') ?? null)
       unfold(group)
-    node.scrollIntoView({ block: 'nearest' })
+    if (reply) {
+      const latest = Array.from(node.querySelectorAll('.reply')).at(-1) ?? node
+      latest.scrollIntoView({ block: 'center' })
+      latest.classList.add('arrived')
+      setJump(undefined)
+    } else node.scrollIntoView({ block: 'nearest' })
   }
-  useLayoutEffect(() => lead(selected), [selected, whole, Boolean(editor)])
-  useLayoutEffect(() => lead(sent), [sent, whole])
   useLayoutEffect(() => {
-    if (reveal) setWhole(reveal.path.endsWith('/'))
-  }, [reveal])
-  useLayoutEffect(() => {
-    if (!reveal || !whole) return
-    const groups = panel.current!.querySelectorAll<HTMLDetailsElement>(
-      `.note-group:has(> summary[title^="${CSS.escape(reveal.path)}"])`,
-    )
-    groups.forEach(unfold)
-    groups[0]?.scrollIntoView({ block: 'start' })
-  }, [reveal, whole])
-  function show(n: Note) {
-    const version = `#${n.ref.split('@')[1]}`
-    return (
-      <Thread
-        key={n.id}
-        note={n}
-        active={n.id === selected}
-        badge={!notes.includes(n) ? `来自 ${version}` : comparing ? version : n.number}
-        onFocus={onFocus}
-      />
-    )
-  }
-  function cards(items: Note[]) {
-    const closed = items.filter((n) => n.status === 'resolved')
-    return (
-      <>
-        <AnimatePresence initial={false}>{open(items).map(show)}</AnimatePresence>
-        {!!closed.length && (
-          <details className="closed">
-            <summary>
-              <ChevronRight className="disclosure" />
-              已解决 · {closed.length}
-            </summary>
-            {closed.map(show)}
-          </details>
-        )}
-      </>
-    )
-  }
+    if (selected?.status === 'open') lead(selected.id)
+  }, [selected?.id, Boolean(editor)])
+  useLayoutEffect(() => lead(sent), [sent])
+  const arrival = jump ? { id: jump, show: () => lead(jump, true) } : undefined
   return (
     <m.aside
       ref={panel}
@@ -138,17 +135,47 @@ export function Notes({
       animate={{ opacity: 1, x: 0 }}
       exit={hidden}
     >
-      <Tabs.Root className="scope" value={whole ? 'all' : 'file'} onValueChange={(v) => setWhole(v === 'all')}>
-        <Resize label="调整标注栏宽度" name="--notes-width" edge="left" min={280} share={0.45} />
+      <div className="scope">
+        <Resize />
         <div className="between notes-head">
-          <Tabs.List className="switch" aria-label="标注范围">
-            <Tabs.Tab value="file">当前文件 {open(here).length}</Tabs.Tab>
-            <Tabs.Tab value="all" disabled={Boolean(editor)}>
-              全部文件 {open(all).length}
-            </Tabs.Tab>
-            <Tabs.Indicator className="switch-indicator" />
-          </Tabs.List>
+          <h2>
+            标注 <small title="未解决">{pending.filter(matches).length}</small>
+          </h2>
+          {source && (
+            <Button
+              className="source-chip"
+              onClick={() => filter()}
+              aria-label={`清除来源筛选 ${sourceTitle}`}
+              title={sourceTitle}
+            >
+              <span className="truncate">{sourceTitle}</span>
+              <X />
+            </Button>
+          )}
           <div className="tools">
+            {sources.size > 1 && (
+              <Picker className="icon" label="按来源筛选" trigger={<ListFilter />}>
+                <PickerItem className="option" aria-current={!source || undefined} onClick={() => filter()}>
+                  <span className="truncate">全部标注</span>
+                  {!source && <Check />}
+                </PickerItem>
+                {Array.from(sources)
+                  .sort(([a], [b]) => Number(b === file) - Number(a === file))
+                  .map(([path, name]) => (
+                    <PickerItem
+                      key={path}
+                      className="option"
+                      aria-current={source === path || undefined}
+                      title={path}
+                      onClick={() => filter(path)}
+                    >
+                      <span className="truncate">{name}</span>
+                      {path === file && <small>当前页</small>}
+                      {source === path && <Check />}
+                    </PickerItem>
+                  ))}
+              </Picker>
+            )}
             <Tool label={showPins ? '隐藏标记' : '显示标记'} onClick={onPins} aria-pressed={showPins}>
               {showPins ? <Eye /> : <EyeOff />}
             </Tool>
@@ -157,55 +184,46 @@ export function Notes({
             </Tool>
           </div>
         </div>
-        <Tabs.Panel className="discussion" key={String(whole)} value={whole ? 'all' : 'file'}>
+        <section
+          className="discussion"
+          aria-label="标注列表"
+          onScroll={({ currentTarget }) => {
+            const title = currentTarget.querySelector<HTMLElement>('.resolved > summary')
+            title?.style.setProperty('--fold-offset', `${currentTarget.scrollTop}px`)
+          }}
+        >
           {editor}
-          {!editor && !(whole ? all : here).length && (
+          <Staged view={view} batch={batch} />
+          <AnimatePresence initial={false}>
+            {visible.map((n) => (
+              <Discussion
+                key={n.id}
+                note={n}
+                reference={held.has(n.id) ? n.note_ref : undefined}
+                active={n.id === selected?.id}
+                onShow={arrival?.id === n.id ? arrival.show : undefined}
+                badge={n.id}
+                onFocus={onFocus}
+              />
+            ))}
+          </AnimatePresence>
+          {error && <p role="alert">{errorMessage(error)}</p>}
+          <Resolved
+            key={source}
+            items={closed}
+            destination={arrival ?? (active && { id: active.id, note: active, show: () => lead(active.id) })}
+            onFocus={onFocus}
+          />
+          {!editor && !batch.staged.length && !visible.length && !closed.length && !error && (
             <div className="empty">
               <MessageSquareDashed />
-              {whole ? '还没有标注' : '这个文件还没有标注'}
+              还没有标注
               <small className="tip">按 A 或点画面下方的按钮选中内容，也可以在下面直接写</small>
-              {!whole && !!open(all).length && (
-                <Button className="elsewhere" onClick={() => setWhole(true)}>
-                  查看全部文件的 {open(all).length} 条
-                </Button>
-              )}
             </div>
           )}
-          {whole
-            ? groups.map(([path, items]) => (
-                <details className="note-group" key={path} open onToggle={(e) => hold(e.currentTarget)}>
-                  <summary title={path || '整个版本'}>
-                    <ChevronRight className="disclosure" />
-                    <span className="truncate">{path || '整个版本'}</span>
-                    <small>{open(items).length || ''}</small>
-                  </summary>
-                  {cards(items)}
-                </details>
-              ))
-            : cards(here)}
-          {!!shownResults?.length && (
-            <section className="results">
-              <h3>页面结果</h3>
-              {shownResults.map((r) => (
-                <details key={r.id}>
-                  <summary>
-                    <ChevronRight className="disclosure" />
-                    {r.key} · {r.target}
-                  </summary>
-                  <small className="signature">{signature(r)}</small>
-                  <pre>{JSON.stringify(r.payload, null, 2)}</pre>
-                </details>
-              ))}
-            </section>
-          )}
-        </Tabs.Panel>
-        <Remark
-          reference={reference}
-          file={!whole && files.has(file) ? file : undefined}
-          hidden={Boolean(editor)}
-          onSaved={setSent}
-        />
-      </Tabs.Root>
+        </section>
+        {!editor && <Remark view={view} file={file} batch={batch} />}
+      </div>
     </m.aside>
   )
 }

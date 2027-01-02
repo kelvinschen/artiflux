@@ -2,7 +2,7 @@ import type { Position } from '../../core/model.ts'
 
 const trim = (s: string) => s.trim().slice(0, 2048)
 const blocks = '[data-block]'
-export const selectable = '[data-block],[data-source],[data-pointer],tr[data-record] td'
+export const selectable = '[data-block],img[data-image],[data-source],[data-pointer],tr[data-record] td'
 
 function cellAddress(cell: HTMLTableCellElement) {
   const row = cell.parentElement as HTMLTableRowElement
@@ -56,7 +56,7 @@ export function sourceSpan(start: HTMLElement, end: HTMLElement, commit = false)
 function sourceLine(block: HTMLElement, at: number, last: boolean) {
   const from = Number(block.dataset.block),
     to = Number(block.dataset.end)
-  if (block.localName !== 'pre' || block.querySelector('details')) return last ? to : from
+  if (block.localName !== 'pre') return last ? to : from
   const text = block.textContent
   const breaks = (s: string) => s.split('\n').length - 1
   const fence = to - from > breaks(text.replace(/\n$/, '')) ? 1 : 0
@@ -81,6 +81,16 @@ export function pick(start: HTMLElement): Position | undefined {
   const range = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : undefined
   const prose = start.closest('.prose')
   if (!prose || (!range && start === prose)) return
+  if (!range && start instanceof HTMLImageElement) {
+    return {
+      type: 'markdown_image',
+      line: Number(start.dataset.imageLine),
+      end_line: Number(start.dataset.end),
+      column: Number(start.dataset.column),
+      image: start.dataset.image!,
+      alt: trim(start.alt),
+    }
+  }
   const inside = range && prose.contains(range.commonAncestorContainer)
   if (range) {
     if (!range.intersectsNode(prose)) return
@@ -120,6 +130,13 @@ function textPoint(block: Element, index: number) {
 }
 
 export function locateSpot(root: HTMLElement, p: Position) {
+  if (p.type === 'markdown_image') {
+    const node = root.querySelector<HTMLImageElement>(
+      `img[data-image-line="${p.line}"][data-column="${p.column}"]`,
+    )
+    if (node?.dataset.image === p.image) return { node, rect: node.getBoundingClientRect() }
+    return
+  }
   if (p.type === 'markdown') {
     const list = root.querySelectorAll<HTMLElement>(blocks)
     const first = list[p.block],
@@ -135,8 +152,13 @@ export function locateSpot(root: HTMLElement, p: Position) {
   }
   if (p.type === 'source') {
     const lines = root.querySelector('.source-lines')?.children
-    const first = lines?.[p.line - 1],
-      last = lines?.[p.end_line - 1]
+    const hits = !lines
+      ? Array.from(root.querySelectorAll<HTMLElement>('[data-block],[data-line]')).filter(
+          ({ dataset }) => Number(dataset.block ?? dataset.line) <= p.end_line && Number(dataset.end) >= p.line,
+        )
+      : undefined
+    const first = lines?.[p.line - 1] ?? hits?.[0],
+      last = lines?.[p.end_line - 1] ?? hits?.at(-1)
     if (!first || !last) return
     const a = first.getBoundingClientRect(),
       b = last.getBoundingClientRect()

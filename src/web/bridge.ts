@@ -1,37 +1,68 @@
-import { dequal } from 'dequal/lite'
-import type { Position } from '../core/model.ts'
-import { capture } from './capture.ts'
-import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
+import { markShortcut } from './annotation/surface.ts'
+import { exitFocusShortcut, gestures } from './canvas/gestures.ts'
+import { capture, elementShot } from './capture.ts'
+import type { HostMessage, HostMessages, HtmlAnchor, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
 let enabled = false
+let canvas: HostMessages['mode']['canvas']
+let releaseGestures: (() => void) | undefined
 let pinned = false
 let ink: string
+let radius: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
-let pending: ((saved: boolean) => void) | undefined
+const crosshair = document.createElement('style')
+crosshair.dataset.artifluxOverlay = ''
+crosshair.textContent = 'html,body,body *{cursor:crosshair!important;touch-action:none!important}'
 const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
-function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type]) {
-  parent.postMessage({ ...data, type: `artiflux:${type}` }, '*')
+function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type], ...ports: MessagePort[]) {
+  parent.postMessage({ ...data, type: `artiflux:${type}` }, '*', ports)
 }
 
-// An opaque origin has no storage, and touching it throws. Pages commonly read a theme before anything else.
+// An opaque frame cannot use the host's Storage. The first script needs a synchronous snapshot.
+const initial = window.name.startsWith('artiflux:') ? window.name.slice(9) : '[]'
+window.name = ''
+const shared = new Map<string, string>(JSON.parse(initial))
+function apply(values: Map<string, string>, key: string | null, value: string | null) {
+  if (key === null) values.clear()
+  else if (value === null) values.delete(key)
+  else values.set(key, value)
+}
 for (const name of ['localStorage', 'sessionStorage']) {
-  const store: Record<string, string> = Object.create({
-    getItem: (key: string) => (Object.hasOwn(store, key) ? store[key] : null),
-    setItem(key: string, value: unknown) {
-      store[key] = String(value)
-    },
-    removeItem(key: string) {
-      delete store[key]
-    },
-    clear() {
-      for (const key of Object.keys(store)) delete store[key]
-    },
-    key: (index: number) => Object.keys(store)[index] ?? null,
+  const local = name === 'localStorage'
+  const values = local ? shared : new Map<string, string>()
+  function update(key: string | null, value: string | null) {
+    if (key === null ? !values.size : (values.get(key) ?? null) === value) return
+    apply(values, key, value)
+    if (local) send('storage', { key, value })
+  }
+  const storage = {
+    getItem: (key: string) => values.get(String(key)) ?? null,
+    setItem: (key: string, value: unknown) => update(String(key), String(value)),
+    removeItem: (key: string) => update(String(key), null),
+    clear: () => update(null, null),
+    key: (index: number) => Array.from(values.keys())[index] ?? null,
     get length() {
-      return Object.keys(store).length
+      return values.size
+    },
+  }
+  const store = new Proxy(Object.create(storage), {
+    get: (object, key) => (key in object ? object[key] : values.get(String(key))),
+    set(_, key, value) {
+      storage.setItem(String(key), value)
+      return true
+    },
+    deleteProperty(_, key) {
+      storage.removeItem(String(key))
+      return true
+    },
+    ownKeys: () => [...values.keys()],
+    getOwnPropertyDescriptor(_, key) {
+      if (values.has(String(key)))
+        return { configurable: true, enumerable: true, writable: true, value: values.get(String(key)) }
+      return undefined
     },
   })
   Object.defineProperty(window, name, { value: store })
@@ -50,13 +81,25 @@ window.addEventListener(
   true,
 )
 // Links can move this frame to another page of the delivery. Notes must name the page on screen.
-send('page', { url: location.href })
+let reported = location.href
+send('page', { url: reported })
+function reportRoute() {
+  if (!canvas || location.href === reported || location.pathname !== new URL(reported).pathname) return
+  reported = location.href
+  send('page', { url: reported })
+}
+window.addEventListener('hashchange', reportRoute)
+window.addEventListener('popstate', reportRoute)
+window.addEventListener('scroll', () => send('scroll', { top: window.scrollY, left: window.scrollX }))
 window.addEventListener('click', (e) => {
   const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
   if (!link || enabled || e.defaultPrevented || !/^(https?|mailto):/.test(link.protocol)) return
   if (!link.href.startsWith(delivery)) {
     e.preventDefault()
     send('blocked', { url: link.href })
+  } else if (link.pathname !== location.pathname && !link.hasAttribute('download')) {
+    e.preventDefault()
+    send('link', { url: link.href })
   } else if (link.target && link.target !== '_self') {
     e.preventDefault()
     location.href = link.href
@@ -73,7 +116,7 @@ function pointAt(box?: DOMRect) {
   highlight.dataset.artifluxOverlay = ''
   highlight.setAttribute('aria-hidden', 'true')
   highlight.style.cssText = `position:fixed;pointer-events:none;z-index:2147483647;left:${x}px;top:${y}px;
-   width:${width}px;height:${height}px;outline:2px solid ${ink};background:color-mix(in srgb,${ink} 9%,transparent);border-radius:4px;`
+   width:${width}px;height:${height}px;outline:2px solid ${ink};background:color-mix(in srgb,${ink} 9%,transparent);border-radius:${radius};`
   if (!highlight.isConnected) document.documentElement.append(highlight)
 }
 
@@ -108,8 +151,7 @@ function quoteOf(el: Element) {
   return (text.trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
 }
 
-function find(spot: Position) {
-  if (!('selector' in spot) || !spot.selector) return
+function find(spot: HtmlAnchor) {
   try {
     const el = document.querySelector(spot.selector)
     // A region is placed by its container's box, whose text may include a clock or a counter.
@@ -118,7 +160,7 @@ function find(spot: Position) {
   return undefined
 }
 
-function region(el: Element, spot: Position) {
+function region(el: Element, spot: HtmlAnchor) {
   const box = el.getBoundingClientRect()
   if (spot.type !== 'region') return box
   const r = spot.rect
@@ -131,12 +173,7 @@ function region(el: Element, spot: Position) {
 }
 
 let pins: HostMessages['pins']['pins'] = []
-let visiblePins = pins
-function matchPins() {
-  visiblePins = pins.filter(({ spot }) => spot && 'selector' in spot && dequal(spot.context, context))
-  schedule()
-}
-let selected: Position | undefined
+let selected: HtmlAnchor | undefined
 let drag: { x: number; y: number; el: Element } | undefined
 let epoch = 0
 let frame = 0
@@ -147,18 +184,17 @@ function draw() {
     pointAt(el ? region(el, selected) : undefined)
   } else if (!pinned && !drag) pointAt()
   for (const marker of document.querySelectorAll('[data-artiflux-pin]')) marker.remove()
-  for (const pin of visiblePins) {
-    if (!pin.spot) continue
+  for (const pin of pins) {
     const el = find(pin.spot)
     if (!el) continue
     const { left, top } = region(el, pin.spot)
     if (top < -20 || top > innerHeight) continue
     const button = document.createElement('button')
-    button.setAttribute('aria-label', `标注 ${pin.number}`)
+    button.setAttribute('aria-label', `标注 ${pin.id}`)
     button.dataset.artifluxOverlay = ''
     button.dataset.artifluxPin = pin.id
-    button.textContent = String(pin.number)
-    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:99px;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
+    button.textContent = pin.id
+    button.style.cssText = `all:initial;box-sizing:border-box;cursor:pointer;position:fixed;display:grid;place-items:center;top:${Math.max(2, top - 8)}px;left:${Math.max(2, left - 17)}px;z-index:2147483647;background:${ink};border-radius:50%;color:white;font:600 11px system-ui;width:24px;height:24px;box-shadow:0 0 0 2px white,0 2px 6px #0003`
     button.onclick = () => send('pin', { id: pin.id })
     document.documentElement.append(button)
   }
@@ -170,31 +206,58 @@ function schedule() {
 window.addEventListener('message', (event) => {
   if (event.source !== parent || !event.data) return
   const data = event.data as HostMessage
-  if (data.type === 'artiflux:mode') {
+  if (data.type === 'artiflux:storage') {
+    const oldValue = data.key === null ? null : (shared.get(data.key) ?? null)
+    apply(shared, data.key, data.value)
+    window.dispatchEvent(new StorageEvent('storage', { key: data.key, oldValue, newValue: data.value }))
+  } else if (data.type === 'artiflux:scroll') window.scrollTo(data)
+  else if (data.type === 'artiflux:mode') {
+    if (data.canvas !== canvas) {
+      releaseGestures?.()
+      canvas = data.canvas
+      releaseGestures =
+        canvas === 'overview'
+          ? gestures(document.documentElement, (gesture) => send('gesture', { gesture }), cancelDrag)
+          : undefined
+    }
     ink = data.ink
+    radius = data.radius
     enabled = Boolean(data.enabled)
-    if (!enabled) cursor = undefined
+    if (enabled) {
+      reportRoute()
+      document.head.append(crosshair)
+    } else crosshair.remove()
+    if (!enabled) {
+      cursor = undefined
+      lent?.removeAttribute('tabindex')
+      lent = undefined
+    }
     epoch++
     pinned = false
     selected = undefined
     drag = undefined
     pointAt()
     if (data.keys) step(0)
+  } else if (data.type === 'artiflux:capture' && canvas && event.ports[0]) {
+    const port = event.ports[0]
+    void capture({ rect: DOMRect.fromRect(data.rect) })
+      .catch(() => undefined)
+      .then((png) => {
+        port.postMessage(png)
+        port.close()
+      })
   } else if (data.type === 'artiflux:focus') {
     focus(data.spot, ++epoch, performance.now() + 2000)
   } else if (data.type === 'artiflux:pins') {
     pins = data.pins
     ink = data.ink
-    matchPins()
-  } else if (data.type === 'artiflux:answer') {
-    pending?.(data.saved === true)
-    pending = undefined
+    schedule()
   }
 })
 // The page may still be rendering when the reviewer returns to a note.
-function focus(data: Position, attempt: number, deadline: number) {
+function focus(data: HtmlAnchor, attempt: number, deadline: number) {
   if (epoch !== attempt) return
-  const el = dequal('context' in data ? data.context : undefined, context) ? find(data) : undefined
+  const el = find(data)
   if (!el) {
     if (performance.now() > deadline) send('miss', {})
     else setTimeout(() => focus(data, attempt, deadline), 100)
@@ -247,17 +310,18 @@ function step(by: number) {
   pointAt(next.getBoundingClientRect())
 }
 function rect(e: PointerEvent) {
-  const x = Math.max(0, Math.min(innerWidth, e.clientX)),
-    y = Math.max(0, Math.min(innerHeight, e.clientY))
+  const x = canvas === 'overview' ? e.clientX : Math.max(0, Math.min(innerWidth, e.clientX)),
+    y = canvas === 'overview' ? e.clientY : Math.max(0, Math.min(innerHeight, e.clientY))
   return new DOMRect(Math.min(drag!.x, x), Math.min(drag!.y, y), Math.abs(x - drag!.x), Math.abs(y - drag!.y))
 }
 window.addEventListener(
   'pointerdown',
   (e) => {
     const el = target(e)
-    if (!el || e.button !== 0) return
+    if (!el || e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
     e.stopImmediatePropagation()
+    if (canvas) window.focus()
     drag = { x: e.clientX, y: e.clientY, el }
     el.setPointerCapture(e.pointerId)
   },
@@ -269,39 +333,54 @@ window.addEventListener(
     const el = target(e)
     if (!el) return
     const box = drag && rect(e)
+    if (canvas === 'overview' && box) {
+      pointAt()
+      send('gesture', { gesture: { kind: 'box', ...box.toJSON(), done: false } })
+      return
+    }
     pointAt(box && box.width > 4 && box.height > 4 ? box : el.getBoundingClientRect())
   },
   true,
 )
-window.addEventListener('pointercancel', () => {
+function cancelDrag() {
+  if (canvas === 'overview' && drag)
+    send('gesture', { gesture: { kind: 'box', x: 0, y: 0, width: 0, height: 0, done: true } })
   drag = undefined
   pointAt()
-})
+}
+window.addEventListener('pointercancel', cancelDrag)
 window.addEventListener('pointerout', (e) => {
   if (!pinned && !drag && !e.relatedTarget) pointAt()
 })
 window.addEventListener(
   'pointerup',
   (e) => {
-    if (!enabled || !drag || pinned) return
+    if (!enabled || !drag || pinned || !e.isPrimary || e.button !== 0) return
     e.preventDefault()
     e.stopImmediatePropagation()
     const { el } = drag
     const box = rect(e)
     drag = undefined
-    void choose(el, e.clientX, e.clientY, box)
+    if (canvas === 'overview' && box.width >= 5 && box.height >= 5) {
+      const { port1, port2 } = new MessageChannel()
+      const attempt = epoch
+      port1.onmessage = ({ data }) => {
+        port1.close()
+        if (data && epoch === attempt) void choose(el, e.clientX, e.clientY, box)
+      }
+      send('gesture', { gesture: { kind: 'box', ...box.toJSON(), done: true } }, port2)
+    } else void choose(el, e.clientX, e.clientY, box)
   },
   true,
 )
 async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
   const crop = box.width >= 5 && box.height >= 5
-  if (crop)
-    while (el.parentElement) {
-      const b = el.getBoundingClientRect()
-      if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
-      el = el.parentElement
-    }
-  const r = el.getBoundingClientRect()
+  let r = el.getBoundingClientRect()
+  while (crop && el.parentElement) {
+    if (r.left <= box.left && r.top <= box.top && r.right >= box.right && r.bottom >= box.bottom) break
+    el = el.parentElement
+    r = el.getBoundingClientRect()
+  }
   if (!r.width || !r.height) return
   const area = crop ? box : r
   const clip = (v: number) => Math.min(1, Math.max(0, v))
@@ -309,8 +388,6 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
     ? {
         type: 'region' as const,
         selector: selectorFor(el),
-        quote: quoteOf(el),
-        context,
         rect: {
           x: clip((box.x - r.x) / r.width),
           y: clip((box.y - r.y) / r.height),
@@ -319,20 +396,23 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
         },
         viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
       }
-    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el), context }
+    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el) }
   selected = spot
   pinned = true
   pointAt(area)
   const attempt = ++epoch
-  const png = crop ? await capture(box).catch(() => undefined) : undefined
-  if (attempt === epoch)
-    send('pick', {
-      ...spot,
-      x,
-      y,
-      box: area.toJSON(),
-      png,
-    })
+  const pick = { ...spot, context, x, y, box: area.toJSON() }
+  if (crop) {
+    const png = await capture({ rect: box }).catch(() => undefined)
+    if (attempt === epoch) send('pick', { ...pick, png })
+    return
+  }
+  // The editor opens immediately. A staged note still owns its image after the next pick.
+  const { port1, port2 } = new MessageChannel()
+  send('pick', pick, port2)
+  const png = await capture(elementShot(el, r, x, y, ink)).catch(() => undefined)
+  port1.postMessage(png)
+  port1.close()
 }
 window.addEventListener(
   'click',
@@ -346,19 +426,30 @@ window.addEventListener(
 )
 window.addEventListener('scroll', schedule, true)
 window.addEventListener('resize', schedule)
+window.addEventListener('keydown', (e) => {
+  if (canvas === 'focused' && !enabled && exitFocusShortcut(e)) send('gesture', { gesture: { kind: 'escape' } })
+})
 window.addEventListener(
   'keydown',
   (e) => {
-    if (!enabled) return
+    if (!enabled) {
+      if (canvas && markShortcut(e)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        send('gesture', { gesture: { kind: 'mark' } })
+      }
+      return
+    }
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && drag) cancelDrag()
+    else if (e.key === 'Escape' || markShortcut(e)) {
       epoch++
       send('cancel', {})
     } else if (!pinned && by) step(by)
     else if (!pinned && e.key === 'Enter' && document.activeElement !== document.body) {
       const el = document.activeElement!
       const { x, y, width, height } = el.getBoundingClientRect()
-      void choose(el, x + width / 2, y + height)
+      void choose(el, x + width / 2, y + height / 2)
     } else return
     e.preventDefault()
     e.stopImmediatePropagation()
@@ -366,31 +457,34 @@ window.addEventListener(
   true,
 )
 
-if (
-  parent !== window &&
-  !new URLSearchParams(location.search).has('readonly') &&
-  !location.pathname.startsWith('/content/draft-')
-) {
+function request<T extends 'result' | 'submit'>(type: T, data: PageMessages[T]) {
+  const { port1, port2 } = new MessageChannel()
+  return new Promise<unknown>((resolve, reject) => {
+    port1.onmessage = ({ data }) => {
+      port1.close()
+      if (data.ok) resolve(data.payload)
+      else reject(new Error('Artiflux could not access this result.'))
+    }
+    send(type, data, port2)
+  })
+}
+
+if (parent !== window && !location.pathname.startsWith('/content/draft-')) {
   Object.assign(window, {
     artiflux: {
       setContext(value: Record<string, unknown> | null) {
-        const next = value == null ? undefined : JSON.parse(JSON.stringify(value))
-        if (dequal(context, next)) return
-        context = next
-        selected = undefined
-        pointAt()
-        matchPins()
+        context = value == null ? undefined : JSON.parse(JSON.stringify(value))
+      },
+      getResult(key: string) {
+        return request('result', { key })
       },
       async submit(key: string, payload: unknown) {
-        if (pending || typeof key !== 'string' || !key.trim() || key.length > 128) return false
         try {
-          send('submit', { key, payload: JSON.parse(JSON.stringify(payload)) })
+          await request('submit', { key, payload: JSON.parse(JSON.stringify(payload)) })
+          return true
         } catch {
           return false
         }
-        return new Promise<boolean>((resolve) => {
-          pending = resolve
-        })
       },
     },
   })

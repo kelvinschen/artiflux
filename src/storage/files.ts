@@ -20,6 +20,10 @@ export interface WorkFile {
   stamp: string
 }
 
+export function workName(dir: string, home: string) {
+  return dirname(dir) === join(home, 'work') ? basename(dir) : undefined
+}
+
 export function directory(path: string, home: string) {
   let dir: string
   try {
@@ -31,9 +35,9 @@ export function directory(path: string, home: string) {
   requireValue(statSync(dir).isDirectory() && basename(dir), 'NO_DIRECTORY', 'Choose an artifact directory.')
   const inside = (child: string, parent: string) => child === parent || child.startsWith(parent + sep)
   requireValue(
-    !inside(dir, home) && !inside(home, dir),
+    workName(dir, home) || (!inside(dir, home) && !inside(home, dir)),
     'INVALID_DIRECTORY',
-    'Keep the data store separate from the working directory.',
+    'Choose a directory under work/<name> or outside the data store.',
   )
   return dir
 }

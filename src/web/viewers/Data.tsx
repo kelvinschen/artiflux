@@ -145,7 +145,7 @@ export default function Data({ surface: s, text }: { surface: Surface; text: str
           </small>
         )}
       </div>
-      <TextReview surface={s} source={false}>
+      <TextReview surface={s}>
         {data.rows ? <DataTable data={data.rows} term={term} /> : <div className="json">{json}</div>}
       </TextReview>
     </>

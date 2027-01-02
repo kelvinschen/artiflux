@@ -1,84 +1,178 @@
 .recent {
-  width: min(760px, 100vw - 36px);
+  width: min(820px, 100vw - 32px);
   margin: 0 auto;
-  padding-block: clamp(28px, 7vh, 64px) 48px;
+  padding-block: clamp(24px, 7vh, 64px) 48px;
+}
+.library-title {
+  margin: clamp(28px, 5vh, 44px) 0 var(--space-16);
+  flex-wrap: wrap;
 }
 .recent h1 {
-  font-size: 25px;
-  font-weight: 620;
+  font-size: 24px;
   letter-spacing: -0.03em;
-  margin: clamp(28px, 5vh, 44px) 0 16px;
+  font-weight: 620;
 }
-.account {
+.account,
+.library-search,
+.batch-actions,
+.deliveries li,
+.pick-item {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   color: var(--sub);
+}
+.text-action {
+  padding: var(--space-6) var(--space-9);
+  font-weight: 510;
+  color: var(--sub);
+}
+.library-search {
+  gap: var(--space-9);
+  background: var(--paper);
+  border-radius: var(--radius-frame);
+  padding: var(--space-10) var(--space-14);
+  box-shadow: var(--shadow-field);
+  margin-bottom: var(--space-14);
+}
+.library-search:focus-within {
+  outline: 2px solid var(--focus-ink);
+}
+.library-search input {
+  flex: 1;
+  border: 0;
+  min-width: 0;
+  outline: none;
+  padding: 0;
+  font-size: var(--body);
+}
+.library-search svg,
+.hint-line {
+  color: var(--quiet);
+}
+.hint-line {
+  margin-bottom: var(--space-14);
+}
+.batch-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  padding-bottom: var(--space-12);
+}
+.batch-actions small {
+  flex-basis: 100%;
+  text-align: right;
+}
+.batch-actions .primary {
+  margin-left: auto;
+  padding: var(--space-7) var(--space-14);
 }
 .deliveries {
   margin: 0;
-  padding: 6px;
+  padding: var(--space-6);
   list-style: none;
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
 .deliveries li {
+  padding-inline: var(--space-12) var(--space-6);
+  border-radius: calc(var(--radius-shell) - var(--space-6));
   animation: rise var(--glide) var(--ease) backwards;
-  animation-delay: calc(var(--quick) * var(--i) / 5);
+  animation-delay: calc(var(--stagger) * var(--i) / 2);
 }
-.deliveries li + li::before {
-  content: "";
-  display: block;
-  margin: 0 14px;
-  border-top: 1px solid var(--rule);
+.text-action:hover,
+.text-action[data-popup-open],
+.deliveries li:hover {
+  background-color: var(--hover);
+}
+.pick-item,
+.recent-item {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.pick-item {
+  gap: var(--space-12);
+}
+.pick-item input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.deliveries li:has(:checked) {
+  background-color: var(--tint);
 }
 .recent-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 2px 14px;
-  padding: 14px;
-  border-radius: 11px;
-  font-size: var(--meta);
+  gap: var(--space-2) var(--space-14);
+  padding: var(--space-14) var(--space-8) var(--space-14) 0;
   color: var(--quiet);
+  font-size: var(--meta);
 }
-.recent-item:hover {
-  background: var(--desk);
+div.recent-item {
+  cursor: default;
 }
 .recent-item strong {
-  font-size: 15px;
   color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+}
+.recent-item strong svg {
+  display: inline;
+  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  margin-right: var(--space-7);
 }
 .recent-item .message {
-  font-size: var(--ui);
   color: var(--sub);
-}
-.recent-item :is(.recent-state, .path) {
-  grid-column: 1 / -1;
-}
-/* A long path loses its beginning, because its end tells two artifacts apart. */
-.recent-item .path {
-  text-align: left;
+  grid-column: 1;
+  font-size: var(--ui);
 }
 .recent-state {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 12px;
+  align-items: center;
+  gap: var(--space-2) var(--space-10);
+  grid-area: 1 / 2 / span 2;
 }
-.recent-state b {
-  font-weight: 550;
+.recent-state b,
+.options .remove {
+  font-weight: 540;
   color: var(--accent);
 }
-.recent-item .go {
-  grid-area: 1 / 2 / span 2;
-  opacity: 0;
-  translate: -6px;
-  transition:
-    opacity var(--quick) var(--ease),
-    translate var(--glide) var(--spring);
+.recent-state .truncate {
+  max-width: 12em;
 }
-.recent-item:is(:hover, :focus-visible) .go {
-  opacity: 1;
-  translate: 0;
+.more-items {
+  display: flex;
+  margin: var(--space-16) auto;
+}
+@media (max-width: 700px) {
+  .recent {
+    width: calc(100vw - 20px);
+  }
+  .recent h1 {
+    font-size: 20px;
+  }
+  .text-action {
+    padding-inline: var(--space-6);
+  }
+  .recent-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recent-state {
+    grid-area: 3 / 1;
+    gap: 0 var(--space-7);
+  }
+  .recent-item .message {
+    font-size: var(--meta);
+  }
+  .deliveries li {
+    gap: 0;
+  }
 }

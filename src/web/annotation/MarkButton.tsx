@@ -1,90 +1,117 @@
-import { MessageSquarePlus, X } from 'lucide-react'
+import { Check, MessageSquare, Send } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/index.tsx'
+import { hold, quick } from '../ui/tokens.ts'
+import { markShortcut } from './surface.ts'
+import type { Batch } from './useBatch.ts'
 import './MarkButton.css'
 
 export function MarkButton({
+  batch,
+  editing,
+  finish,
   html,
   selectable,
   multi,
   active,
-  keys,
   onClick,
 }: {
+  batch: Batch
+  editing: boolean
+  finish: boolean
   html: boolean
   selectable: boolean
   multi: boolean
   active: boolean
-  keys: boolean
   onClick: (rect: DOMRect, keys: boolean) => void
 }) {
   const button = useRef<HTMLButtonElement>(null)
-  const [peek, setPeek] = useState(false)
-  const Icon = active ? X : MessageSquarePlus
+  const [submitted, setSubmitted] = useState(0)
+  const count = batch.staged.length
+  const saved = submitted > 0
+  const badge = submitted || count
+  const label = finish || saved ? batch.submitLabel : '标注'
+  const hint = active ? 'Esc' : 'A'
 
   useEffect(() => {
+    if (active || finish || editing) return
     function shortcut(e: KeyboardEvent) {
-      if (e.key !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || e.defaultPrevented)
-        return
-      if (
-        e.target instanceof Element &&
-        e.target.closest('input:not([type="range"]), textarea, [contenteditable]')
-      )
-        return
-      if (!active && !document.querySelector('[role="dialog"]')) button.current?.click()
+      if (markShortcut(e)) button.current?.click()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [active])
+  }, [active, finish, editing])
 
   return (
     <>
       <span role="status" className="sr">
-        {active && '标注中。用方向键选择内容，回车写意见，Esc 退出。'}
+        {saved && '已提交'}
+        {!editing &&
+          active &&
+          (finish
+            ? `已添加 ${count} 条标注，A 或 Esc 暂停。`
+            : '标注中。用方向键选择内容，回车写意见，A 或 Esc 退出。')}
       </span>
       <Button
         ref={button}
         className="capsule"
-        aria-pressed={selectable ? active : undefined}
-        aria-keyshortcuts={active ? 'Escape' : 'A'}
-        data-expanded={active || peek}
-        onPointerEnter={(e) => setPeek(!active && e.pointerType === 'mouse')}
-        onPointerLeave={() => setPeek(false)}
-        onFocus={(e) => setPeek(!active && e.target.matches(':focus-visible'))}
-        onBlur={() => setPeek(false)}
+        aria-label={count ? `${label} ${count}` : undefined}
+        aria-busy={finish && batch.save.isPending}
+        aria-pressed={selectable && !finish ? active : undefined}
+        aria-keyshortcuts={finish ? undefined : active ? 'A Escape' : 'A'}
+        disabled={batch.save.isPending || (finish && batch.invalid)}
+        data-active={active || finish || saved}
         onClick={(e) => {
-          setPeek(false)
+          if (finish) return batch.submit(undefined, () => setSubmitted(count))
+          setSubmitted(0)
           // A click without a pointer comes from Enter, Space or the shortcut.
           onClick(e.currentTarget.getBoundingClientRect(), e.detail === 0)
         }}
       >
-        <span className="sr">{html ? '点选页面元素' : '标注文件'} </span>
+        {!count && <span className="sr">{html ? '点选页面元素' : '标注文件'} </span>}
         <span className="glyph">
           <AnimatePresence initial={false}>
             <m.span
-              key={String(active)}
-              initial={{ opacity: 0, rotate: -12, scale: 0.76 }}
-              animate={{ opacity: 1, rotate: 0, scale: 1 }}
-              exit={{ opacity: 0, rotate: 8, scale: 0.8 }}
+              key={saved ? 'saved' : label}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: saved ? [0, 1, 1] : 1 }}
+              transition={saved ? { opacity: { duration: hold, times: [0, 0.22, 1] } } : quick}
+              onAnimationComplete={saved ? () => setSubmitted(0) : undefined}
+              exit={{ opacity: 0, transition: quick }}
             >
-              <Icon />
+              {saved ? (
+                <Check />
+              ) : finish ? (
+                <Send />
+              ) : (
+                <MessageSquare className="mark-icon" aria-hidden>
+                  <path className="mark-cross" d="M4 12h16M12 4v16" />
+                </MessageSquare>
+              )}
             </m.span>
           </AnimatePresence>
         </span>
-        <span className="mark-label">标注{active && '中'}</span>
-        {active && keys ? (
-          <span className="multi-hint">
-            <kbd>↑↓</kbd> 选择
+        <span className="mark-copy" aria-hidden={saved}>
+          <span className="mark-label">
+            {label}
+            {!badge && <span aria-hidden={!active}>中</span>}
           </span>
-        ) : active && multi ? (
-          <span className="multi-hint">
-            <kbd>Shift</kbd> 多选
-          </span>
-        ) : (
-          <kbd>{active ? 'Esc' : 'A'}</kbd>
-        )}
+          {badge ? (
+            <span key={badge} className="note-count">
+              {badge}
+            </span>
+          ) : active && multi ? (
+            <span className="multi-hint">
+              <kbd>Shift</kbd> 多选
+            </span>
+          ) : (
+            <kbd key={hint} aria-hidden>
+              {hint}
+            </kbd>
+          )}
+        </span>
       </Button>
     </>
   )

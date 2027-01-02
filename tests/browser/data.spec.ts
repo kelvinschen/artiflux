@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { expect, submitNote, test } from './fixtures.ts'
 
 test('CSV keeps the original record and physical lines through sort, search, multi-pick and reopen', async ({
   page,
@@ -18,7 +18,7 @@ test('CSV keeps the original record and physical lines through sort, search, mul
   await cells.last().click({ modifiers: ['Shift'] })
   const field = page.getByLabel('标注意见')
   await field.fill('确认结果')
-  await field.press('Enter')
+  await submitNote(page)
   await expect(field).toHaveCount(0)
   const [note] = sample.cli('annotate', ref).annotations
   expect(note.positions).toMatchObject([
@@ -42,12 +42,11 @@ test('JSON pointer escaping, filtering, and navigation into a collapsed branch',
   await leaf.click()
   const input = page.getByLabel('标注意见')
   await input.fill('重新核对')
-  await input.press('Enter')
+  await submitNote(page)
   await expect(input).toHaveCount(0)
   expect(sample.cli('annotate', ref).annotations[0].positions).toEqual([
     { type: 'json', pointer: '/samples/0/a~0~1b', quote: '42' },
   ])
-  await page.keyboard.press('Escape')
   await page.locator('summary[data-pointer="/samples"]').click()
   await expect(leaf).toBeHidden()
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
@@ -69,7 +68,9 @@ test('draft data keeps its filter through sibling changes and filters JSON value
   const result = page.locator('.json [data-pointer="/trains/0/id"]')
   await expect(result).toContainText('LH 028')
   writeFileSync(join(sample.dir, 'additional.md'), '# 另一份文档')
-  await expect(page.getByRole('button', { name: '打开 additional.md' })).toBeVisible()
+  await page.waitForResponse(
+    async (r) => r.url().includes('/api/revision?') && (await r.text()).includes('additional.md'),
+  )
   await expect(search).toHaveValue('028')
   await expect(result).toBeVisible()
   writeFileSync(join(sample.dir, 'availability.json'), '{"updated": "new data"}')

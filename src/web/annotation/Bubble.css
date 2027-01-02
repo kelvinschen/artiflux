@@ -15,12 +15,12 @@
     rotate var(--glide) var(--spring),
     color var(--quick) var(--ease);
 }
-:where(.talk[aria-pressed="true"], .item[aria-current] + .talk) .bubble {
-  --fill: color-mix(in srgb, var(--accent) 32%, white);
-}
 .bubble:not(:has(span)) {
   --line: var(--quiet);
   --fill: transparent;
+}
+.talk[aria-pressed="true"] .bubble {
+  --fill: color-mix(in srgb, var(--accent) 32%, white);
 }
 .bubble > * {
   grid-area: 1 / 1;
@@ -48,24 +48,17 @@
 .talk:hover .bubble {
   scale: 1.12;
   rotate: -7deg;
+  --line: var(--accent);
+  --fill: var(--accent);
+  color: var(--paper);
 }
 .talk:active .bubble {
   scale: 0.92;
   rotate: 0deg;
-}
-.talk:is(:hover, :focus-visible) .bubble {
-  --line: var(--accent);
-  --fill: var(--accent);
-  color: var(--paper);
 }
 @media (forced-colors: active) {
   .talk .bubble > svg {
     stroke: ButtonText;
     fill: ButtonFace;
   }
-}
-.hint:has(.truncate) {
-  display: grid;
-  gap: 3px;
-  max-width: 260px;
 }

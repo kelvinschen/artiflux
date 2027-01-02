@@ -2,8 +2,10 @@
 import './ui/styles.css'
 import './app.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './Brand.tsx'
+import { Connect } from './Connect.tsx'
 import { errorMessage, identity, queries, signedOut } from './client.ts'
 import { Recent } from './Recent.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -11,9 +13,19 @@ import { UIProvider } from './ui/index.tsx'
 import { id, useDelivery } from './useDelivery.ts'
 import { Workspace } from './Workspace.tsx'
 
-function DeliveryPage() {
-  const { view, original, error } = useDelivery()
-  if (view) return <Workspace view={view} original={original} />
+function DeliveryPage({ onRemoved }: { onRemoved: () => void }) {
+  const { view, visit, setVisit, error, moved } = useDelivery()
+  if (view)
+    return (
+      <Workspace
+        onRemoved={onRemoved}
+        key={view.ref}
+        view={view}
+        visit={visit}
+        setVisit={setVisit}
+        moved={moved}
+      />
+    )
   if (error)
     return (
       <main className="recent">
@@ -33,23 +45,44 @@ function DeliveryPage() {
 }
 
 function App() {
+  const [home, setHome] = useState(!id)
   const me = useQuery(identity)
   const locked = signedOut(me.error)
   if (!me.data && !locked) return me.error && <p className="empty">{errorMessage(me.error)}</p>
   return (
     <>
       {/* A session that ends must not take a half-written note with it. */}
-      {me.data && <div inert={locked}>{id ? <DeliveryPage /> : <Recent />}</div>}
-      {locked && <SignIn />}
+      {me.data && (
+        <div className="session" key={me.data.name} inert={locked}>
+          {location.pathname === '/connect' && me.data.shared ? (
+            <Connect name={me.data.name} />
+          ) : !home ? (
+            <DeliveryPage
+              onRemoved={() => {
+                history.replaceState(null, '', '/')
+                setHome(true)
+              }}
+            />
+          ) : (
+            <Recent />
+          )}
+        </div>
+      )}
+      {locked && <SignIn error={me.error} />}
     </>
   )
 }
 
-// A session can end while a window stays open.
-queries.getQueryCache().subscribe(({ query }) => {
-  if (query.queryKey[0] !== identity.queryKey[0] && signedOut(query.state.error))
-    void queries.invalidateQueries({ queryKey: identity.queryKey })
-})
+// Escape can make a mouse-focused control match :focus-visible without moving focus.
+window.addEventListener(
+  'keydown',
+  ({ key }) => {
+    const navigating = key === 'Tab' || key.startsWith('Arrow')
+    if (navigating || key === 'Escape') document.documentElement.toggleAttribute('data-navigating', navigating)
+  },
+  true,
+)
+window.addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-navigating'), true)
 
 createRoot(document.getElementById('app')!).render(
   <QueryClientProvider client={queries}>

@@ -1,0 +1,6 @@
+{
+  "views": [
+    { "title": "验收说明", "path": "review.md" },
+    { "title": "选票原型", "path": "index.html" }
+  ]
+}

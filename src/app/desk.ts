@@ -1,15 +1,36 @@
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { sep } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { importInput } from '../core/inputs.ts'
-import { type AnnotationInput, type Feedback, Problem, requireValue, signed } from '../core/model.ts'
+import {
+  type Annotation,
+  type AnnotationInput,
+  type Feedback,
+  Problem,
+  requireValue,
+  type WatchInput,
+} from '../core/model.ts'
 import { link, parseRef, type Ref, shortRef } from '../core/refs.ts'
-import { annotate, exported, feedback } from './annotations.ts'
-import { type Library, receipt, serverUrl } from './library.ts'
+import { checkDirectory } from '../storage/catalog.ts'
+import { directory, workName } from '../storage/files.ts'
+import { annotate, feedback } from './annotations.ts'
+import { changes, type DeliveryOptions, type Library, receipt, select, serverUrl } from './library.ts'
 import { Remote } from './remote.ts'
+import { share } from './share.ts'
 
-/**
- * The view of one CLI user. Every Artifact has a single home: this store, or the server it was published to.
- * Deliveries and feedback go to that home. This store only keeps a copy of a published history.
- */
+export interface WatchOptions {
+  only?: WatchInput['type']
+  once?: boolean
+  timeout?: number
+}
+
+function summary(changes: Record<string, string>) {
+  return Object.entries(changes)
+    .map(([path, status]) => `${status}  ${path}`)
+    .join('\n')
+}
+
+/** Resolve each reference independently. The login list never selects a default delivery site. */
 export class Desk {
   private readonly lib: Library
   private readonly author: string
@@ -21,250 +42,218 @@ export class Desk {
 
   private connect(url: string) {
     const known = this.lib.catalog.remotes().find((r) => r.url === url)
-    requireValue(known, 'UNKNOWN_SERVER', `Run artiflux remote add NAME ${url} first.`)
+    requireValue(known, 'UNKNOWN_SERVER', `Run artiflux login ${url} first.`)
     return new Remote(url, known.token, this.author)
   }
 
-  /** How a server signs what this user writes there. */
-  private signature(url: string) {
-    return signed(this.lib.catalog.remotes().find((r) => r.url === url)!.author, this.author)
+  private localEntry(ref: Ref) {
+    const { catalog, origin } = this.lib
+    if (!ref.origin) return catalog.resolve(ref.id)
+    return ref.origin === origin ? catalog.onSite(ref.id) : undefined
   }
 
-  /** The server of a published Artifact, once all of its feedback has arrived there. */
-  private settled(id: string, url: string) {
-    requireValue(
-      !this.lib.catalog.discussed(id).length,
-      'UNFINISHED',
-      `Some feedback has not reached ${url} yet. Run artiflux publish ${id} --yes again.`,
-    )
-    return this.connect(url)
+  private async resolve(ref: Ref, signal?: AbortSignal) {
+    const { catalog } = this.lib
+    const known = this.localEntry(ref)
+    if (known && known.deleted === null) return known
+    // Another machine may have restored an Artifact since we last saw it.
+    if (known && !known.remote) return catalog.find(known.id)
+    const remote = this.connect(known?.remote ?? ref.origin!)
+    const item = await remote.find(known?.id ?? ref.id, signal)
+    catalog.remember(item, remote.url)
+    return catalog.find(item.id)
   }
 
-  /** The server a reference lives on. A link names it. An ID has to be known here. */
-  private home(ref: Ref & { origin?: string }) {
-    return ref.origin && ref.origin !== this.lib.origin ? ref.origin : this.lib.catalog.find(ref.id).remote
-  }
-
-  private locate(input: string) {
+  private async locate(input: string, signal?: AbortSignal) {
     const ref = parseRef(input)
-    const url = this.home(ref)
-    return { ref, remote: url ? this.settled(ref.id, url) : undefined }
-  }
-
-  /** Bring the copy of a published history up to date. Returns the head this store knew before. */
-  private async pull(remote: Remote, id: string) {
-    const { history, catalog } = this.lib
-    const { commit, name } = await remote.head(id)
-    requireValue(commit, 'NOT_FOUND', `Nothing was delivered to ${id}.`)
-    catalog.follow(id, name, remote.url)
-    const known = history.head(id)
-    if (known !== commit) {
-      await history.unpack(await remote.pull(id, known))
-      // The server decides. After it was restored from a backup, its history may have to replace this copy.
-      history.check(commit, known && history.contains(commit, known) ? known : '')
-      history.advance(id, commit)
+    const artifact = await this.resolve(ref, signal)
+    return {
+      ref: { ...ref, id: artifact.id },
+      artifact,
+      remote: artifact.remote ? this.connect(artifact.remote) : undefined,
     }
-    return known
   }
 
-  async list(query?: string) {
-    const { artifacts } = this.lib.list(query)
-    const unreachable: { server: string; reason: string }[] = []
-    const published = await Promise.all(
-      this.lib.catalog.remotes().map(async ({ name, url }) => {
-        try {
-          const remote = this.connect(url)
-          const queries = [query, ...(query ? this.lib.catalog.copies(url, query) : [])]
-          const found = (await Promise.all(queries.map((q) => remote.list(q)))).flatMap((r) => r.artifacts)
-          return [...new Map(found.map((item) => [item.id, item])).values()].map((item) => {
-            const copy = this.lib.catalog.known(item.id)
-            return { ...item, server: name, working_directory: copy ? this.lib.directory(copy) : null }
-          })
-        } catch (error) {
-          unreachable.push({ server: name, reason: (error as Error).message })
-          return []
-        }
-      }),
-    )
-    return { artifacts: [...artifacts, ...published.flat()], ...(unreachable.length ? { unreachable } : {}) }
-  }
-
-  async deliver(path: string, options: { message?: string; file?: string; to?: string }) {
+  async deliver(path: string, options: DeliveryOptions) {
     const { lib, author } = this
-    const { history } = lib
-    const { message, file } = options
-    const to = options.to ? this.locate(options.to) : undefined
-    let known = to?.remote && (await this.pull(to.remote, to.ref.id))
-    const { artifact, dir } = lib.claim(path, to?.ref.id)
-    const { id, name, remote: url } = artifact
-    if (!url) return lib.deliver(path, message, file, author)
-    const remote = this.settled(id, url)
-    known ??= await this.pull(remote, id)
-    const next = history.prepare(artifact, dir, this.signature(url), message, file)
-    if (next.created) {
-      const latest = history.versions(id).at(-1)!
-      requireValue(
-        !known || known === next.previous,
+    const dir = directory(path, lib.home)
+    const linked = options.to ? undefined : lib.catalog.byDirectory(dir)
+    if (options.name || options.title) checkDirectory(linked)
+    if (!options.to && !linked?.remote) return lib.deliver(dir, options, author)
+    const { ref, artifact, remote } = await this.locate(options.to ?? linked!.id)
+    requireValue(
+      !ref.note && !options.name && !options.title,
+      'INVALID_REF',
+      'Continue an Artifact by name, ID or version.',
+    )
+    const bound = lib.catalog.byDirectory(dir)
+    checkDirectory(bound, artifact.id)
+    if (!remote) return lib.deliver(dir, { ...options, to: shortRef(ref) }, author)
+    const { name, id } = artifact
+    requireValue(
+      options.to || workName(dir, lib.home) || !dir.startsWith(realpathSync(tmpdir()) + sep),
+      'TARGET_REQUIRED',
+      `This temporary directory was shared. To continue, use --to ${name}.`,
+    )
+    const latest = await remote.revision(id)
+    const { current, versions } = latest
+    const base = ref.version ? select(versions, ref.version) : versions.find((v) => v.commit === bound?.base)
+    const { files, skipped } = lib.history.manifest(dir)
+    const delta = changes(latest.files, files)
+    const same = Object.keys(delta).length === 0
+    const latestRef = `${name}/v${current.version}`
+    if (!same && base?.commit !== current.commit) {
+      const prior = base && `${name}/v${base.version}`
+      const info = prior
+        ? `Team changes since ${prior}:\n${summary((await remote.diff(prior, latestRef)).changes)}\nRun artiflux diff ${prior} ${latestRef}.`
+        : `Proposed changes to ${latestRef}:\n${summary(delta)}`
+      throw new Problem(
         'CONFLICT',
-        `${latest.author} delivered ${id}@${latest.version} since your last look. Check it, then deliver again.`,
+        `${info}\nReview and integrate the latest delivery before using --to ${latestRef}.`,
       )
-      const change = { name, head: next.commit, base: next.previous }
-      await remote.push(id, change, history.pack(next.commit, next.previous))
-      history.advance(id, next.commit)
     }
-    return receipt(url, id, next, file)
+    const next = await remote.deliver(dir, latest.files, {
+      id,
+      base: current.commit,
+      files,
+      message: options.message,
+    })
+    lib.catalog.remember(latest.artifact, remote.url, dir, next.commit)
+    return receipt(remote.url, artifact, next, skipped)
   }
 
   async show(input: string, paths: string[]) {
-    const { ref, remote } = this.locate(input)
-    if (!remote) return this.lib.show(input, paths)
-    await this.pull(remote, ref.id)
-    const note = ref.note ? (await remote.feedback(shortRef(ref))).annotations[0] : undefined
-    const screenshot = note?.screenshot && (await remote.screenshot(ref.note!))
-    return this.lib.show(link(remote.url, ref), paths, { origin: remote.url, note, screenshot })
+    const { ref, remote } = await this.locate(input)
+    return this.lib.show(ref, paths, remote)
   }
 
   async diff(from: string, to: string) {
-    const { ref, remote } = this.locate(from)
-    if (!remote) return this.lib.diff(from, to)
-    await this.pull(remote, ref.id)
-    return this.lib.diff(shortRef(ref), shortRef(parseRef(to)), remote.url)
+    const a = await this.locate(from)
+    const b = await this.locate(to)
+    requireValue(
+      a.ref.id === b.ref.id && a.remote?.url === b.remote?.url,
+      'INVALID_DIFF',
+      'Compare two versions of the same Artifact.',
+    )
+    return (a.remote ?? this.lib).diff(shortRef(a.ref), shortRef(b.ref))
+  }
+
+  private async screenshots(
+    id: string,
+    notes: Pick<Annotation, 'note_ref' | 'screenshot' | 'screenshot_file'>[],
+    remote?: Remote,
+    signal?: AbortSignal,
+  ) {
+    for (const note of notes) {
+      if (!note.screenshot) continue
+      // A withdrawn or unavailable image must not hide the rest of the feedback.
+      note.screenshot_file = await this.lib
+        .screenshotFile(id, parseRef(note.note_ref).note!, remote, signal)
+        .catch(() => undefined)
+    }
   }
 
   async feedback(input: string, target?: string): Promise<Feedback> {
-    const { ref, remote } = this.locate(input)
-    return remote ? remote.feedback(shortRef(ref), target) : feedback(this.lib, input, target)
+    const { ref, remote } = await this.locate(input)
+    const result = remote
+      ? await remote.feedback(shortRef(ref), target)
+      : feedback(this.lib, shortRef(ref), target)
+    await this.screenshots(ref.id, result.annotations, remote)
+    return result
   }
 
-  async annotate(input: Omit<AnnotationInput, 'positions' | 'request_id'>) {
-    const { ref, remote } = this.locate(input.ref)
-    if (!remote) return annotate(this.lib, input, undefined, this.author)
-    // A copied link already names the file it shows.
+  async annotate(input: Omit<AnnotationInput, 'request_id'>) {
+    const { ref, remote } = await this.locate(input.ref)
     const target = input.target ?? (ref.note ? undefined : ref.file)
-    return remote.annotate({ ...input, ref: shortRef(ref), target })
+    const command = { ...input, ref: shortRef(ref), target }
+    return remote ? remote.annotate(command) : annotate(this.lib, command, this.author)
   }
 
-  /**
-   * Wait until something needs this user: an open note where someone else spoke last, or a new page
-   * result. A reply takes its note off the list, so no note is lost between calls. A result
-   * from before the call does not end the wait, but is part of what it returns.
-   */
-  async wait(input: string, seconds: number, target?: string) {
-    const deadline = Date.now() + seconds * 1000
-    const { remote } = this.locate(input)
-    const me = remote ? this.signature(remote.url) : this.author
-    const unanswered = async () => {
-      const current = await this.feedback(input, target)
-      const annotations = current.annotations.filter(
-        (note) => note.status === 'open' && (note.replies.at(-1) ?? note).author !== me,
-      )
-      return { ...current, annotations }
+  /** A process owns just its cursor. A handover drains the local inputs before following the same ID. */
+  async *watch(input: string, options: WatchOptions = {}, ready?: () => void) {
+    const signal = options.timeout ? AbortSignal.timeout(options.timeout * 1000) : undefined
+    try {
+      const found = await this.locate(input, signal)
+      const { ref } = found
+      let remote = found.remote
+      let cursor: number | undefined
+      while (!signal?.aborted) {
+        const moved = !remote && this.lib.catalog.find(ref.id).remote
+        const page = remote
+          ? await remote.inputs(shortRef(ref), cursor, signal)
+          : cursor !== undefined || moved
+            ? this.lib.catalog.inputs(ref.id, cursor)
+            : this.lib.inputs(ref)
+        if (cursor === undefined) ready?.()
+        cursor = page.cursor
+        for (const item of page.inputs) {
+          if (options.only && options.only !== item.type) continue
+          if (ref.version && ref.version !== parseRef(item.ref).version) continue
+          if (ref.note && (item.type !== 'reply' || ref.note !== parseRef(item.note_ref).note)) continue
+          if (item.type === 'note') await this.screenshots(ref.id, item.notes, remote, signal)
+          yield item
+          if (options.once) return
+        }
+        if (moved) {
+          remote = this.connect(moved)
+          cursor = 0
+        } else await setTimeout(remote ? 1000 : 250, undefined, { signal })
+      }
+    } catch (error) {
+      if (!signal?.aborted) throw error
     }
-    let current = await unanswered()
-    const seen = current.results?.at(-1)?.id
-    while (!current.annotations.length && current.results?.at(-1)?.id === seen && Date.now() < deadline) {
-      await setTimeout(remote ? 3000 : 1000)
-      try {
-        current = await unanswered()
-      } catch (error) {
-        // A server that restarts should not end a long wait.
-        if (!(error instanceof Problem && error.code === 'UNREACHABLE')) throw error
+  }
+
+  async share(input: string, address?: string, options: { yes?: boolean; as?: string } = {}) {
+    requireValue(!this.lib.shared, 'NOT_PORTABLE', 'Only a local Artifact can be shared.')
+    const ref = parseRef(input)
+    requireValue(!ref.version && !ref.note, 'INVALID_REF', 'Share a whole Artifact.')
+    const artifact = await this.resolve(ref)
+    if (artifact.remote) {
+      requireValue(!options.as, 'ALREADY_SHARED', 'Choose --as only on the first share.')
+      return {
+        shared: true as const,
+        id: artifact.id,
+        name: artifact.name,
+        url: link(artifact.remote, { id: artifact.name }),
       }
     }
-    return current
+    const server = this.server(address)
+    return share(this.lib, artifact, this.connect(server.url), server.author, options)
   }
 
-  /** Move an Artifact to a server: first its history, then its feedback. Repeating it finishes an interrupted move. */
-  async publish(input: string, name: string | undefined, confirmed: boolean) {
-    const { catalog, history } = this.lib
-    const { id, version, note } = parseRef(input, this.lib.origin)
-    requireValue(!version && !note, 'INVALID_REF', 'Publish a whole artifact by its ID.')
-    const artifact = catalog.find(id)
-    const servers = catalog.remotes()
-    const server = name ? servers.find((r) => r.name === name) : servers.length === 1 ? servers[0] : undefined
-    requireValue(server, 'UNKNOWN_SERVER', 'Name a server from artiflux remote list, or add one.')
-    const { url } = server
-    requireValue(
-      !artifact.remote || artifact.remote === url,
-      'CONFLICT',
-      `${id} already lives on ${artifact.remote}.`,
-    )
-    const versions = history.versions(id)
-    requireValue(versions.length, 'NOT_DELIVERED', 'Deliver this directory first.')
-    const pieces = [...exported(this.lib, id)]
-    const latest = versions.at(-1)!.commit
-    // Files that a later version dropped are shared too.
-    const files = new Set(Object.values(history.changes(latest)).flatMap((c) => c.map((f) => f.path)))
-    const plan = {
-      id,
-      server: server.name,
-      url: `${url}/a/${id}`,
-      versions: versions.length,
-      annotations: pieces.reduce((sum, piece) => sum + piece.notes.length, 0),
-      files: [...files].sort(),
-      latest_bytes: history.files(latest).reduce((sum, f) => sum + f.size, 0),
-    }
-    if (!confirmed) return { ...plan, published: false }
-    requireValue(
-      pieces.every((piece) => importInput.safeParse(piece).success),
-      'NOT_PORTABLE',
-      'This store is a server itself. Its feedback is already signed and cannot move to another one.',
-    )
-    const remote = this.connect(url)
-    const base = await remote.head(id).then(
-      (found) => found.commit,
-      (error) => {
-        if (error instanceof Problem && error.code === 'NOT_FOUND') return ''
-        throw error
-      },
-    )
-    // A server that lost the Artifact gets it back from this copy.
-    if (!artifact.remote || !base) {
-      const before = history.head(id)
-      const head = history.sign(id, server.author)
-      if (base && !history.contains(head, base)) {
-        // The receipt of an earlier push may have been lost before someone else delivered.
-        await history.unpack(await remote.pull(id, head))
-        requireValue(history.contains(base, head), 'CONFLICT', `${url} has a different history for ${id}.`)
-      } else if (base !== head)
-        await remote.push(id, { name: artifact.name, head, base }, history.pack(head, base))
-      catalog.bind(id, url, () => history.advance(id, head, before))
-    }
-    for (const piece of exported(this.lib, id)) await remote.import(piece)
-    catalog.moved(id)
-    await this.pull(remote, id)
-    return { ...plan, published: true }
-  }
-
-  /** Remove an Artifact everywhere. Once its server is forgotten here, only the local copy goes. */
-  async remove(input: string) {
+  async trash(
+    input: string,
+    restore: boolean,
+  ): Promise<ReturnType<Library['catalog']['trash']> & { server: string | null }> {
     const ref = parseRef(input)
-    const { id } = ref
-    requireValue(!ref.version && !ref.note, 'INVALID_REF', 'Remove a whole artifact by its ID.')
-    const url = this.home(ref)
+    requireValue(!ref.version && !ref.note && !ref.file, 'INVALID_REF', 'Choose a whole Artifact.')
     const { catalog } = this.lib
-    const known = catalog.known(id)
-    const copy = known && known.remote === url
-    const listed = catalog.remotes().some((r) => r.url === url)
-    if (url && (listed || !copy))
-      await this.connect(url)
-        .remove(id)
-        .catch((error) => {
-          // Someone else may have removed it already. The local copy still has to go.
-          if (!(copy && error instanceof Problem && error.code === 'NOT_FOUND')) throw error
-        })
-    if (copy) this.lib.remove(id)
-    return { id, removed_from: (listed && url) || 'this store' }
+    const source = this.localEntry(ref) ?? { id: ref.id, remote: ref.origin! }
+    if (!source.remote) return { ...catalog.trash(source.id, restore), server: null }
+    const item = await this.connect(source.remote).trash(source.id, restore)
+    catalog.remember(item, source.remote)
+    return { ...item, server: source.remote }
   }
 
-  async addServer(name: string, address: string, token: string) {
+  server(address?: string) {
+    const servers = this.lib.catalog.remotes()
+    const server = address
+      ? servers.find((r) => r.url === address.replace(/\/$/, '') || new URL(r.url).host === address)
+      : servers.length === 1
+        ? servers[0]
+        : undefined
+    requireValue(server, 'UNKNOWN_SERVER', 'Choose a server from artiflux login.')
+    return server
+  }
+
+  async login(address: string, token: string) {
     const url = serverUrl(address)
     requireValue(/^\S+$/.test(token), 'INVALID_TOKEN', 'Enter the one line that artiflux token add printed.')
     requireValue(url !== this.lib.origin, 'INVALID_URL', 'This is the address of this store itself.')
     const { name: author, shared } = await new Remote(url, token, this.author).me()
     requireValue(shared, 'NOT_SHARED', 'That Artiflux has no login. Start it with ARTIFLUX_URL.')
-    // The server answers with the full signature of this CLI.
-    this.lib.catalog.addRemote(name, url, token, author.split('/')[0])
-    return { name, url, signed_as: author }
+    this.lib.catalog.login(url, token, author.split('/')[0])
+    return { url, signed_as: author }
   }
 }

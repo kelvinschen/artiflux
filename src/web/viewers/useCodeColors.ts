@@ -5,7 +5,6 @@ const limit = 300_000
 
 /**
  * Color code after it is on screen, without touching its nodes, because notes hold on to them.
- * `name` is a file name, or the language of a fenced block.
  */
 export function useCodeColors(code: RefObject<Element | null>, text: string, name?: string) {
   useLayoutEffect(() => {

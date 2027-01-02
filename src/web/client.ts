@@ -1,16 +1,33 @@
-import { focusManager, notifyManager, QueryClient, queryOptions } from '@tanstack/react-query'
-import { DetailedError, hc, type InferRequestType, parseResponse } from 'hono/client'
+import {
+  focusManager,
+  MutationCache,
+  notifyManager,
+  QueryCache,
+  QueryClient,
+  queryOptions,
+} from '@tanstack/react-query'
+import { DetailedError, hc, type InferRequestType, type InferResponseType, parseResponse } from 'hono/client'
 import type { Revision } from '../core/model.ts'
-import { link, parseRef } from '../core/refs.ts'
+import { contentUrl, link, parseRef } from '../core/refs.ts'
 import type { Api } from '../server/api.ts'
+import type { DeviceApi } from '../server/device.ts'
 
-const api = hc<Api>('/api', { headers: { 'X-Artiflux': 'review' } })
+const options = { headers: { 'X-Artiflux': 'review' } }
+const api = hc<Api>('/api', options)
+const devices = hc<DeviceApi>('/', options)
 
 // Lock a form in the same task as its submission. The default timer leaves room for a second Enter.
 notifyManager.setScheduler(queueMicrotask)
 
+function checkSession(error: Error) {
+  if (signedOut(error) && queries.getQueryState(identity.queryKey)?.status === 'success')
+    void queries.invalidateQueries({ queryKey: identity.queryKey })
+}
+
 // This server can be reached even while the OS reports that the internet is offline.
 export const queries = new QueryClient({
+  queryCache: new QueryCache({ onError: checkSession }),
+  mutationCache: new MutationCache({ onError: checkSession }),
   defaultOptions: {
     queries: { networkMode: 'always', retry: false },
     mutations: { networkMode: 'always', retry: false },
@@ -38,14 +55,22 @@ export const identity = queryOptions({
   queryFn: ({ signal }) => parseResponse(api.me.$get({}, { init: { signal } })),
   staleTime: Infinity,
 })
+export const connect = (code: string, approve: boolean) =>
+  parseResponse(devices.api.connect.$post({ json: { code, approve } }))
 export const signIn = (token: string) => parseResponse(api.login.$post({ json: { token } }))
 export const signOut = () => parseResponse(api.logout.$post())
 export const signedOut = (error: Error | null) => error instanceof DetailedError && error.statusCode === 401
 
-export const recent = queryOptions({
-  queryKey: ['recent'],
-  queryFn: ({ signal }) => parseResponse(api.list.$get({ query: {} }, { init: { signal } })),
-})
+type ListQuery = InferRequestType<typeof api.list.$get>['query']
+export function recent(query: ListQuery) {
+  return queryOptions({
+    queryKey: ['recent', query],
+    queryFn: ({ signal }) => parseResponse(api.list.$get({ query }, { init: { signal } })),
+  })
+}
+export const pin = (id: string, pinned: boolean) => parseResponse(api.pin.$post({ json: { id, pinned } }))
+export const trash = (id: string, restore: boolean) => parseResponse(api.trash.$post({ json: { id, restore } }))
+export const missing = (error: Error | null) => error instanceof DetailedError && error.statusCode === 404
 
 export function historyFor(ref: string) {
   return queryOptions({
@@ -60,24 +85,56 @@ export function latest(ref: string) {
     refetchInterval: 5000,
   })
 }
-export function revision(ref: string, base = false) {
-  const draft = ref.startsWith('draft-')
-  const query = base ? { ref, base: '1' as const } : { ref }
+// A pinned version and discussion scope belong only to the current visit, including seeded deliveries.
+queries.setQueryDefaults(['review', 'revision'], { gcTime: 0 })
+
+export function revision(ref: string) {
+  const draft = ref.startsWith('draft:')
   return queryOptions({
-    queryKey: [draft ? 'draft' : 'review', ref, base],
-    queryFn: ({ signal }) => parseResponse(api.revision.$get({ query }, { init: { signal } })),
+    queryKey: [draft ? 'draft' : 'review', 'revision', ref],
+    refetchOnMount: draft,
+    queryFn: ({ signal, client, queryKey }) => {
+      const previous = client.getQueryData<{ feedback?: number; scope?: string }>(queryKey)
+      const query = {
+        ref,
+        after: previous?.feedback?.toString(),
+        // An incoming delivery shouldn't narrow a window already following the whole Artifact.
+        scope: previous?.scope === ref.split('/')[0] ? ('all' as const) : undefined,
+      }
+      return parseResponse(api.revision.$get({ query }, { init: { signal } }))
+    },
     refetchInterval: draft ? 1400 : false,
     enabled: Boolean(ref),
+  })
+}
+
+export function annotations(ref: string, target?: string) {
+  return queryOptions({
+    queryKey: ['review', 'notes', ref, target],
+    queryFn: async ({ signal }) =>
+      (await parseResponse(api.feedback.$get({ query: { ref, target } }, { init: { signal } }))).annotations,
+    enabled: Boolean(ref),
+  })
+}
+
+export type ResolvedNote = InferResponseType<typeof api.resolved.$get>[number]
+
+export function resolved(ref: string) {
+  const query = { ref }
+  return queryOptions({
+    queryKey: ['review', 'resolved', query],
+    queryFn: ({ signal }) => parseResponse(api.resolved.$get({ query }, { init: { signal } })),
   })
 }
 
 type NoteInput = InferRequestType<typeof api.annotations.$post>['json']
 type ResultInput = InferRequestType<typeof api.results.$post>['json']
 
-export const writeAnnotation = ({ png, ...json }: NoteInput & { png?: string }) =>
-  png
-    ? parseResponse(api.captures.$post({ json: { ...json, png } }))
-    : parseResponse(api.annotations.$post({ json }))
+export const writeBatch = (json: InferRequestType<typeof api.complete.$post>['json']) =>
+  parseResponse(api.complete.$post({ json }))
+export const writeAnnotation = (json: NoteInput) => parseResponse(api.annotations.$post({ json }))
+export const share = (json: InferRequestType<typeof api.share.$post>['json']) =>
+  parseResponse(api.share.$post({ json }))
 export const changeNote = (json: InferRequestType<typeof api.change.$post>['json']) =>
   parseResponse(api.change.$post({ json }))
 
@@ -85,7 +142,7 @@ export const rawUrl = (view: Revision, file: string) => `${contentUrl(view, file
 export function original(view: Revision, file: string, oid: string) {
   const { ref } = view
   return queryOptions({
-    queryKey: ref.startsWith('draft-') ? ['original', ref, file, oid] : ['original', oid],
+    queryKey: ref.startsWith('draft:') ? ['original', ref, file, oid] : ['original', oid],
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const response = await fetch(rawUrl(view, file), { signal })
@@ -94,44 +151,37 @@ export function original(view: Revision, file: string, oid: string) {
     },
   })
 }
+export const readResult = async (id: string, key: string) =>
+  (await parseResponse(api.results.$get({ query: { id, key } }))).payload
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
 
-export function urlFor(ref: string, file?: string, note?: string, base?: number) {
-  return link(location.origin, { ...parseRef(ref, location.origin), file, note }, base)
+export function urlFor(ref: string) {
+  return link(location.origin, parseRef(ref, location.origin))
 }
-
-/** Read an older note beside the version on screen, so the reviewer can check whether it was handled. */
-export function besideUrl(view: string, note: { ref: string; id: string; target?: string }) {
-  const older = parseRef(note.ref, location.origin).version!
-  const current = parseRef(view, location.origin).version!
-  if (older > current) return urlFor(note.ref, note.target, note.id)
-  const url = new URL(urlFor(view, note.target, note.id, older))
-  url.searchParams.set('side', 'base')
-  return url.href
-}
-
-export const contentUrl = ({ content }: Pick<Revision, 'content'>, file: string) =>
-  content + file.split('/').map(encodeURIComponent).join('/')
 
 /** Intranet HTTP pages can lack the async Clipboard API. Keep copying on the click gesture. */
-export async function copyRef(ref: string, notify: (message: string) => void, label?: string) {
+export async function copyText(text: string) {
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(ref)
-    } else {
-      const input = document.createElement('textarea')
-      input.value = ref
-      input.style.cssText = 'position:fixed;left:-9999px;top:0'
-      document.body.append(input)
-      try {
-        input.select()
-        if (!document.execCommand('copy')) return notify(label ? '复制失败' : ref)
-      } finally {
-        input.remove()
-      }
+      await navigator.clipboard.writeText(text)
+      return true
     }
-    notify(label ?? `已复制 ${ref}`)
+    const input = document.createElement('textarea')
+    input.value = text
+    input.style.cssText = 'position:fixed;left:-9999px;top:0'
+    document.body.append(input)
+    try {
+      input.select()
+      return document.execCommand('copy')
+    } finally {
+      input.remove()
+    }
   } catch {
-    notify(label ? '复制失败' : ref)
+    return false
   }
+}
+
+export async function copyRef(ref: string, notify: (message: string) => void, label?: string) {
+  if (await copyText(ref)) notify(label ?? `已复制 ${ref}`)
+  else notify(label ? '复制失败' : ref)
 }

@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
-import { lazy, type ReactNode, Suspense, useState } from 'react'
-import { lineFileLimit, webFileLimit } from '../../core/model.ts'
-import type { Result, Surface } from '../annotation/surface.ts'
-import { contentUrl, original, rawUrl } from '../client.ts'
-import { format } from '../format.ts'
+import { lazy, Suspense } from 'react'
+import { format, lineFileLimit, webFileLimit } from '../../core/model.ts'
+import { contentUrl } from '../../core/refs.ts'
+import type { Surface } from '../annotation/surface.ts'
+import { original, rawUrl } from '../client.ts'
+import type { OpenFile } from '../useDelivery.ts'
 import { Frame } from './Frame.tsx'
 import { Sound, Video } from './Media.tsx'
 import { Picture } from './Picture.tsx'
-import { Source, TextReview } from './TextReview.tsx'
+import { Lines, TextReview } from './TextReview.tsx'
 import './Reader.css'
 
 const Data = lazy(() => import('./Data.tsx'))
@@ -16,25 +17,25 @@ const Document = lazy(() => import('./Markdown.tsx'))
 
 interface Props {
   surface: Surface
-  source: boolean
-  comparing: boolean
   hash?: string
-  onFile: (file: string, place?: { hash?: string }) => void
-  onResult: (result: Result) => void
+  search?: string
+  onFile: OpenFile
 }
 function Unavailable({ surface: s, label }: { surface: Surface; label: string }) {
   return (
     <div className="empty">
       {label}
-      <a className="download" download href={rawUrl(s.view, s.file)}>
-        <Download />
-        下载原文件
-      </a>
+      {!s.canvas && (
+        <a className="download" download href={rawUrl(s.view, s.file)}>
+          <Download />
+          下载原文件
+        </a>
+      )}
     </div>
   )
 }
 
-function TextFile({ surface: s, source, onFile, hash }: Props) {
+function TextFile({ surface: s, onFile, hash }: Props) {
   const { file, view } = s
   const record = view.files.find((f) => f.path === file)!
   const { data, error } = useQuery(original(view, file, record.oid))
@@ -42,48 +43,35 @@ function TextFile({ surface: s, source, onFile, hash }: Props) {
   if (data === undefined) return <p className="empty waiting">读取中…</p>
   if (data.includes('\0')) return <Unavailable surface={s} label="二进制文件" />
   if (record.size > lineFileLimit) return <pre className="raw-text">{data}</pre>
-  if (!source && format(file) === 'data') return <Data surface={s} text={data} />
+  if (format(file) === 'data') return <Data surface={s} text={data} />
   return (
-    <TextReview surface={s} source={source}>
-      {source ? (
-        <Source text={data} file={file} />
+    <TextReview surface={s} lines={format(file) === 'text'}>
+      {format(file) === 'text' ? (
+        <Lines text={data} />
       ) : (
         <Document
           text={data}
+          embedded={!!s.canvas}
           file={file}
-          content={view.content}
-          assets={view.ref.startsWith('draft-') ? view.files : undefined}
+          view={view}
           onFile={onFile}
-          hash={hash}
+          hash={s.scroll ? undefined : hash}
         />
       )}
     </TextReview>
   )
 }
 
-// Mount on first visit. Each tab keeps its own scroll, filters and live HTML form state.
-function Tab({ active, children }: { active: boolean; children: ReactNode }) {
-  const [visited, setVisited] = useState(active)
-  if (!visited && active) setVisited(true)
-  return (
-    (active || visited) && (
-      <div className="preview" hidden={!active}>
-        {children}
-      </div>
-    )
-  )
-}
-
 export function Viewer(props: Props) {
-  const { surface: s, source } = props
+  const s = props.surface
   const kind = format(s.file)
   const record = s.view.files.find((f) => f.path === s.file)
-  if (!record) return <p className="empty">{s.readonly ? '原版' : '本版'}没有此文件</p>
+  if (!record) return <div className="empty">工作稿中已没有此文件</div>
   if (record.size > webFileLimit)
     return (
       <div className="empty">
         文件超过 32 MiB
-        {s.view.ref.startsWith('draft-') ? (
+        {s.view.ref.startsWith('draft:') ? (
           '，请查看工作目录中的原件'
         ) : (
           <>
@@ -95,29 +83,15 @@ export function Viewer(props: Props) {
         )}
       </div>
     )
-  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft-') ? `?v=${record.oid}` : '')
+  const mediaUrl = () => contentUrl(s.view, s.file) + (s.view.ref.startsWith('draft:') ? `?v=${record.oid}` : '')
   if (kind === 'video') return <Video key={record.oid} surface={s} src={mediaUrl()} />
   if (kind === 'audio') return <Sound key={record.oid} surface={s} src={mediaUrl()} size={record.size} />
   if (kind === 'binary') return <Unavailable surface={s} label="暂不支持预览此格式" />
-  if (kind === 'text') return props.comparing ? null : <TextFile {...props} source />
-  const hidden = { ...s, mark: false, selection: undefined, pins: [], focus: undefined }
-  const preview = source ? hidden : s
+  if (kind === 'html') return <Frame surface={s} hash={props.hash} search={props.search} onFile={props.onFile} />
+  if (kind === 'image') return <Picture key={record.oid} surface={s} src={mediaUrl()} />
   return (
     <Suspense fallback={<div className="empty waiting">读取中…</div>}>
-      <Tab active={!source}>
-        {kind === 'html' ? (
-          <Frame surface={preview} onResult={props.onResult} onFile={props.onFile} />
-        ) : kind === 'image' ? (
-          <Picture key={record.oid} surface={preview} src={mediaUrl()} />
-        ) : (
-          <TextFile {...props} source={false} surface={preview} />
-        )}
-      </Tab>
-      {!props.comparing && (
-        <Tab active={source}>
-          <TextFile key={s.file} {...props} source surface={source ? s : hidden} />
-        </Tab>
-      )}
+      <TextFile {...props} />
     </Suspense>
   )
 }

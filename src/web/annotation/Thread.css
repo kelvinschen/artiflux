@@ -1,14 +1,15 @@
 /* Every comment is a card, barely raised from the panel. */
 .card {
-  padding: 10px 13px 7px;
-  border-radius: var(--corner);
+  --reference-inset: var(--space-10);
+  padding: var(--reference-inset) var(--inset) var(--space-7);
+  border-radius: var(--radius-surface);
   background: var(--paper);
   box-shadow: var(--raise);
   transition: box-shadow var(--quick) var(--ease);
   /* A little wider than a control's shadow, or white on white would not show. */
   --raise: var(--hairline), 0 1px 2px rgb(28 32 52 / 4%), 0 5px 12px -5px rgb(28 32 52 / 10%);
 }
-.closed .card {
+:where(.thread[data-resolved]) .card {
   --raise: var(--hairline);
 }
 .card:hover {
@@ -19,140 +20,271 @@
     0 0 0 1.5px color-mix(in srgb, var(--accent) 38%, white),
     var(--raise);
 }
-.note-tools {
-  display: inline-flex;
-  align-items: center;
+/* The source belongs to the whole conversation. */
+.reference {
+  margin: 0 calc(var(--reference-inset) - var(--inset)) var(--space-10);
+  padding: var(--space-3) var(--space-5);
+  border-radius: max(var(--radius-sm), var(--radius-surface) - var(--reference-inset));
+  color: var(--sub);
+  background: var(--desk);
+  font-size: var(--meta);
 }
-@media (hover: hover) {
-  .note-tools {
-    transition: opacity var(--quick) var(--ease);
-  }
-  .thread:not(:hover, :focus-within, [data-active]) .note-tools {
-    opacity: 0;
-  }
-}
-.thread .icon {
-  min-width: 26px;
-  height: 26px;
-  padding: 0;
-}
-.thread .icon svg {
-  width: 14px;
-  height: 14px;
+.location,
+.excerpt {
+  width: 100%;
+  min-height: 25px;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  gap: var(--space-7);
 }
 .location {
-  min-width: 0;
-  padding-block: 3px;
-  color: var(--sub);
-  font-size: var(--meta);
-  gap: 8px;
+  display: block;
+  white-space: normal;
+}
+.source-line {
+  display: flex;
+  gap: var(--space-5);
+  align-items: center;
+  min-height: 21px;
+}
+.source-version {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .badge {
   flex: none;
+  min-width: 19px;
+  padding: 1px 5px;
   text-align: center;
-  min-width: 20px;
-  border-radius: var(--pill);
-  background: var(--well);
-  color: var(--sub);
-  padding: 1px 6px;
-  font-weight: 550;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
   transition:
     color var(--quick) var(--ease),
     background-color var(--quick) var(--ease);
 }
-.location:is(:hover, [aria-current]) {
+.location svg {
+  margin-left: auto;
+  width: 14px;
+  color: var(--quiet);
+  transition: translate var(--quick) var(--ease);
+}
+.location:hover svg {
+  translate: 1px -1px;
+}
+.location:is(:hover, [aria-current]),
+.excerpt:hover {
   color: var(--accent);
 }
 .location:is(:hover, [aria-current]) .badge {
   background: var(--accent);
   color: var(--paper);
 }
-.thread p {
-  margin-top: 7px;
-  white-space: pre-wrap;
-  line-height: 1.65;
+.quote {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-block: var(--space-5) var(--space-2);
+  border-left: 2px solid var(--rule);
+  padding-left: var(--space-7);
 }
-.card > p {
-  font-size: var(--body);
+.reference details > summary,
+.thread .earlier > summary {
+  padding: var(--space-3);
+  color: var(--quiet);
+  font-size: var(--meta);
+  min-height: 26px;
+}
+.context {
+  display: block;
+  padding: var(--space-3) var(--space-5) var(--space-6);
 }
 .crop {
   --crop-height: 134px;
   display: block;
   max-width: 100%;
   max-height: var(--crop-height);
-  margin: 6px 0;
-  border-radius: 6px;
+  margin: var(--space-6) 0;
+  border-radius: var(--radius-sm);
   object-fit: contain;
   box-shadow: var(--hairline);
 }
-.opinion,
-.excerpt {
-  display: block;
+
+.location .crop {
+  width: auto;
+  height: auto;
+  margin-block: var(--space-2);
+}
+.original,
+.reply {
+  position: relative;
+  --indent: calc(24px + var(--space-7));
+  padding-left: var(--indent);
+}
+.byline {
   min-height: 24px;
-  white-space: pre-wrap;
-  text-align: left;
-  width: 100%;
-  overflow-wrap: anywhere;
-  margin-top: 8px;
-  line-height: 1.65;
-}
-.opinion {
-  font-size: var(--body);
-}
-.excerpt {
-  font-size: var(--ui);
-  padding-left: 10px;
-  border-left: 2px solid var(--rule);
-  border-radius: 1px;
-  color: var(--sub);
-}
-.excerpt span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-}
-.excerpt code {
-  color: var(--quiet);
-}
-.excerpt:hover {
-  border-color: var(--focus-ink);
-}
-.thread .shot {
-  max-width: 100%;
-  display: block;
-}
-.context,
-.signature {
-  display: block;
-  margin-top: 7px;
+  display: flex;
+  align-items: center;
   color: var(--quiet);
   font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.reply,
-.thread textarea {
-  margin-top: 10px;
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 24%;
+  vertical-align: middle;
 }
-.reply {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule);
-  color: var(--sub);
+.byline .avatar {
+  margin-left: calc(-1 * var(--indent));
+  margin-right: var(--space-7);
+  transition: translate var(--expand) var(--spring);
 }
-.reply small {
+.byline:hover .avatar {
+  translate: 0 -1px;
+}
+.byline b {
+  font-weight: 620;
+  color: var(--ink);
+  font-size: var(--ui);
+}
+.byline time {
+  white-space: pre;
+  margin-inline: var(--space-3) var(--space-4);
+}
+.note-tools,
+.done,
+.reopening {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.done,
+.reopening {
+  gap: var(--space-3);
+  color: var(--good);
+}
+.reopening {
+  color: var(--accent);
+}
+.byline svg:not(.avatar) {
+  width: 14px;
+  height: 14px;
+}
+.note-tools {
+  margin-right: calc(-1 * var(--space-6));
+  padding-left: var(--space-4);
+}
+.note-tools .icon {
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+}
+@media (hover: hover) {
+  .note-tools button {
+    transition-property: opacity, color, background-color, scale;
+  }
+  .card:not(:hover, :focus-within) .note-tools button {
+    opacity: 0;
+  }
+}
+.opinion,
+.reply p {
+  margin-top: 1px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  line-height: 1.6;
+}
+.opinion {
+  display: block;
+  text-align: left;
+  min-height: 24px;
+  width: 100%;
+  font-size: var(--body);
+  font-weight: 510;
+}
+.opinion:hover {
+  color: var(--accent);
+}
+.original > small {
   color: var(--quiet);
 }
-.reply p {
-  margin-top: 2px;
+.reply {
+  margin-top: var(--space-10);
+  overflow: hidden;
+  color: var(--ink);
+}
+.original + .reply {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--rule);
+}
+.original + .reply::after {
+  margin-top: var(--space-8);
+}
+.original:has(+ :is(.reply, .earlier))::after,
+.reply:has(+ .reply)::after {
+  content: "";
+  position: absolute;
+  top: 28px;
+  left: 12px;
+  bottom: 0;
+  width: 1px;
+  background: var(--rule);
+}
+.thread .earlier > summary {
+  margin-top: var(--space-8);
+  padding-left: var(--space-4);
+  gap: var(--space-11);
+}
+.reference summary:hover,
+.thread .earlier summary:hover {
+  color: var(--accent);
+}
+.earlier > summary::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--rule);
+}
+.reply.arrived {
+  border-radius: var(--radius);
+  animation: reply-arrival calc(5 * var(--glide)) var(--ease);
+}
+@keyframes reply-arrival {
+  0%,
+  30% {
+    background: var(--tint);
+    box-shadow: 0 0 0 5px var(--tint);
+  }
+}
+.thread textarea {
+  margin-top: var(--space-10);
+  scroll-margin-block: 48px;
+}
+.card > p {
+  margin-top: var(--space-7);
+  font-size: var(--body);
 }
 .thread .actions {
-  margin: 6px -5px 0;
+  margin: var(--space-6) calc(-1 * var(--space-5)) 0;
   font-size: var(--meta);
 }
 .thread .actions button {
   color: var(--quiet);
   min-height: 26px;
-  padding: 0 5px;
-  gap: 4px;
+  padding: 0 var(--space-5);
+  gap: var(--space-4);
   font-weight: 450;
 }
 .thread .actions button:hover {

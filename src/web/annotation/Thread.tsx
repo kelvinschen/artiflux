@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, MessageSquare, Pencil, RotateCcw, Trash2 } from 'lucide-react'
-import { useIsPresent } from 'motion/react'
+import { ArrowUpRight, Check, ChevronRight, Copy, MessageSquare, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Action } from '../../core/model.ts'
-import { changeNote, copyRef, identity, writeAnnotation } from '../client.ts'
-import { Button, expand, notify, Tool } from '../ui/index.tsx'
+import { changeNote, copyRef, identity, urlFor, writeAnnotation } from '../client.ts'
+import { when } from '../format.ts'
+import { Button, notify, Tool } from '../ui/index.tsx'
+import { expand, space } from '../ui/tokens.ts'
+import { Avatar } from './Avatar.tsx'
 import { NoteField } from './NoteField.tsx'
-import { contextOf, labelOf, type Note, signature, spotLabel } from './note.ts'
+import { authorName, contextOf, labelOf, type Note, quoteOf, sourceName, spotLabel } from './note.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
 import './Thread.css'
 
@@ -19,18 +22,153 @@ type ThreadRequest = {
   request_id?: string
 }
 
-/** One note with its replies, and everything that can be done about it. */
-export function Thread({
-  note,
-  active,
-  badge,
-  onFocus,
-}: {
+const shortTime = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'short' })
+
+function Author({ entry, since }: { entry: Pick<Note, 'author' | 'created_at'>; since?: string }) {
+  const { author, created_at } = entry
+  const label = authorName(author)
+  const at = new Date(created_at)
+  const full = when(created_at)
+  const sameDay = since && new Date(since).toDateString() === at.toDateString()
+  return (
+    <>
+      <Avatar author={author} />
+      <b className="truncate" title={label}>
+        {label}
+      </b>
+      <time dateTime={created_at} title={full}>
+        {' '}
+        · {sameDay ? shortTime.format(at) : full}
+      </time>
+    </>
+  )
+}
+
+type ThreadProps = {
   note: Note
   active: boolean
-  badge: ReactNode
+  badge?: string
   onFocus: (note: Note, i?: number) => void
-}) {
+}
+
+function Reference({ note, badge, active, onFocus }: ThreadProps) {
+  const p = note.positions[0]
+  const source = sourceName(note)
+  const version = note.ref.split('/')[1]
+  const context = contextOf(note.positions)
+  const screenshot = p?.type === 'element' ? undefined : note.screenshot
+  const quote = !screenshot && note.positions.length === 1 && quoteOf(p)
+  const label = !quote && labelOf(note.positions)
+  const excerpts =
+    note.positions.length > 1
+      ? note.positions.map((spot, i) => (
+          <Button className="excerpt" key={i} onClick={() => onFocus(note, i)} title={quoteOf(spot)}>
+            <span className="truncate">{quoteOf(spot) || spotLabel(spot)}</span>
+          </Button>
+        ))
+      : []
+  return (
+    <div className="reference">
+      <Button
+        className="location"
+        aria-current={active || undefined}
+        onClick={() => onFocus(note)}
+        title={[source, quote].filter(Boolean).join('\n')}
+      >
+        <span className="source-line">
+          {badge && <span className="badge">{badge}</span>}
+          <span className="sr">定位原文 </span>
+          {source && <span className="truncate">{source}</span>}
+          <span className="source-version">
+            {source && '· '}
+            {version}
+          </span>
+          {label && <span className="truncate">· {label}</span>}
+          <ArrowUpRight />
+        </span>
+        {quote && <span className="quote">{quote}</span>}
+        {screenshot && (
+          <img
+            className="crop"
+            loading="lazy"
+            alt="标注截图"
+            width={screenshot.width}
+            height={screenshot.height}
+            src={`/api/screenshots/${note.ref.split('/')[0]}/${note.id}`}
+          />
+        )}
+      </Button>
+      {excerpts.slice(0, 2)}
+      {excerpts.length > 2 && (
+        <details>
+          <summary>
+            <ChevronRight className="disclosure" />
+            其余 {excerpts.length - 2} 处
+          </summary>
+          {excerpts.slice(2)}
+        </details>
+      )}
+      {context && (
+        <details>
+          <summary>
+            <ChevronRight className="disclosure" />
+            页面上下文
+          </summary>
+          <code className="context">{context}</code>
+        </details>
+      )}
+    </div>
+  )
+}
+
+function Replies({ note }: { note: Note }) {
+  // New replies must not fold a conversation that's already being read.
+  const [earlier] = useState(() => (note.replies.length > 5 ? note.replies.length - 3 : 0))
+  const replies = note.replies.map((r, i) => (
+    <m.div
+      className="reply"
+      key={i}
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: 'auto' }}
+      transition={expand}
+    >
+      <small className="byline">
+        <Author entry={r} since={note.created_at} />
+        {r.action === 'resolve' && (
+          <span className="done">
+            <Check />
+            已解决
+          </span>
+        )}
+        {r.action === 'reopen' && (
+          <span className="reopening">
+            <RotateCcw />
+            重新打开
+          </span>
+        )}
+      </small>
+      {r.text && <p>{r.text}</p>}
+    </m.div>
+  ))
+  return (
+    <AnimatePresence initial={false}>
+      {earlier > 0 && (
+        <details className="earlier" key="earlier">
+          <summary>
+            <ChevronRight className="disclosure" />
+            {earlier} 条较早回复
+          </summary>
+          {replies.slice(0, earlier)}
+        </details>
+      )}
+      {replies.slice(earlier)}
+    </AnimatePresence>
+  )
+}
+
+/** One note with its replies, and everything that can be done about it. */
+export function Thread(props: ThreadProps) {
+  const { note, active, onFocus } = props
   const present = useIsPresent()
   const [editing, setEditing] = useState<'reply' | 'change'>()
   const [text, setText] = useState('')
@@ -74,6 +212,10 @@ export function Thread({
     )
   }
   const statusAction = done ? 'reopen' : 'resolve'
+  function send() {
+    // Following up on a resolved thread returns it to the agent's open notes.
+    if (editing && (retry || text.trim())) submit(editing === 'reply' && done ? 'reopen' : editing)
+  }
   const prefix = text.trim() ? '回复并' : ''
   const labels = {
     reply: '回复',
@@ -83,12 +225,11 @@ export function Thread({
     reopen: `${prefix}重新打开`,
   }
   useLayoutEffect(() => {
-    if (editing) field.current?.focus()
-    else if (retry && write.isError) retryButton.current?.focus()
+    if (editing) {
+      field.current?.focus({ preventScroll: true })
+      field.current?.scrollIntoView({ block: 'nearest' })
+    } else if (retry && write.isError) retryButton.current?.focus()
   }, [editing, retry, write.isError])
-  const p = note.positions[0]
-  const label = labelOf(note.positions) ?? (note.target ? '整个文件' : '整个版本')
-  const context = contextOf(note.positions)
   const own = note.author === useQuery(identity).data?.name
   return (
     <m.article
@@ -96,91 +237,55 @@ export function Thread({
       data-note={note.id}
       data-active={active || undefined}
       inert={!present}
-      // Handled notes arrive inside a folded section, where nothing would play.
+      data-resolved={done || undefined}
       initial={!done && folded}
-      animate={{ opacity: 1, height: 'auto', paddingBottom: 12, transitionEnd: { overflow: 'visible' } }}
+      animate={{ opacity: 1, height: 'auto', paddingBottom: space(12), transitionEnd: { overflow: 'visible' } }}
       exit={folded}
       transition={expand}
     >
       <div className="card">
-        <div className="between">
-          <Button
-            className="location"
-            aria-current={active || undefined}
-            onClick={() => onFocus(note)}
-            title={[note.target, p && 'selector' in p && p.selector].filter(Boolean).join('\n')}
-          >
-            <span className="badge">{badge}</span>
-            <span className="sr">{p && note.target}</span>
-            <code className="truncate">{label}</code>
-          </Button>
-          <div className="note-tools">
-            <Tool label="复制标注引用" onClick={() => copyRef(ref, notify)}>
-              <Copy />
-            </Tool>
-            {!retry && own && !note.replies.length && (
-              <Tool
-                label="修改标注"
-                disabled={write.isPending}
-                onClick={() => {
-                  setText(note.text)
-                  setEditing('change')
-                }}
-              >
-                <Pencil />
+        <Reference {...props} />
+        <div className="original">
+          <div className="byline">
+            <Author entry={note} />
+            <div className="note-tools">
+              <Tool label="复制标注链接" onClick={() => copyRef(urlFor(ref), notify, '已复制标注链接')}>
+                <Copy />
               </Tool>
-            )}
-            {!retry && own && note.text && (
-              <Tool label={labels.delete} disabled={write.isPending} onClick={() => submit('delete')}>
-                <Trash2 />
-              </Tool>
-            )}
+              {!retry && own && !note.replies.length && (
+                <Tool
+                  label="修改标注"
+                  disabled={write.isPending}
+                  onClick={() => {
+                    setText(note.text)
+                    setEditing('change')
+                  }}
+                >
+                  <Pencil />
+                </Tool>
+              )}
+              {!retry && own && note.text && (
+                <Tool label={labels.delete} disabled={write.isPending} onClick={() => submit('delete')}>
+                  <Trash2 />
+                </Tool>
+              )}
+            </div>
           </div>
-        </div>
-        {note.positions.map(
-          (s, i) =>
-            'quote' in s &&
-            s.quote && (
-              <Button className="excerpt" key={i} onClick={() => onFocus(note, i)} title={s.quote}>
-                {note.positions.length > 1 && <code>{spotLabel(s)}</code>}
-                <span>{s.quote}</span>
+          {editing !== 'change' &&
+            (note.text ? (
+              <Button className="opinion" onClick={() => onFocus(note)}>
+                {note.text}
               </Button>
-            ),
-        )}
-        {note.screenshot && (
-          <Button className="shot" aria-label="定位框选截图" onClick={() => onFocus(note)}>
-            <img className="crop" loading="lazy" alt="" src={`/api/screenshots/${note.id}`} />
-          </Button>
-        )}
-        {context && (
-          <code className="context truncate" title={context}>
-            {context}
-          </code>
-        )}
-        {editing !== 'change' &&
-          (note.text ? (
-            <Button className="opinion" onClick={() => onFocus(note)}>
-              {note.text}
-            </Button>
-          ) : (
-            <small>已撤回</small>
-          ))}
-        <small className="signature">{signature(note)}</small>
-        {note.replies.map((r, i) => (
-          <div className="reply" key={i}>
-            <small>
-              {r.action !== 'reply' && `${r.action === 'resolve' ? '已解决' : '重新打开'} · `}
-              {signature(r)}
-            </small>
-            {r.text && <p>{r.text}</p>}
-          </div>
-        ))}
+            ) : (
+              <small>已撤回</small>
+            ))}
+        </div>
+        <Replies note={note} />
         {editing && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              // A reply to a handled note usually disputes it. Reopen, or the agent would never see it.
-              if (retry || text.trim()) submit(editing === 'reply' && done ? 'reopen' : editing)
+              send()
             }}
           >
             <NoteField
@@ -213,8 +318,8 @@ export function Thread({
               {labels[retry.action]}
             </Button>
           ) : editing ? (
-            <Button disabled={write.isPending || !text.trim()} onClick={() => submit(editing)}>
-              {labels[editing]}
+            <Button disabled={write.isPending || !text.trim()} onClick={send}>
+              {editing === 'reply' && done ? '追问' : labels[editing]}
             </Button>
           ) : (
             <Button disabled={write.isPending} onClick={() => setEditing('reply')}>
@@ -222,7 +327,7 @@ export function Thread({
               回复
             </Button>
           )}
-          {!retry && editing !== 'change' && (
+          {!retry && editing !== 'change' && !(done && editing) && (
             <Button
               disabled={write.isPending}
               className={done ? '' : 'accent'}

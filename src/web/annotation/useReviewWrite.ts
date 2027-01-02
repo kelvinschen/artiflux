@@ -19,6 +19,8 @@ export function useReviewWrite<Input, Output>(mutationFn: (input: Input) => Prom
     },
     onError(error, request) {
       const status = error instanceof DetailedError && error.statusCode
+      if (error instanceof DetailedError && error.detail?.data?.error?.code === 'SHARED')
+        void client.invalidateQueries({ queryKey: ['head'] })
       if (status >= 400 && status < 500 && status !== 408) return
       setRetry(request)
     },
