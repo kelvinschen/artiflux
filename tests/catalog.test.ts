@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { annotate, confirmResult, feedback } from '../src/app/annotations.ts'
+import { annotate, feedback, submitResult } from '../src/app/annotations.ts'
 import { workspace } from './support.ts'
 
 test('identical Git commits in separate artifacts cannot share feedback', (t) => {
@@ -18,8 +18,8 @@ test('identical Git commits in separate artifacts cannot share feedback', (t) =>
   const two = lib.deliver(dir)
   assert.deepEqual(new Set(lib.list().artifacts.map((a) => a.latest_ref)), new Set([two.ref, `${other.name}/v1`]))
   const note = annotate(lib, { ref, message: 'check' })
-  confirmResult(lib, ref, 'index.html', 'decision', true)
-  const isolated = feedback(lib, `${other.name}/v1`)
+  submitResult(lib, ref, 'index.html', 'decision', true)
+  const isolated = feedback(lib, other.name)
   assert.deepEqual(isolated.annotations, [])
   assert.deepEqual(isolated.results, [])
   assert.throws(() => annotate(lib, { ref: `${other.id}/note@${note.id}`, action: 'resolve' }), {

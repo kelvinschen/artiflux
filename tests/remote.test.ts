@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { annotate, change, complete, confirmResult, feedback } from '../src/app/annotations.ts'
+import { annotate, change, complete, feedback, submitResult } from '../src/app/annotations.ts'
 import { Desk } from '../src/app/desk.ts'
 import { config, Library } from '../src/app/library.ts'
 import { Remote } from '../src/app/remote.ts'
@@ -88,7 +88,8 @@ test('share moves history and all feedback, redirects a renamed Artifact and rel
   rmSync(join(dir, 'old.txt'))
   const two = await desk.deliver(dir, {})
   annotate(lib, { ref: two.ref, message: '还差一点' })
-  confirmResult(lib, two.ref, 'index.html', 'choice', { ok: false })
+  submitResult(lib, two.ref, 'index.html', 'choice', { ok: true })
+  submitResult(lib, one.ref, 'index.html', 'choice', { ok: false })
   const before = lib.history.versions(id)
   const plan = await desk.share('night-review', url, { as: 'rail-night' })
   assert.ok(!plan.shared)
@@ -117,7 +118,11 @@ test('share moves history and all feedback, redirects a renamed Artifact and rel
   )
   assert.deepEqual(old.screenshot, { width: 3, height: 2 })
   assert.deepEqual(Buffer.from(hub.catalog.screenshot(id, old.id)), png())
-  assert.deepEqual(feedback(hub, 'rail-night/v2').results?.[0].payload, { ok: false })
+  const [current] = feedback(hub, 'rail-night').results!
+  assert.deepEqual(current.payload, { ok: false })
+  assert.equal(current.ref, 'rail-night/v1')
+  assert.equal(current.author, 'kyran')
+  assert.equal(current.target, 'index.html')
   assert.equal(lib.history.head(id), '')
   assert.deepEqual(lib.catalog.notes(id), [])
   assert.throws(() => annotate(lib, { ref: one.ref, message: 'x' }), { code: 'SHARED' })
@@ -538,7 +543,7 @@ test('the server refuses histories that a delivery could not have written', asyn
     created_at: new Date().toISOString(),
   }
   await assert.rejects(remote.import({ ref: id, notes: [], results: [result] }), { code: 'VERSION_REQUIRED' })
-  assert.deepEqual(hub.catalog.results(id, base), [])
+  assert.deepEqual(hub.catalog.results(id), [])
   await remote.import({
     ref: 'night/v1',
     notes: [

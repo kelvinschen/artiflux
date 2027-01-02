@@ -4,6 +4,7 @@ import {
   type BatchInput,
   type Feedback,
   type FileEntry,
+  format,
   type ImportInput,
   type Location,
   lineFileLimit,
@@ -53,9 +54,9 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
   const response: Feedback = {
     ref: shortRef(named),
     latest_ref,
-    ...(note ? {} : { results: lib.catalog.results(id, commit) }),
     annotations: notes(lib, id, named, versions),
   }
+  if (!note && !version) response.results = results(lib, id, name, versions)
   if (!version || note) return response
   const scope = target === undefined ? undefined : parseTarget(target, lib.history.files(commit))
   if (scope) {
@@ -65,7 +66,6 @@ export function feedback(lib: Library, input: string, target?: string): Feedback
         a.target === file.path &&
         (!range || a.positions.some((p) => 'line' in p && p.line <= range.end_line && p.end_line >= range.line)),
     )
-    response.results = range ? [] : response.results!.filter((r) => r.target === file.path)
   }
   return response
 }
@@ -92,7 +92,6 @@ export function reviewFeedback(
     feedback,
     scope: across ? ref.id : view.ref,
     pending: notes(lib, view.id, { id: ref.id }, versions),
-    results: lib.catalog.results(view.id, current.commit),
     arrivals,
   }
 }
@@ -223,8 +222,15 @@ export function annotate(lib: Library, input: AnnotationInput, author = 'cli', w
   }
 }
 
-/** Only the host can confirm the page's proposed value, after the reviewer sees it. */
-export function confirmResult(
+function results(lib: Library, id: string, name: string, versions: Version[]) {
+  const labels = new Map(versions.map((v) => [v.commit, fixed({ id: name, version: v.version })]))
+  return lib.catalog.results(id).flatMap(({ commit, ...row }) => {
+    const ref = labels.get(commit)
+    return ref ? [{ ...row, ref }] : []
+  })
+}
+
+export function submitResult(
   lib: Library,
   input: string,
   target: string,
@@ -238,21 +244,21 @@ export function confirmResult(
   const { files, current, artifact } = lib.revision(ref)
   const pinned = fixed({ ...ref, id: artifact.name })
   requireValue(
-    files.some((f) => f.path === target),
+    format(target) === 'html' && files.some((f) => f.path === target),
     'FILE_NOT_FOUND',
-    'Unknown result target.',
+    'Choose an HTML page in this delivery.',
   )
   return {
     ref: pinned,
-    id: lib.catalog.confirm(artifact.id, current.commit, { target, key, payload, author }, pinned, requestId),
+    id: lib.catalog.submit(artifact.id, current.commit, { target, key, payload, author }, pinned, requestId),
   }
 }
 
 /** Everything said about an Artifact, in the pieces a server accepts. */
 export function* exported(lib: Library, id: string, versions: Version[]): Generator<ImportInput> {
+  for (const { ref, ...result } of results(lib, id, id, versions)) yield { ref, notes: [], results: [result] }
   for (const { commit, version } of versions) {
     const ref = fixed({ id, version })
-    for (const result of lib.catalog.results(id, commit)) yield { ref, notes: [], results: [result] }
     for (const { commit: _, replies, ...row } of lib.catalog.notes(id, commit)) {
       const note = { ...row, replies: replies.map(({ stamp, ...reply }) => reply) }
       const png = note.screenshot && Buffer.from(lib.catalog.screenshot(id, note.id)).toString('base64')

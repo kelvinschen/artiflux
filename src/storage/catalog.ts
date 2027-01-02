@@ -1,7 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { isDeepStrictEqual } from 'node:util'
 import {
   type Annotation,
   type Artifact,
@@ -282,7 +281,7 @@ export class Catalog {
     const row = this.db
       .prepare(`SELECT
       (SELECT count(*) FROM notes WHERE artifact=?1) AS annotations,
-      (SELECT count(*) FROM (SELECT 1 FROM results WHERE artifact=?1 GROUP BY commit_sha,target,key,author)) AS results
+      (SELECT count(*) FROM results WHERE artifact=?1) AS results
     `)
       .get(id)!
     return { annotations: Number(row.annotations), results: Number(row.results) }
@@ -334,6 +333,18 @@ export class Catalog {
     this.db.prepare('INSERT INTO inputs(artifact,created,data) VALUES (?,?,?)').run(id, now, JSON.stringify(input))
   }
 
+  private receipt(id: string, request: string, signature: string) {
+    const row = this.db
+      .prepare('SELECT digest,first_note FROM receipts WHERE artifact=? AND request=?')
+      .get(id, request)
+    requireValue(
+      !row || row.digest === signature,
+      'CONFLICT',
+      'This request already recorded a different submission.',
+    )
+    return row
+  }
+
   create(
     artifact: Identity,
     commit: string,
@@ -353,17 +364,8 @@ export class Catalog {
         ]),
       )
     return this.write(id, () => {
-      const saved =
-        request &&
-        this.db.prepare('SELECT digest,first_note FROM receipts WHERE artifact=? AND request=?').get(id, request)
-      if (saved) {
-        requireValue(
-          saved.digest === signature,
-          'CONFLICT',
-          'This request already recorded a different submission.',
-        )
-        return Number(saved.first_note)
-      }
+      const saved = request && this.receipt(id, request, signature!)
+      if (saved) return Number(saved.first_note)
       const first = this.lastNote(id) + 1
       const now = Date.now()
       const insert = this.db.prepare(`
@@ -548,48 +550,65 @@ export class Catalog {
     }))
   }
 
-  confirm(
+  // Keep only the current payload. A receipt prevents a delayed retry from replacing it.
+  private saveResult(
+    artifact: string,
+    commit: string,
+    result: Omit<PageResult, 'ref' | 'created_at'>,
+    created: number,
+  ) {
+    const { id, target, key, payload, author } = result
+    const request = `result:${id}`
+    // JSON objects may arrive with keys in a different order on a retry.
+    const signature = digest(
+      JSON.stringify([author, commit, target, key, payload], (_, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(
+              Object.keys(value)
+                .sort()
+                .map((k) => [k, value[k]]),
+            )
+          : value,
+      ),
+    )
+    if (this.receipt(artifact, request, signature)) return false
+    this.db.prepare('INSERT INTO receipts VALUES (?,?,?,NULL)').run(artifact, request, signature)
+    this.db
+      .prepare('INSERT OR REPLACE INTO results VALUES (?,?,?,?,?,?,?,?)')
+      .run(id, artifact, commit, target, key, JSON.stringify(payload), author, created)
+    return true
+  }
+
+  submit(
     id: string,
     commit: string,
-    { target, key, payload, author }: Omit<PageResult, 'id' | 'created_at'>,
+    result: Omit<PageResult, 'ref' | 'id' | 'created_at'>,
     ref: string,
-    result = uid(),
+    request = uid(),
   ): string {
-    return this.write(id, () => {
-      const { changes } = this.db
-        .prepare('INSERT INTO results VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-        .run(result, id, commit, target, key, JSON.stringify(payload), author, Date.now())
-      if (!changes) {
-        const previous = this.db
-          .prepare(
-            'SELECT payload FROM results WHERE id=? AND artifact=? AND commit_sha=? AND target=? AND key=? AND author=?',
-          )
-          .get(result, id, commit, target, key, author)
-        requireValue(
-          previous && isDeepStrictEqual(JSON.parse(String(previous.payload)), payload),
-          'CONFLICT',
-          'This request already recorded a different result.',
-        )
-      } else this.emit(id, { type: 'result', ref, author, target, key, payload })
-      return result
+    return this.transaction(() => {
+      this.writable(id)
+      if (this.saveResult(id, commit, { ...result, id: request }, Date.now()))
+        this.emit(id, { type: 'result', ref, ...result })
+      return request
     })
   }
 
-  /** A repeated answer to the same question replaces the earlier one. */
-  results(id: string, commit: string): PageResult[] {
+  result(id: string, key: string) {
+    const row = this.db.prepare('SELECT payload FROM results WHERE artifact=? AND key=?').get(id, key)
+    return row ? (JSON.parse(String(row.payload)) as unknown) : null
+  }
+
+  results(id: string) {
     return this.db
-      .prepare(`
-      SELECT * FROM (
-        SELECT *,rowid AS place,row_number() OVER (PARTITION BY target,key,author ORDER BY rowid DESC) AS age
-        FROM results WHERE artifact=? AND commit_sha=?
-      ) WHERE age=1 ORDER BY created,place
-    `)
-      .all(id, commit)
+      .prepare('SELECT * FROM results WHERE artifact=? ORDER BY rowid')
+      .all(id)
       .map((row) => ({
         id: String(row.id),
+        commit: String(row.commit_sha),
         target: String(row.target),
         key: String(row.key),
-        payload: JSON.parse(String(row.payload)),
+        payload: JSON.parse(String(row.payload)) as unknown,
         author: String(row.author),
         created_at: iso(row.created),
       }))
@@ -622,18 +641,7 @@ export class Catalog {
           )
       }
       for (const r of results)
-        this.db
-          .prepare('INSERT INTO results VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-          .run(
-            r.id,
-            id,
-            commit,
-            r.target,
-            r.key,
-            JSON.stringify(r.payload),
-            signed(name, r.author),
-            time(r.created_at),
-          )
+        this.saveResult(id, commit, { ...r, author: signed(name, r.author) }, time(r.created_at))
     })
   }
 

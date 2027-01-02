@@ -25,11 +25,12 @@ export function createCatalog(path: string) {
   ) STRICT;
   CREATE TABLE receipts (
     artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, request TEXT NOT NULL,
-    digest TEXT NOT NULL, first_note INTEGER NOT NULL, PRIMARY KEY (artifact,request)
+    digest TEXT NOT NULL, first_note INTEGER, PRIMARY KEY (artifact,request)
   ) STRICT;
   CREATE TABLE results (
-    id TEXT PRIMARY KEY, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, commit_sha TEXT NOT NULL,
-    target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL
+    id TEXT NOT NULL, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, commit_sha TEXT NOT NULL,
+    target TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL,
+    PRIMARY KEY(artifact,key)
   ) STRICT;
   CREATE TABLE inputs (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, artifact TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
@@ -42,7 +43,7 @@ export function createCatalog(path: string) {
   CREATE TABLE secret (key BLOB NOT NULL) STRICT;
   CREATE INDEX pending ON notes(artifact, status, updated DESC);
   CREATE INDEX notes_by_commit ON notes(artifact, commit_sha);
-  CREATE INDEX results_by_commit ON results(artifact, commit_sha);
+  CREATE INDEX results_by_key ON results(artifact, key);
   COMMIT;
   `)
   db.prepare('INSERT INTO secret VALUES (?)').run(randomBytes(32))

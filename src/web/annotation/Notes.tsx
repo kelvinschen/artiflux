@@ -2,10 +2,10 @@ import { ChevronRight, Eye, EyeOff, MessageSquareDashed, PanelRightClose } from 
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PageResult, Version } from '../../core/model.ts'
+import type { Version } from '../../core/model.ts'
 import { Resize } from '../Resize.tsx'
 import { Button, Tabs, Tool } from '../ui/index.tsx'
-import { type Note, signature } from './note.ts'
+import type { Note } from './note.ts'
 import { Remark, Staged } from './Remark.tsx'
 import { Discussion, Resolved } from './Resolved.tsx'
 import type { Batch } from './useBatch.ts'
@@ -22,7 +22,6 @@ interface Props {
   versions: Version[]
   arrivals: { id: string }[]
   pending: Note[]
-  results?: PageResult[]
   file: string
   compare?: string
   selected?: Note
@@ -60,7 +59,6 @@ export function Notes({
   versions,
   arrivals,
   pending,
-  results,
   file,
   compare,
   selected,
@@ -98,7 +96,6 @@ export function Notes({
   const resolved = selected?.status === 'resolved' ? selected : undefined
   const here = all.filter((n) => n.target === file)
   const groups = [...Map.groupBy(all, (n) => n.target ?? '')].sort(([a], [b]) => a.localeCompare(b))
-  const shownResults = results?.filter((r) => whole || r.target === file)
   const { sent } = batch
   function release() {
     if (held.size) setRows(pending.map((note) => ({ note, held: false })))
@@ -239,21 +236,6 @@ export function Notes({
                 </Button>
               )}
             </div>
-          )}
-          {!!shownResults?.length && (
-            <section className="results">
-              <h3>页面结果</h3>
-              {shownResults.map((r) => (
-                <details key={r.id}>
-                  <summary>
-                    <ChevronRight className="disclosure" />
-                    {r.key} · {r.target}
-                  </summary>
-                  <small className="signature">{signature(r)}</small>
-                  <pre>{JSON.stringify(r.payload, null, 2)}</pre>
-                </details>
-              ))}
-            </section>
           )}
         </Tabs.Panel>
         {!editor && (

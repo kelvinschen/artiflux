@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { format } from '../core/model.ts'
 import type { Note } from './annotation/note.ts'
 import { annotations } from './client.ts'
-import { format, hasSource } from './format.ts'
+import { hasSource } from './format.ts'
 import { notify } from './ui/index.tsx'
 import type { Delivery } from './useDelivery.ts'
 

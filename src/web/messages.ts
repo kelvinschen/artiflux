@@ -22,6 +22,8 @@ export interface PageMessages {
   pin: { id: string }
   miss: object
   cancel: object
+  storage: { key: string | null; value: string | null }
+  result: { key: string }
   submit: { key: string; payload: unknown }
 }
 /** As received. The page can forge every field, so each stays unknown until it is checked. */
@@ -34,6 +36,5 @@ export interface HostMessages {
   mode: { enabled: boolean; keys: boolean; ink: string; radius: string }
   focus: { spot: Position }
   pins: { pins: { id: string; spot?: Position }[]; ink: string }
-  answer: { saved: boolean }
 }
 export type HostMessage = Messages<HostMessages>

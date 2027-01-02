@@ -143,6 +143,8 @@ export function original(view: Revision, file: string, oid: string) {
     },
   })
 }
+export const readResult = async (id: string, key: string) =>
+  (await parseResponse(api.results.$get({ query: { id, key } }))).payload
 export const writeResult = (json: ResultInput) => parseResponse(api.results.$post({ json }))
 
 export function urlFor(ref: string, file?: string, note?: string, base?: number) {

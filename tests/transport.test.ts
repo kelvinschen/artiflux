@@ -104,7 +104,7 @@ test('shared and network services keep their configured host and port', async (t
   }
 })
 
-test('only host-confirmed writes go through HTTP, feedback is visible to a new CLI process', async (t) => {
+test('review writes use the host session and a new CLI process can read the feedback', async (t) => {
   const { lib, put, dir, home } = workspace(t)
   const html = '<!doctype html><p id="seat">余 8 张</p>'
   put('index.html', html)
@@ -263,7 +263,7 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     const conflicted = await call('/api/results', { ...result, payload: { decision: 'accept' } }, headers)
     assert.equal(conflicted.status, 409)
     assert.equal(JSON.parse(conflicted.body).error.code, 'CONFLICT')
-    const read = cli(home, 'annotate', ref)
+    const read = cli(home, 'annotate', 'night-review')
     assert.equal(read.annotations.length, 1)
     assert.equal(read.annotations[0].note_ref, saved.notes[0])
     assert.deepEqual(read.annotations[0].positions, [position])
@@ -271,7 +271,10 @@ test('only host-confirmed writes go through HTTP, feedback is visible to a new C
     cli(home, 'annotate', read.annotations[0].note_ref, '--resolve', '-m', '已处理')
     const updated = JSON.parse((await call(`/api/revision?ref=${ref}`)).body)
     assert.deepEqual(updated.pending, [])
-    assert.equal(updated.results.length, 1)
+    assert.deepEqual(JSON.parse((await call('/api/results?id=night-review&key=visual_review')).body), {
+      payload: result.payload,
+    })
+    assert.equal(JSON.parse((await call('/api/results?id=night-review&key=missing')).body).payload, null)
     assert.deepEqual(updated.arrivals, [])
     const latest = JSON.parse((await call(`/api/resolved?ref=${updated.scope}`)).body)
     assert.equal(latest.length, 1)

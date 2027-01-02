@@ -70,10 +70,6 @@
   color: var(--accent);
   font-weight: 520;
 }
-.results h3 {
-  font-size: var(--body);
-  margin: var(--space-18) 0 var(--space-10);
-}
 .discussion summary {
   border: 0;
   padding-block: var(--space-9);

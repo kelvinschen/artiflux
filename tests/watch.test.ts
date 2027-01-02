@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { text } from 'node:stream/consumers'
 import { test } from 'node:test'
-import { annotate, change, complete, confirmResult, feedback } from '../src/app/annotations.ts'
+import { annotate, change, complete, feedback, submitResult } from '../src/app/annotations.ts'
 import { Desk } from '../src/app/desk.ts'
 import { discussion, notice } from '../src/cli/feedback.ts'
 import { uid } from '../src/storage/catalog.ts'
@@ -85,6 +85,7 @@ test('short note references retain authors, original versions and non-text locat
   put('page.html', '<button>Confirm</button>')
   put('data.json', '{"p":[1]}')
   put('clip.mp4', 'video')
+  put('artiflux.json', JSON.stringify({ views: [{ path: 'page.html', title: 'Confirm' }] }))
   const { id, ref } = lib.deliver(dir, { name: 'night-review' })
   const first = complete(
     lib,
@@ -123,7 +124,7 @@ test('short note references retain authors, original versions and non-text locat
   assert.match(event, /note@2 {2}page.html button/)
   assert.match(event, /note@3 {2}data.json#\/p\/0/)
   assert.match(event, /note@4 {2}clip.mp4 2–3s region 20%,10% 40%×50%/)
-  assert.doesNotMatch(event, /secret|context/)
+  put('artiflux.json', JSON.stringify({ views: [{ path: 'page.html', title: 'Payment' }] }))
   put('terms.md', 'one')
   const next = lib.deliver(dir)
   annotate(lib, { ref: next.ref, message: 'whole version' }, 'sam')
@@ -195,22 +196,20 @@ test('watchers start at the current input, filter independently, and follow only
   assert.equal(lib.catalog.inputs(id, 0).inputs.length, 5)
 })
 
-test('a confirmed choice replaces only the same reviewer’s result and a retry is silent', (t) => {
+test('one current result per key across reviewers and a silent retry', (t) => {
   const { lib, dir, put } = workspace(t)
   put('index.html', 'one')
   const { ref, id } = lib.deliver(dir, { name: 'night-review' })
   const decide = (author: string, choice: string, key = uid()) =>
-    confirmResult(lib, ref, 'index.html', 'contrast', { choice }, key, author)
+    submitResult(lib, ref, 'index.html', 'contrast', { choice }, key, author)
   const first = decide('alice', 'dark')
   decide('bob', 'light')
   decide('alice', 'brighter')
   decide('alice', 'dark', first.id)
+  assert.throws(() => decide('alice', 'changed', first.id), { code: 'CONFLICT' })
   assert.deepEqual(
-    feedback(lib, ref).results?.map((r) => [r.author, r.payload]),
-    [
-      ['bob', { choice: 'light' }],
-      ['alice', { choice: 'brighter' }],
-    ],
+    feedback(lib, 'night-review').results?.map((r) => [r.author, r.payload]),
+    [['alice', { choice: 'brighter' }]],
   )
   assert.deepEqual(
     lib.catalog.inputs(id, 0).inputs.map((i) => i.type === 'result' && i.payload),
@@ -220,7 +219,7 @@ test('a confirmed choice replaces only the same reviewer’s result and a retry 
 
 test('CLI watch keeps JSON lines clean, including on timeout and error', async (t) => {
   const { lib, home, dir, put } = workspace(t)
-  put('a.md', 'one')
+  put('index.html', 'one')
   const { ref } = lib.deliver(dir, { name: 'night-review' })
   function watch(...args: string[]) {
     const child = spawn(process.execPath, ['dist/cli.js', '--json', 'watch', ...args], {
@@ -235,7 +234,7 @@ test('CLI watch keeps JSON lines clean, including on timeout and error', async (
   const [diagnostic] = await once(live.child.stderr, 'data')
   assert.match(String(diagnostic), /Watching night-review/)
   const message = 'first\nsecond'
-  confirmResult(lib, ref, 'a.md', 'decision', true)
+  submitResult(lib, ref, 'index.html', 'decision', true)
   complete(lib, { ref, notes: [{ message }, { message: 'and this' }], request_id: uid() })
   assert.equal((await live.exit)[0], 0)
   const line = await live.output

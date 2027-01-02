@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
-import { lineFileLimit, webFileLimit } from '../../core/model.ts'
-import type { Result, Surface } from '../annotation/surface.ts'
+import { format, lineFileLimit, webFileLimit } from '../../core/model.ts'
+import type { Surface } from '../annotation/surface.ts'
 import { contentUrl, original, rawUrl } from '../client.ts'
-import { format } from '../format.ts'
 import { Frame } from './Frame.tsx'
 import { Sound, Video } from './Media.tsx'
 import { Picture } from './Picture.tsx'
@@ -20,7 +19,6 @@ interface Props {
   comparing: boolean
   hash?: string
   onFile: (file: string, place?: { hash?: string }) => void
-  onResult: (result: Result) => void
 }
 function Unavailable({ surface: s, label }: { surface: Surface; label: string }) {
   return (
@@ -106,7 +104,7 @@ export function Viewer(props: Props) {
     <Suspense fallback={<div className="empty waiting">读取中…</div>}>
       <Tab active={!source}>
         {kind === 'html' ? (
-          <Frame surface={preview} onResult={props.onResult} onFile={props.onFile} />
+          <Frame surface={preview} onFile={props.onFile} />
         ) : kind === 'image' ? (
           <Picture key={record.oid} surface={preview} src={mediaUrl()} />
         ) : (

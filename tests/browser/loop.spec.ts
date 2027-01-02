@@ -128,24 +128,6 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await expect(page.locator('.recent-item')).toContainText('3 条未解决')
 })
 
-test('a second click aimed at the page cannot confirm its result', async ({ page, sample }) => {
-  writeFileSync(
-    join(sample.dir, 'index.html'),
-    `<!doctype html><body style="margin:0;height:100vh" onclick="artiflux.submit('review', { decision: 'approved' })">`,
-  )
-  const { ref, url } = sample.cli('deliver', sample.dir)
-  await page.goto(url)
-  const body = page.frameLocator('iframe[title=Artifact]').locator('body')
-  await body.click()
-  const confirm = page.getByRole('button', { name: '确认提交', exact: true })
-  const box = (await confirm.boundingBox())!
-  await page.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(confirm).toHaveCount(0)
-  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 60 })
-  await expect(confirm).toBeEnabled()
-  expect(sample.cli('annotate', ref).results).toEqual([])
-})
-
 test('data and code reach the agent with the values and lines of the delivered file', async ({ page, sample }) => {
   const files = {
     'crlf.csv': 'Name,Note\r\nA,"one\r\ntwo\r\nthree"\r\nB,last\r\n',

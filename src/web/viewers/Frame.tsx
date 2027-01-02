@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { Result, Surface } from '../annotation/surface.ts'
-import { contentUrl } from '../client.ts'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Surface } from '../annotation/surface.ts'
+import { requestId } from '../annotation/useReviewWrite.ts'
+import { contentUrl, identity, readResult, writeResult } from '../client.ts'
 import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
 import { token } from '../ui/tokens.ts'
@@ -24,16 +26,11 @@ function toRect(value: unknown) {
   return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : undefined
 }
 
-export function Frame({
-  surface: s,
-  onResult,
-  onFile,
-}: {
-  surface: Surface
-  onResult: (result: Result) => void
-  onFile: (file: string) => void
-}) {
+export function Frame({ surface: s, onFile }: { surface: Surface; onFile: (file: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const me = useQuery(identity).data!
+  const storageKey = JSON.stringify(['artiflux', me.name, s.view.id])
+  const active = useRef(false)
   // The file this frame already moved to by itself.
   const moved = useRef<string>(undefined)
   const [blocked, setBlocked] = useState<string[]>([])
@@ -56,7 +53,7 @@ export function Frame({
   useEffect(pins, [s.pins])
   const message = useEffectEvent((e: MessageEvent) => {
     const node = frame.current
-    if (!node || e.source !== node.contentWindow || !e.data) return
+    if (!node || e.source !== node.contentWindow || e.origin !== 'null' || !e.data) return
     const data = e.data as PageMessage
     if (data.type === 'artiflux:page') {
       setBlocked([])
@@ -66,6 +63,7 @@ export function Frame({
         node.src = 'about:blank'
         return notify('页面试图离开本次交付，已停止加载')
       }
+      active.current = true
       if (file === s.file) return
       moved.current = file
       return onFile(file)
@@ -74,16 +72,38 @@ export function Frame({
       const url = String(data.url).slice(0, 512)
       return setBlocked((urls) => (urls.includes(url) || urls.length >= 20 ? urls : [...urls, url]))
     }
-    const busy = node.closest('[hidden]') || s.selection
-    if (data.type === 'artiflux:submit') {
-      const answer = (saved: boolean) => send('answer', { saved })
-      // Only a reviewer acting inside the page can raise the confirmation.
-      const acting = navigator.userActivation.isActive && document.activeElement === node
-      if (busy || s.mode !== 'review' || !acting || typeof data.key !== 'string' || !plain(data.payload))
-        return answer(false)
-      return onResult({ key: data.key, payload: data.payload, answer })
+    if (data.type === 'artiflux:storage' && active.current) {
+      const { key, value } = data
+      if ((key !== null && typeof key !== 'string') || (value !== null && typeof value !== 'string')) return
+      try {
+        if (key === null) return localStorage.removeItem(storageKey)
+        const items = new Map<string, string>(JSON.parse(localStorage.getItem(storageKey) ?? '[]'))
+        if (value === null) items.delete(key)
+        else items.set(key, value)
+        localStorage.setItem(storageKey, JSON.stringify([...items]))
+      } catch {
+        notify('浏览器无法保存本页的本地状态')
+      }
+      return
     }
-    if (busy) return
+    if (data.type === 'artiflux:submit' || data.type === 'artiflux:result') {
+      const port = e.ports[0]
+      if (!port) return
+      const fail = () => port.postMessage({ ok: false })
+      const { key } = data
+      if (!active.current || s.mode !== 'review' || typeof key !== 'string') return fail()
+      if (data.type === 'artiflux:result')
+        return void readResult(s.view.id, key).then((payload) => port.postMessage({ ok: true, payload }), fail)
+      if (!plain(data.payload)) return fail()
+      return void writeResult({
+        ref: s.view.ref,
+        target: s.file,
+        key,
+        payload: data.payload,
+        request_id: requestId(),
+      }).then(() => port.postMessage({ ok: true }), fail)
+    }
+    if (s.selection) return
     if (data.type === 'artiflux:miss') return notify('页面内容已变化，请核对原文')
     if (data.type === 'artiflux:pin') {
       const note = s.pins.find((n) => n.id === data.id)
@@ -133,10 +153,21 @@ export function Frame({
   const src = contentUrl(s.view, s.file) + (base ? '?readonly' : '')
   // A live HTML page can load any sibling asset. Only reload its iframe on manifest changes.
   const assets = draft ? s.view.files : undefined
+  // Set the name before insertion. Changing the attribute later cannot seed the browsing context.
+  const name = useMemo(() => {
+    try {
+      return `artiflux:${localStorage.getItem(storageKey) ?? '[]'}`
+    } catch {
+      return ''
+    }
+  }, [storageKey, assets])
   useLayoutEffect(() => {
     const arrived = moved.current === s.file
     moved.current = undefined
-    if (!arrived) frame.current!.src = src
+    if (!arrived) {
+      active.current = false
+      frame.current!.src = src
+    }
   }, [src, assets])
   return (
     <>
@@ -152,6 +183,8 @@ export function Frame({
         </details>
       )}
       <iframe
+        key={name}
+        name={name}
         ref={frame}
         title={base ? '对比原版' : 'Artifact'}
         sandbox="allow-scripts allow-forms"

@@ -63,7 +63,7 @@ export function discussion(data: Feedback) {
     }
   }
   for (const r of data.results ?? [])
-    lines.push('', `${r.author}  ${r.target}  ${r.key}  ${JSON.stringify(r.payload)}`)
+    lines.push('', `${r.ref}  ${r.author}  ${r.created_at}  ${r.target}  ${r.key}  ${JSON.stringify(r.payload)}`)
   return lines
 }
 

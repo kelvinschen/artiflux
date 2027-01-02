@@ -22,8 +22,6 @@ export type Pick = {
   /** What else can be done with this selection. */
   hint?: string
 }
-/** A value the page proposes. Only the reviewer can confirm it. */
-export type Result = { key: string; payload: unknown; answer: (saved: boolean) => void }
 export type Focus = { note: Note; spot?: Position }
 
 /**

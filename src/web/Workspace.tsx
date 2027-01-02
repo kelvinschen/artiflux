@@ -1,13 +1,12 @@
 import { AnimatePresence } from 'motion/react'
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
+import { format, lineFileLimit, type Revision, webFileLimit } from '../core/model.ts'
 import { MarkButton } from './annotation/MarkButton.tsx'
 import { Notes, type Reveal } from './annotation/Notes.tsx'
 import type { Note } from './annotation/note.ts'
 import type { Surface } from './annotation/surface.ts'
 import { useAnnotating } from './annotation/useAnnotating.tsx'
 import { besideUrl, copyRef, urlFor } from './client.ts'
-import { format } from './format.ts'
 import { Share } from './Share.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { Button, notify } from './ui/index.tsx'
@@ -156,7 +155,6 @@ export function Workspace({
           source={source}
           hash={hash}
           onFile={openFile}
-          onResult={annotating.propose}
         />
         {!readonly && !(original && source) && files.has(file) && (
           <MarkButton
@@ -226,7 +224,6 @@ export function Workspace({
             <Notes
               batch={batch}
               pending={pending}
-              results={view.results}
               selected={reveal ? undefined : linked}
               reveal={reveal}
               compare={original?.ref.split('/v')[1]}

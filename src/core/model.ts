@@ -54,7 +54,7 @@ export type WatchInput = { ref: string; author: string } & (
 )
 
 export const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-export const protocol = 1
+export const protocol = 2
 
 export interface Version {
   version: number
@@ -125,6 +125,7 @@ export interface Feedback {
 }
 
 export interface PageResult extends Signed {
+  ref: string
   id: string
   target: string
   key: string
@@ -146,4 +147,15 @@ export function requireValue(value: unknown, code: string, message: string): ass
 export function entry(files: readonly { path: string }[]): string {
   const common = ['index.html', 'index.htm', 'index.md', 'README.md']
   return common.find((name) => files.some((file) => file.path === name)) ?? files[0]?.path ?? ''
+}
+
+export function format(file: string) {
+  if (/\.html?$/i.test(file)) return 'html'
+  if (/\.(md|markdown)$/i.test(file)) return 'markdown'
+  if (/\.(png|webp|jpe?g|avif|gif|svg|ico|bmp)$/i.test(file)) return 'image'
+  if (/\.(json|csv|tsv)$/i.test(file)) return 'data'
+  if (/\.(mp4|webm|mov)$/i.test(file)) return 'video'
+  if (/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file)) return 'audio'
+  if (/\.(pdf|zip|tar|gz|xls[x]?|doc[x]?|ppt[x]?|woff2?|otf|ttf|wasm|bin|7z|rar)$/i.test(file)) return 'binary'
+  return 'text'
 }

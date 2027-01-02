@@ -4,10 +4,10 @@ import {
   annotate,
   change,
   complete,
-  confirmResult,
   feedback,
   resolved,
   reviewFeedback,
+  submitResult,
 } from '../src/app/annotations.ts'
 import { Content } from '../src/server/content.ts'
 import { uid } from '../src/storage/catalog.ts'
@@ -128,8 +128,8 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
   put('style.css', 'body{color:#eee}')
   const two = lib.deliver(dir)
   const payload = { sampleId: 'night-028', decision: 'revise', fontSizePx: 15 }
-  confirmResult(lib, two.ref, 'index.html', 'visual_review', payload)
-  confirmResult(lib, two.ref, 'index.html', 'visual_review', { decision: 'accept' })
+  submitResult(lib, two.ref, 'index.html', 'visual_review', payload)
+  submitResult(lib, two.ref, 'index.html', 'visual_review', { decision: 'accept' })
   annotate(lib, { ref: seat, action: 'resolve', message: `见 ${two.ref}` }, 'codex')
   assert.deepEqual(feedback(lib, id).annotations, [])
   assert.deepEqual(
@@ -156,10 +156,9 @@ test('a reopened older thread is visible by ID, while all feedback stays on its 
     feedback(lib, `${one.url}?file=index.html`).annotations.map((n) => n.status),
     ['open', 'resolved'],
   )
-  assert.deepEqual(feedback(lib, one.ref).results, [])
+  assert.equal(feedback(lib, one.ref).results, undefined)
   assert.deepEqual(feedback(lib, two.ref).annotations, [])
-  assert.deepEqual(feedback(lib, two.ref, 'index.html').results?.[0].payload, { decision: 'accept' })
-  assert.deepEqual(feedback(lib, two.ref, 'style.css').results, [])
+  assert.equal(feedback(lib, id).results?.[0].ref, two.ref)
 })
 
 test('file filters include ranges, line filters match intersections, literal paths take priority', async (t) => {
@@ -207,12 +206,12 @@ test('writes require a fixed version, a valid target and the requested thread', 
   })
   assert.throws(() => feedback(lib, id, 'index.html'), { code: 'VERSION_REQUIRED' })
   assert.throws(() => feedback(lib, url.replace('4317', '8080')), { code: 'INVALID_REF' })
-  assert.throws(() => confirmResult(lib, id, 'index.html', 'review', {}), { code: 'VERSION_REQUIRED' })
-  assert.throws(() => confirmResult(lib, ref, 'elsewhere', 'review', {}), { code: 'FILE_NOT_FOUND' })
+  assert.throws(() => submitResult(lib, id, 'index.html', 'review', {}), { code: 'VERSION_REQUIRED' })
+  assert.throws(() => submitResult(lib, ref, 'elsewhere', 'review', {}), { code: 'FILE_NOT_FOUND' })
   assert.deepEqual(feedback(lib, ref).annotations, [])
 })
 
-test('every kind of feedback changes the stamp an open review window watches', (t) => {
+test('only changes to discussions advance the review window stamp', (t) => {
   const { lib, put, dir } = workspace(t)
   put('index.html', 'one')
   const { ref } = lib.deliver(dir, { name: 'night-review' })
@@ -227,7 +226,9 @@ test('every kind of feedback changes the stamp an open review window watches', (
   step(() => {
     note = complete(lib, { ref, request_id: 'a'.repeat(24), notes: [{ message: 'note' }] }).notes[0]
   })
-  step(() => confirmResult(lib, ref, 'index.html', 'choice', 1))
+  const stamp = lib.catalog.stamp(lib.catalog.find(id).id)
+  submitResult(lib, ref, 'index.html', 'choice', 1)
+  assert.equal(lib.catalog.stamp(lib.catalog.find(id).id), stamp)
   step(() => change(lib, note, null))
 })
 

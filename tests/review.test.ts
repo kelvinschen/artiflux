@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { annotate, change, complete, confirmResult, feedback } from '../src/app/annotations.ts'
+import { annotate, change, complete, feedback, submitResult } from '../src/app/annotations.ts'
 import { workspace } from './support.ts'
 
 test('menu checks content, not just stamps, and lists removal and re-addition from Git', async (t) => {
@@ -79,7 +79,7 @@ test('the server quotes original source lines and filters on any selected positi
   })
 })
 
-test('repeated creates, replies and result confirmations survive lost receipts; withdrawals preserve the discussion', (t) => {
+test('repeated creates, replies and page results survive lost receipts and withdrawals preserve the discussion', (t) => {
   const { dir, lib, put } = workspace(t)
   put('index.html', 'page')
   const { ref } = lib.deliver(dir, { name: 'night-review' })
@@ -101,8 +101,8 @@ test('repeated creates, replies and result confirmations survive lost receipts; 
     remaining.replies.map((r) => [r.action, r.text]),
     [['reply', 'answer']],
   )
-  for (let i = 0; i < 2; i++) confirmResult(lib, ref, 'index.html', 'size', { px: 14 }, request_id)
-  assert.equal(feedback(lib, ref).results?.length, 1)
+  for (let i = 0; i < 2; i++) submitResult(lib, ref, 'index.html', 'size', { px: 14 }, request_id)
+  assert.equal(feedback(lib, 'night-review').results?.length, 1)
 })
 
 test('a screenshot survives cache eviction and disappears from review when its note is deleted', async (t) => {
@@ -159,10 +159,10 @@ test('an idempotency key protects one write, never a different action or value',
     feedback(lib, ref).annotations[0].replies.map((r) => [r.action, r.text]),
     [['reply', 'reply']],
   )
-  const save = (file: string, payload: unknown) => confirmResult(lib, ref, file, 'choice', payload, request_id)
+  const save = (file: string, payload: unknown) => submitResult(lib, ref, file, 'choice', payload, request_id)
   save('one.html', { stars: 1, mode: 'dark' })
   save('one.html', { mode: 'dark', stars: 1 })
   assert.throws(() => save('one.html', { stars: 5 }), { code: 'CONFLICT' })
   assert.throws(() => save('two.html', { stars: 1, mode: 'dark' }), { code: 'CONFLICT' })
-  assert.equal(feedback(lib, ref).results?.length, 1)
+  assert.equal(feedback(lib, 'night-review').results?.length, 1)
 })

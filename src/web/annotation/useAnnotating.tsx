@@ -2,8 +2,7 @@ import { dequal } from 'dequal/lite'
 import { useCallback, useEffect, useState } from 'react'
 import { Composer } from './Composer.tsx'
 import { Receipt } from './Receipt.tsx'
-import { ResultDialog } from './ResultDialog.tsx'
-import { markShortcut, type Pick, type Result } from './surface.ts'
+import { markShortcut, type Pick } from './surface.ts'
 import { type Batch, useBatch } from './useBatch.ts'
 
 function extend(current: Pick, next: Pick) {
@@ -14,7 +13,7 @@ function extend(current: Pick, next: Pick) {
 }
 
 /**
- * Marking, what is open, and the receipt. A single note or page result is open at a time.
+ * Marking, the open note and the receipt.
  * With `side`, the note is written inside the notes panel instead of beside its selection.
  */
 export function useAnnotating(reference: string, file: string, side: boolean, moved: boolean) {
@@ -22,10 +21,9 @@ export function useAnnotating(reference: string, file: string, side: boolean, mo
   const [extending, setExtending] = useState(false)
   const batch = useBatch(reference, moved, () => setMark(undefined))
   const [note, setNote] = useState<Pick & { closing?: Batch }>()
-  const [result, setResult] = useState<Result>()
   const [receipt, setReceipt] = useState<DOMRect>()
   const selection = note?.closing ? undefined : note
-  const busy = Boolean(selection || result)
+  const busy = Boolean(selection)
   // Shift may already be held before the first pick. A tap or a typing shortcut leaves the editor alone.
   useEffect(() => {
     if (!mark || side) return
@@ -61,18 +59,11 @@ export function useAnnotating(reference: string, file: string, side: boolean, mo
   const leave = useCallback(() => {
     setMark(undefined)
     setNote(undefined)
-    setResult(undefined)
   }, [])
   function pick(next: Pick, more?: boolean) {
-    if (result || batch.save.locked) return
+    if (batch.save.locked) return
     setReceipt(undefined)
     setNote(more && selection ? extend(selection, next) : next)
-  }
-  function propose(next: Result) {
-    if (busy) return next.answer(false)
-    setReceipt(undefined)
-    setNote(undefined)
-    setResult(next)
   }
   const composer = note && (
     <Composer
@@ -98,7 +89,6 @@ export function useAnnotating(reference: string, file: string, side: boolean, mo
     selection,
     busy,
     pick,
-    propose,
     /** Finish folding the editor before the panel moves. */
     settle: () => setNote(undefined),
     /** Close what is open and stop marking. */
@@ -109,9 +99,6 @@ export function useAnnotating(reference: string, file: string, side: boolean, mo
     floating: (
       <>
         {!side && composer}
-        {result && (
-          <ResultDialog result={result} reference={reference} file={file} onDone={() => setResult(undefined)} />
-        )}
         {receipt && <Receipt from={receipt} onDone={() => setReceipt(undefined)} />}
       </>
     ),

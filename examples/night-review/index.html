@@ -82,14 +82,16 @@
   const form = document.querySelector('form')
   const output = form.querySelector('output')
   const later = find('later')
-  let passengers = 2
-  let selected = times[0]
+  const draft = JSON.parse(localStorage.getItem('trip') || 'null')
+  let passengers = draft?.passengers ?? 2
+  let selected = times.find(button => button.dataset.id === draft?.train) ?? times[0]
   let trip
 
   function render() {
     const { id, fare, arrival, seats } = selected.dataset
     const remaining = Number(seats)
     trip = { train: id, departure: selected.querySelector('time').textContent, passengers, remaining }
+    localStorage.setItem('trip', JSON.stringify({train:id, passengers}))
     window.artiflux?.setContext(trip)
     for (const button of times) button.setAttribute('aria-pressed', button === selected)
     find('train').textContent = id + ' · ' + arrival + ' 到达'
@@ -137,7 +139,14 @@
   find('plus').onclick = () => { passengers++; render() }
   render()
 
-  if (!window.artiflux) {
+  if (window.artiflux) {
+    window.artiflux.getResult('visual_review').then(previous => {
+      if (previous && !form.elements.decision.value) {
+        form.elements.decision.value = previous.decision
+        output.textContent = '上次提交 · ' + previous.train + ' · ' + previous.passengers + ' 人'
+      }
+    }).catch(() => { output.textContent = '暂时无法读取上次选择' })
+  } else {
     find('tip').textContent = '这是试用页面。用 Artiflux 交付后，可以标注具体位置、提交选择。'
     form.querySelector('.send').textContent = '预览选择'
   }
@@ -149,8 +158,10 @@
       output.textContent = JSON.stringify(payload)
       return
     }
+    form.querySelector('.send').disabled = true
     const saved = await window.artiflux.submit('visual_review', payload)
-    output.textContent = saved ? '选择已提交' : '已取消，可以重新选择'
+    form.querySelector('.send').disabled = false
+    output.textContent = saved ? '选择已提交' : '提交失败，请重试'
   }
 </script>
 </body>

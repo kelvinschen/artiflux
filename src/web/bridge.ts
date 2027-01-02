@@ -11,29 +11,49 @@ let ink: string
 let radius: string
 let context: Record<string, unknown> | undefined
 let highlight: HTMLDivElement | undefined
-let pending: ((saved: boolean) => void) | undefined
 const delivery = `${location.origin}${location.pathname.split('/').slice(0, 3).join('/')}/`
 
-function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type]) {
-  parent.postMessage({ ...data, type: `artiflux:${type}` }, '*')
+function send<Type extends keyof PageMessages>(type: Type, data: PageMessages[Type], ...ports: MessagePort[]) {
+  parent.postMessage({ ...data, type: `artiflux:${type}` }, '*', ports)
 }
 
-// An opaque origin has no storage, and touching it throws. Pages commonly read a theme before anything else.
+// An opaque frame cannot use the host's Storage. The first script needs a synchronous snapshot.
+const initial = window.name.startsWith('artiflux:') ? window.name.slice(9) : '[]'
+window.name = ''
 for (const name of ['localStorage', 'sessionStorage']) {
-  const store: Record<string, string> = Object.create({
-    getItem: (key: string) => (Object.hasOwn(store, key) ? store[key] : null),
-    setItem(key: string, value: unknown) {
-      store[key] = String(value)
-    },
-    removeItem(key: string) {
-      delete store[key]
-    },
-    clear() {
-      for (const key of Object.keys(store)) delete store[key]
-    },
-    key: (index: number) => Object.keys(store)[index] ?? null,
+  const local = name === 'localStorage'
+  const values = new Map<string, string>(local ? JSON.parse(initial) : [])
+  function update(key: string | null, value: string | null) {
+    if (key === null) values.clear()
+    else if (value === null) values.delete(key)
+    else values.set(key, value)
+    if (local) send('storage', { key, value })
+  }
+  const storage = {
+    getItem: (key: string) => values.get(String(key)) ?? null,
+    setItem: (key: string, value: unknown) => update(String(key), String(value)),
+    removeItem: (key: string) => update(String(key), null),
+    clear: () => update(null, null),
+    key: (index: number) => Array.from(values.keys())[index] ?? null,
     get length() {
-      return Object.keys(store).length
+      return values.size
+    },
+  }
+  const store = new Proxy(Object.create(storage), {
+    get: (object, key) => (key in object ? object[key] : values.get(String(key))),
+    set(_, key, value) {
+      storage.setItem(String(key), value)
+      return true
+    },
+    deleteProperty(_, key) {
+      storage.removeItem(String(key))
+      return true
+    },
+    ownKeys: () => [...values.keys()],
+    getOwnPropertyDescriptor(_, key) {
+      if (values.has(String(key)))
+        return { configurable: true, enumerable: true, writable: true, value: values.get(String(key)) }
+      return undefined
     },
   })
   Object.defineProperty(window, name, { value: store })
@@ -193,9 +213,6 @@ window.addEventListener('message', (event) => {
     pins = data.pins
     ink = data.ink
     matchPins()
-  } else if (data.type === 'artiflux:answer') {
-    pending?.(data.saved === true)
-    pending = undefined
   }
 })
 // The page may still be rendering when the reviewer returns to a note.
@@ -373,6 +390,18 @@ window.addEventListener(
   true,
 )
 
+function request<T extends 'result' | 'submit'>(type: T, data: PageMessages[T]) {
+  const { port1, port2 } = new MessageChannel()
+  return new Promise<unknown>((resolve, reject) => {
+    port1.onmessage = ({ data }) => {
+      port1.close()
+      if (data.ok) resolve(data.payload)
+      else reject(new Error('Artiflux could not access this result.'))
+    }
+    send(type, data, port2)
+  })
+}
+
 if (
   parent !== window &&
   !new URLSearchParams(location.search).has('readonly') &&
@@ -388,16 +417,16 @@ if (
         pointAt()
         matchPins()
       },
+      getResult(key: string) {
+        return request('result', { key })
+      },
       async submit(key: string, payload: unknown) {
-        if (pending || typeof key !== 'string' || !key.trim() || key.length > 128) return false
         try {
-          send('submit', { key, payload: JSON.parse(JSON.stringify(payload)) })
+          await request('submit', { key, payload: JSON.parse(JSON.stringify(payload)) })
+          return true
         } catch {
           return false
         }
-        return new Promise<boolean>((resolve) => {
-          pending = resolve
-        })
       },
     },
   })

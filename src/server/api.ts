@@ -5,10 +5,10 @@ import {
   annotate,
   change,
   complete,
-  confirmResult,
   feedback,
   resolved,
   reviewFeedback,
+  submitResult,
 } from '../app/annotations.ts'
 import { Desk } from '../app/desk.ts'
 import type { Library } from '../app/library.ts'
@@ -100,10 +100,18 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
       c.header('Content-Type', 'image/png')
       return c.body(lib.catalog.screenshot(id, c.req.param('note')))
     })
+    .get(
+      '/results',
+      zValidator('query', resultInput.pick({ key: true }).extend({ id: z.string() }), validate),
+      (c) => {
+        const { id, key } = c.req.valid('query')
+        return c.json({ payload: lib.catalog.result(lib.catalog.hosted(id).id, key) })
+      },
+    )
     .post('/results', zValidator('json', resultInput, validate), (c) => {
-      requireValue(!c.var.sender, 'DENIED', 'Confirm results from the review window.')
+      requireValue(!c.var.sender, 'DENIED', 'Submit results from the review window.')
       const { ref, target, key, payload, request_id } = c.req.valid('json')
-      return c.json(confirmResult(lib, ref, target, key, payload, request_id, c.var.author))
+      return c.json(submitResult(lib, ref, target, key, payload, request_id, c.var.author))
     })
 }
 

@@ -127,45 +127,39 @@ test('reduced motion shows the confirmation in place and a new pick interrupts i
   expect(sample.cli('annotate', sample.ref).annotations).toHaveLength(1)
 })
 
-test('the host confirms a proposed result and a failed write stays available for manual retry', async ({
+test('the page reports a failed submission, keeps its choice and can resubmit with a single click', async ({
   page,
   sample,
 }) => {
-  await page.goto(sample.url)
-  const guest = page.frameLocator('iframe[title=Artifact]')
-  await guest.locator('[value=accept]').check()
+  await page.goto(`${sample.url}?file=index.html`)
+  const guest = page.frameLocator('iframe')
+  const choice = guest.locator('[value=accept]')
+  await choice.check()
   const send = guest.getByRole('button', { name: '提交选择' })
+  await page.route(
+    '**/api/results',
+    (route) => route.fulfill({ status: 503, json: { error: { message: '请重试' } } }),
+    { times: 1 },
+  )
   await send.click()
-  const dialog = page.getByRole('dialog', { name: '确认提交页面结果' })
-  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(guest.locator('output')).toHaveText('已取消，可以重新选择')
-  expect(sample.cli('annotate', sample.ref).results).toEqual([])
-
-  const ids: string[] = []
-  await page.route('**/api/results', async (route) => {
-    ids.push(route.request().postDataJSON().request_id)
-    if (ids.length > 1) return route.continue()
-    await route.fulfill({ status: 503, json: { error: { code: 'FAILED', message: '请重试' } } })
-  })
+  await expect(guest.locator('output')).toHaveText('提交失败，请重试')
+  await expect(choice).toBeChecked()
+  expect(sample.cli('annotate', 'night-review').results).toEqual([])
   await send.click()
-  const confirm = dialog.getByRole('button', { name: '确认提交' })
-  await confirm.click()
-  await expect(dialog.getByRole('alert')).toHaveText('请重试')
-  await expect(dialog).toContainText('accept')
-  expect(sample.cli('annotate', sample.ref).results).toEqual([])
-  await dialog.getByRole('button', { name: '重试提交' }).click()
   await expect(guest.locator('output')).toHaveText('选择已提交')
-  expect(ids[0]).toMatch(/^[a-f0-9]{24}$/)
-  expect(ids).toEqual([ids[0], ids[0]])
-  expect(sample.cli('annotate', sample.ref).results).toMatchObject([
+  expect(sample.cli('annotate', 'night-review').results).toMatchObject([
     {
-      id: ids[0],
+      ref: sample.ref,
       key: 'visual_review',
       target: 'index.html',
       payload: { decision: 'accept', train: 'LH 028', departure: '20:15', passengers: 2, remaining: 8 },
     },
   ])
+  await page.locator('.talk').click()
+  await expect(page.getByRole('tab', { name: '当前文件 0' })).toBeVisible()
+  await page.reload()
+  await expect(guest.locator('output')).toHaveText('上次提交 · LH 028 · 2 人')
+  await expect(choice).toBeChecked()
 })
 
 test('the version picker and the file drawer preserve a fixed comparison on small screens', async ({
@@ -323,31 +317,22 @@ test('folding the file rail preserves the live page', async ({ page, sample }) =
   await expect(page.getByRole('heading', { name: '湖畔快线 · 周五晚班评审' })).toBeVisible()
 })
 
-test('a busy or hidden HTML preview declines a proposal and can still submit later', async ({ page, sample }) => {
-  await page.goto(sample.url)
-  const seat = page.frameLocator('iframe[title=Artifact]').locator('#night-seat')
-  const mark = page.locator('.capsule')
-  await mark.click()
+test('submitting from the page leaves a pending annotation untouched', async ({ page, sample }) => {
+  await page.goto(`${sample.url}?file=index.html`)
+  const seat = page.frameLocator('iframe').locator('#night-seat')
+  await page.locator('.capsule').click()
   await seat.click()
   const editor = page.getByLabel('标注意见')
+  await editor.fill('正在写')
+  expect(await seat.evaluate(() => Reflect.get(window, 'artiflux').submit('choice', { seats: 8 }))).toBe(true)
+  await expect(editor).toHaveValue('正在写')
   await expect(editor).toBeFocused()
-  const propose = () => seat.evaluate(() => Reflect.get(window, 'artiflux').submit('choice', { seats: 8 }))
-  expect(await propose()).toBe(false)
-  await expect(editor).toBeFocused()
-  await editor.press('Escape')
-  await mark.click()
-  await page.getByRole('button', { name: '源码', exact: true }).click()
-  await expect(page.locator('.source-lines')).toBeVisible()
-  expect(await propose()).toBe(false)
-  await page.getByRole('button', { name: '预览', exact: true }).click()
-  expect(await seat.evaluate(() => Reflect.get(window, 'artiflux').submit('invalid', undefined))).toBe(false)
-  // Without a click inside the page, nobody asked for this.
-  expect(await propose()).toBe(false)
-  await seat.click()
-  const accepted = propose()
-  await page.getByRole('button', { name: '确认提交', exact: true }).click()
-  expect(await accepted).toBe(true)
-  expect(sample.cli('annotate', sample.ref).results).toMatchObject([{ key: 'choice', payload: { seats: 8 } }])
+  const feedback = sample.cli('annotate', 'night-review')
+  expect(feedback.results).toMatchObject([{ key: 'choice', payload: { seats: 8 } }])
+  expect(feedback.annotations).toHaveLength(0)
+  await editor.press('Control+Enter')
+  await expect(editor).toHaveCount(0)
+  expect(sample.cli('annotate', sample.ref).annotations[0].text).toBe('正在写')
 })
 
 test('a pending save keeps the selection, input and retry through Escape and outside clicks', async ({
