@@ -41,7 +41,6 @@ const position = z.discriminatedUnion('type', [
     type: z.literal('region'),
     rect,
     ...frame,
-    quote: quote.optional(),
     selector: selector.optional(),
     viewport: viewport.optional(),
     context,

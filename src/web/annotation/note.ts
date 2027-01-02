@@ -1,12 +1,13 @@
-import type { Annotation, Position } from '../../core/model.ts'
+import { elementSummary, type Position } from '../../core/model.ts'
 import { clock } from '../format.ts'
 
-export type { Annotation as Note }
+export type { Annotation as Note } from '../../core/model.ts'
 
 const period = (start: number, end = start) => (end > start ? `${clock(start)}–${clock(end)}` : clock(start))
 export function spotLabel(p: Position) {
   if (p.type === 'time') return period(p.start, p.end)
-  if (p.type === 'element') return p.selector.split(' > ').at(-1)!
+  if (p.type === 'element') return elementSummary(p).quote || '页面元素'
+  if (p.type === 'region' && p.selector) return '框选区域'
   if (p.type === 'json') return p.pointer || '/'
   if ('line' in p) {
     const range = p.line === p.end_line ? `L${p.line}` : `L${p.line}–L${p.end_line}`

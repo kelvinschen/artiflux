@@ -27,6 +27,10 @@ function toRect(value: unknown) {
   return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : undefined
 }
 
+function png(value: unknown) {
+  return typeof value === 'string' && value.startsWith('data:image/png;base64,') ? value : undefined
+}
+
 export function Frame({
   surface: s,
   onFile,
@@ -143,23 +147,27 @@ export function Frame({
       typeof y !== 'number' ||
       !Number.isFinite(x + y) ||
       typeof selector !== 'string' ||
-      typeof quote !== 'string' ||
       !plain([data.context, data.viewport])
     )
       return
     const { context, viewport } = data as PageMessages['pick']
     const rect = node.getBoundingClientRect()
-    s.onPick({
+    const pick = {
       x: rect.left + x,
       y: rect.top + y,
       box: new DOMRect(rect.left + box.x, rect.top + box.y, box.width, box.height),
-      positions: [
-        area
-          ? { type: 'region', selector, quote, context, rect: area, viewport }
-          : { type: 'element', selector, quote, context },
-      ],
-      png: typeof data.png === 'string' && data.png.startsWith('data:image/png;base64,') ? data.png : undefined,
-    })
+    }
+    if (area)
+      s.onPick({
+        ...pick,
+        positions: [{ type: 'region', selector, context, rect: area, viewport }],
+        png: png(data.png),
+      })
+    else if (typeof quote === 'string')
+      s.onPick({
+        ...pick,
+        positions: [{ type: 'element', selector, quote, context }],
+      })
   })
   useLayoutEffect(() => {
     window.addEventListener('message', message)

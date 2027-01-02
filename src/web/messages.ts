@@ -15,7 +15,7 @@ export interface PageMessages {
     y: number
     box: Rect
     selector: string
-    quote: string
+    quote?: string
     context?: Record<string, unknown>
     rect?: Rect
     viewport?: { width: number; height: number; scroll_x: number; scroll_y: number }

@@ -302,6 +302,21 @@ export class Library {
     }
   }
 
+  async screenshotFile(id: string, note: string, remote?: Remote, signal?: AbortSignal) {
+    requireValue(
+      /^af_[a-f0-9]{24}$/.test(id) && /^[1-9]\d*$/.test(note),
+      'INVALID_REF',
+      'Invalid screenshot address.',
+    )
+    const cached = join(this.home, 'cache', 'screenshots', id, `${note}.png`)
+    if (!existsSync(cached)) {
+      const png = remote ? await remote.screenshot(id, note, signal) : this.catalog.screenshot(id, note)
+      createOnce(cached, (path) => writeFileSync(path, png, { mode: 0o400 }))
+    }
+    touch(dirname(cached))
+    return cached
+  }
+
   async show(ref: Ref, paths: string[], remote?: Remote) {
     const origin = remote?.url ?? this.origin
     const { files, versions, artifact, current, note, views } = remote
@@ -358,15 +373,7 @@ export class Library {
         directories.push({ path: prefix, entries })
       }
     }
-    let screenshot_file: string | undefined
-    if (note?.screenshot) {
-      const cached = join(this.home, 'cache', 'screenshots', id, `${ref.note}.png`)
-      if (!existsSync(cached)) {
-        const png = remote ? await remote.screenshot(id, ref.note!) : this.catalog.screenshot(id, ref.note!)
-        createOnce(cached, (path) => writeFileSync(path, png, { mode: 0o400 }))
-      }
-      screenshot_file = cached
-    }
+    const screenshot_file = note?.screenshot ? await this.screenshotFile(id, ref.note!, remote) : undefined
     return {
       id,
       ref: fixed({ id: name, version }),

@@ -1,4 +1,4 @@
-import { type Feedback, positionSummary, type WatchInput } from '../core/model.ts'
+import { elementSummary, excerpt, type Feedback, positionSummary, type WatchInput } from '../core/model.ts'
 
 type InputNote = Extract<WatchInput, { type: 'note' }>['notes'][number]
 
@@ -8,7 +8,7 @@ function location(p: InputNote['positions'][number]) {
     return `${range}${p.column_name ? ` [${p.column_name}]` : ''}`
   }
   if (p.type === 'json') return `#${p.pointer || '/'}`
-  if (p.type === 'element') return p.selector
+  if (p.type === 'element') return elementSummary(p).selector
   const time = (a: number, b?: number) => (b && b > a ? `${a}–${b}s` : `${a}s`)
   if (p.type === 'time') return time(p.start, p.end)
   const { x, y, width, height } = p.rect
@@ -29,11 +29,18 @@ function noteLines(note: InputNote, ...labels: (string | false)[]) {
   const [first] = note.positions
   const separator = !first || first.type === 'json' ? '' : 'line' in first ? ':' : ' '
   const at = (note.target ?? '') + separator + note.positions.map(location).join(', ')
-  const lines = ['', [short(note.note_ref), at, ...labels].filter(Boolean).join('  ')]
-  for (const p of note.positions)
-    if ('quote' in p && p.quote) lines.push(`  > ${p.quote.replaceAll('\n', '\n  > ')}`)
-  if (note.screenshot) lines.push(`  PNG · artiflux show ${note.note_ref}`)
+  const title = note.title !== note.note_ref.split('/')[0] && note.title
+  const lines = ['', [short(note.note_ref), title, at, ...labels].filter(Boolean).join('  ')]
+  for (const p of note.positions) {
+    const quote = p.type === 'element' ? elementSummary(p).quote : 'quote' in p && p.quote
+    if (quote) lines.push(`  > ${quote.replaceAll('\n', '\n  > ')}`)
+    if ('context' in p && p.context) lines.push(`  context ${excerpt(JSON.stringify(p.context))}`)
+  }
   lines.push(`  ${indent(note.text) || '[withdrawn]'}`)
+  if (note.screenshot) {
+    const { width, height } = note.screenshot
+    lines.push(`  PNG ${width}×${height}  ${note.screenshot_file ?? `artiflux show ${note.note_ref}`}`)
+  }
   return lines
 }
 

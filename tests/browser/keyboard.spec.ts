@@ -26,6 +26,8 @@ test('the keyboard alone can mark a page, a document and a picture', async ({ pa
   await expect(guest.locator('#seat')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(field).toBeFocused()
+  await expect(page.locator('.composer blockquote')).toHaveText('余 8 张')
+  await expect(page.getByRole('img', { name: '标注截图' })).toHaveCount(0)
   await page.keyboard.insertText('页面里的意见')
   await page.keyboard.press('Enter')
   await expect(guest.locator('#seat')).toBeFocused()

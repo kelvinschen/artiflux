@@ -33,8 +33,10 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
     selector: '[aria-label="余票信息"]',
     context: { train: 'LH 028', passengers: 2 },
   })
+  expect(note.positions[0]).not.toHaveProperty('quote')
   expect(note.screenshot?.width).toBeGreaterThan(260)
   expect(bytes.length).toBeGreaterThan(1000)
+  expect(readFileSync(note.screenshot_file!)).toEqual(bytes)
   writeFileSync(join(sample.dir, 'style.css'), 'body {background:red}')
   sample.cli('deliver', sample.dir)
   const shot = sample.cli('show', note.note_ref)
@@ -43,10 +45,11 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   await page.evaluate(() => localStorage.setItem('--notes-width', '280'))
   await page.goto(shot.url)
   await expect(page.locator('.shot img')).toBeVisible()
-  await expect(page.locator('.shot .quote')).toContainText('LH 028')
   const source = page.locator('.shot')
+  await expect(source).toContainText('框选区域')
+  await expect(source.locator('.quote')).toHaveCount(0)
   expect(await source.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true)
-  expect(await source.locator('.quote').evaluate((el) => el.clientWidth > el.parentElement!.clientWidth / 2)).toBe(
+  expect(await source.locator('img').evaluate((el) => el.clientWidth > el.parentElement!.clientWidth / 2)).toBe(
     true,
   )
   const guest = page.frameLocator('[title=Artifact]')
@@ -111,7 +114,12 @@ test('a stable semantic location checks the sample context even when rendered te
   await submitNote(page)
   await expect(editor).toHaveCount(0)
   const [note] = sample.cli('annotate', two.ref).annotations
-  expect(note.positions[0]).toMatchObject({ type: 'element', selector: '[data-testid="title"]' })
+  expect(note.positions[0]).toMatchObject({
+    type: 'element',
+    selector: '[data-testid="title"]',
+    quote: '相同名称',
+  })
+  expect(note.title).toBe('选票原型')
   await el.evaluate(() =>
     Reflect.get(window, 'artiflux').setContext({ prefs: { order: [1, 2], color: 'dark' }, sample: 'A' }),
   )

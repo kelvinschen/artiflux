@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { annotate, change, complete, feedback, submitResult } from '../src/app/annotations.ts'
+import { discussion, notice } from '../src/cli/feedback.ts'
 import { workspace } from './support.ts'
 
 test('history only reads fixed deliveries and preserves the exact explanation', (t) => {
@@ -89,7 +90,7 @@ test('a screenshot survives cache eviction and disappears from review when its n
     ref,
     target: 'slide.png',
     request_id: 'd'.repeat(24),
-    positions: [{ type: 'region' as const, quote: 'frame', rect: { x: 0, y: 0, width: 1, height: 1 } }],
+    positions: [{ type: 'region' as const, rect: { x: 0, y: 0, width: 1, height: 1 } }],
     message: 'color',
   }
   const submit = (image: Buffer) =>
@@ -99,13 +100,29 @@ test('a screenshot survives cache eviction and disappears from review when its n
       notes: [{ ...input, png: `data:image/png;base64,${image.toString('base64')}` }],
     })
   assert.throws(() => submit(Buffer.from('hello')), { code: 'INVALID_IMAGE' })
+  const ready = Promise.withResolvers<void>()
+  const next = desk.watch(ref, { once: true, timeout: 5 }, ready.resolve).next()
+  await ready.promise
   const saved = submit(image)
   assert.deepEqual(submit(image), saved)
   assert.throws(() => submit(Buffer.concat([image, Buffer.from('extra')])), { code: 'CONFLICT' })
   const [note] = feedback(lib, saved.notes[0]).annotations
-  const path = (await desk.show(note.note_ref, [])).screenshot_file!
+  assert.equal(note.screenshot_file, undefined)
+  const { value: event } = await next
+  assert.ok(event?.type === 'note')
+  const path = event.notes[0].screenshot_file!
   assert.deepEqual(readFileSync(path), image)
-  rmSync(join(home, 'cache'), { recursive: true })
+  const list = await desk.feedback('night-review')
+  assert.equal(list.annotations[0].screenshot_file, path)
+  assert.ok(!existsSync(join(home, 'cache', 'snapshots')))
+  for (const output of [notice(event), discussion(list)]) assert.ok(output.includes(`  PNG 1×1  ${path}`))
+  assert.equal((await desk.show(note.note_ref, [])).screenshot_file, path)
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  now += 8 * 86400000
+  lib.clean()
+  assert.ok(!existsSync(path))
+  assert.ok(existsSync(join(home, 'cache')))
   assert.deepEqual(readFileSync((await desk.show(note.note_ref, [])).screenshot_file!), image)
   change(lib, note.note_ref, null)
   assert.throws(() => lib.catalog.screenshot(lib.catalog.find('night-review').id, note.id), {

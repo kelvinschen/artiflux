@@ -55,7 +55,8 @@ function Reference({ note, badge, active, onFocus }: ThreadProps) {
   const p = note.positions[0]
   const label = labelOf(note.positions) || (note.target ? '整页' : '整个版本')
   const context = contextOf(note.positions)
-  const quote = note.positions.length === 1 && 'quote' in p && p.quote
+  const screenshot = note.screenshot
+  const quote = !screenshot && note.positions.length === 1 && 'quote' in p && p.type !== 'element' && p.quote
   const excerpts =
     note.positions.length > 1
       ? note.positions.map((spot, i) => (
@@ -73,7 +74,7 @@ function Reference({ note, badge, active, onFocus }: ThreadProps) {
   return (
     <div className="reference">
       <Button
-        className={note.screenshot ? 'location shot' : 'location'}
+        className={screenshot ? 'location shot' : 'location'}
         aria-current={active || undefined}
         onClick={() => onFocus(note)}
         title={[note.target, p && 'selector' in p && p.selector, quote].filter(Boolean).join('\n')}
@@ -86,17 +87,19 @@ function Reference({ note, badge, active, onFocus }: ThreadProps) {
             {quote}
           </span>
         )}
-        {note.screenshot && (
-          <img
-            className="crop"
-            loading="lazy"
-            alt="框选截图"
-            width={note.screenshot.width}
-            height={note.screenshot.height}
-            src={`/api/screenshots/${note.ref.split('/')[0]}/${note.id}`}
-          />
-        )}
         <ArrowUpRight />
+        {screenshot && (
+          <span className="preview">
+            <img
+              className="crop"
+              loading="lazy"
+              alt="标注截图"
+              width={screenshot.width}
+              height={screenshot.height}
+              src={`/api/screenshots/${note.ref.split('/')[0]}/${note.id}`}
+            />
+          </span>
+        )}
       </Button>
       {excerpts.slice(0, 2)}
       {excerpts.length > 2 && (

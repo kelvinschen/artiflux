@@ -27,7 +27,7 @@ test('a whole submission has one receipt and input, with independent, non-reusab
   assert.deepEqual(saved.notes, ['night-review/note@1', 'night-review/note@2'])
   const [input] = lib.catalog.inputs(id, 0).inputs
   assert.ok(input.type === 'note')
-  assert.deepEqual(input.notes[0].positions, [{ type: 'element', selector: '#confirm', quote: 'confirm' }])
+  assert.deepEqual(input.notes[0].positions, [spot])
   assert.deepEqual(feedback(lib, saved.notes[0]).annotations[0].positions, [spot])
   change(lib, saved.notes[0], 'larger button')
   change(lib, saved.notes[1], null)
@@ -105,7 +105,12 @@ test('short note references retain authors, original versions and non-text locat
           message: 'button',
           target: 'page.html',
           positions: [
-            { type: 'element', selector: 'body > button', quote: 'Confirm', context: { secret: 'context' } },
+            {
+              type: 'element',
+              selector: 'body > button',
+              quote: 'Confirm',
+              context: { train: 'LH 028', seats: 8 },
+            },
           ],
         },
         { message: 'value', target: 'data.json', positions: [{ type: 'json', pointer: '/p/0', quote: '1' }] },
@@ -121,7 +126,10 @@ test('short note references retain authors, original versions and non-text locat
   const input = lib.catalog.inputs(id, 0).inputs[0]
   const event = notice(input).join('\n')
   assert.match(event, /note@1 {2}terms.md:1, 3\n {2}> one\n {2}> three/)
-  assert.match(event, /note@2 {2}page.html button/)
+  assert.match(
+    event,
+    /note@2 {2}Confirm {2}page.html button\n {2}> Confirm\n {2}context {"train":"LH 028","seats":8}/,
+  )
   assert.match(event, /note@3 {2}data.json#\/p\/0/)
   assert.match(event, /note@4 {2}clip.mp4 2–3s region 20%,10% 40%×50%/)
   put('artiflux.json', JSON.stringify({ views: [{ path: 'page.html', title: 'Payment' }] }))
@@ -133,6 +141,8 @@ test('short note references retain authors, original versions and non-text locat
   const overview = discussion(feedback(lib, 'night-review')).join('\n')
   assert.match(overview, /night-review\/v2 · 5 open\n/)
   assert.match(overview, /note@1 {2}terms.md:1, 3 {2}v1 {2}alex/)
+  assert.match(overview, /note@2 {2}Confirm {2}page.html button {2}v1 {2}alex/)
+  assert.match(overview, /context {"train":"LH 028","seats":8}/)
   assert.match(overview, /note@5 {2}sam/)
   assert.match(overview, /↳ agent {2}checked/)
   assert.doesNotMatch(overview, /resolve|reopen/)

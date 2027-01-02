@@ -338,7 +338,6 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
     ? {
         type: 'region' as const,
         selector: selectorFor(el),
-        quote: quoteOf(el),
         context,
         rect: {
           x: clip((box.x - r.x) / r.width),

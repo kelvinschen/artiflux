@@ -92,8 +92,8 @@ export class Remote {
     return response
   }
 
-  async screenshot(id: string, note: string) {
-    return new Uint8Array(await (await this.transfer(`/api/screenshots/${id}/${note}`)).arrayBuffer())
+  async screenshot(id: string, note: string, signal?: AbortSignal) {
+    return new Uint8Array(await (await this.transfer(`/api/screenshots/${id}/${note}`, { signal })).arrayBuffer())
   }
 
   async snapshot(home: string, id: string, { version, commit }: Version) {

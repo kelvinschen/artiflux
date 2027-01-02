@@ -31,8 +31,11 @@ export function Staged({ view, batch }: Props) {
               <Trash2 />
             </Tool>
           </div>
-          {note.positions?.map((p, j) => 'quote' in p && p.quote && <blockquote key={j}>{p.quote}</blockquote>)}
-          {note.png && <img className="crop" src={note.png} alt="框选截图" />}
+          {note.positions?.map(
+            (p, j) =>
+              'quote' in p && p.type !== 'element' && p.quote && <blockquote key={j}>{p.quote}</blockquote>,
+          )}
+          {note.png && <img className="crop" src={note.png} alt="标注截图" />}
           <textarea
             aria-label={`暂存标注 ${i + 1}`}
             rows={1}

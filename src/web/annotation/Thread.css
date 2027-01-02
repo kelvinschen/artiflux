@@ -75,13 +75,12 @@
 }
 .shot code {
   flex: 1;
-  white-space: normal;
 }
 .excerpt code {
   min-width: 3ch;
 }
 .excerpt code,
-.location:not(.shot):has(.quote) code {
+.location:has(.quote) code {
   flex: none;
   max-width: 38%;
 }
@@ -125,18 +124,13 @@
   flex-wrap: wrap;
   row-gap: var(--space-4);
 }
-.shot .quote {
-  order: 1;
+.shot .preview {
+  min-width: 0;
   flex-basis: 100%;
-  border: 0;
-  padding: 0;
 }
 .shot .crop {
-  flex: none;
   width: auto;
-  max-width: 40%;
   height: auto;
-  max-height: 62px;
   margin-block: var(--space-2);
 }
 .original,

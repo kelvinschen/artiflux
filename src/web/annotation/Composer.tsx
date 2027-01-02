@@ -2,6 +2,7 @@ import { ChevronRight, CornerDownLeft, X } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { elementSummary } from '../../core/model.ts'
 import { Button, Tool } from '../ui/index.tsx'
 import { collapse, expand, space, stagger } from '../ui/tokens.ts'
 import { NoteField } from './NoteField.tsx'
@@ -37,6 +38,7 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
   const reduced = useReducedMotion()
   const beside = useBeside(pick, body, closing)
   const { positions, png, box, extendable } = pick
+  const element = positions[0]?.type === 'element'
   const aspectRatio = png && box?.height ? box.width / box.height : undefined
   const { save } = batch
   const input = { target: file, positions, png, message: text.trim() }
@@ -48,7 +50,7 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
     save.cancel()
     close()
   }
-  const label = <code className="truncate">{labelOf(positions) ?? file}</code>
+  const label = <code className="truncate">{element ? '页面元素' : (labelOf(positions) ?? file)}</code>
   const context = contextOf(positions)
   const disabled = closing || save.isPending || !text.trim()
   function complete() {
@@ -145,14 +147,17 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
           <img
             className="crop"
             src={png}
-            alt="框选截图"
+            alt="标注截图"
             width={box?.width || undefined}
             style={
               aspectRatio ? { aspectRatio, maxWidth: `min(100%, var(--crop-height) * ${aspectRatio})` } : undefined
             }
           />
         )}
-        {positions.map((p, i) => 'quote' in p && p.quote && <blockquote key={i}>{p.quote}</blockquote>)}
+        {positions.map((p, i) => {
+          const quote = p.type === 'element' ? elementSummary(p).quote : 'quote' in p && p.quote
+          return quote && <blockquote key={i}>{quote}</blockquote>
+        })}
         {!png && positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
         <NoteField
           save={save}

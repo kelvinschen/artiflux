@@ -131,7 +131,11 @@ test('share moves history and all feedback, redirects a renamed Artifact and rel
   const answer = await desk.annotate({ ref: 'rail-night/note@2', message: '在改' })
   assert.equal(answer.url, `${done.url}/note@2`)
   assert.equal(feedback(hub, 'rail-night/note@2').annotations[0].replies[0].author, 'kyran/codex')
+  const [remoteNote] = (await desk.feedback('rail-night/note@1')).annotations
+  assert.ok(remoteNote.screenshot_file?.startsWith(join(home, 'cache', 'screenshots')))
+  assert.deepEqual(readFileSync(remoteNote.screenshot_file!), png())
   const shown = await desk.show('rail-night/note@1', [])
+  assert.equal(shown.screenshot_file, remoteNote.screenshot_file)
   assert.deepEqual(readFileSync(shown.screenshot_file!), png())
   assert.equal(readFileSync(shown.files![0].snapshot_file, 'utf8'), '<p>one</p>')
   assert.equal(readFileSync(join(shown.snapshot_directory!, 'assets/a.css'), 'utf8'), 'p{}')

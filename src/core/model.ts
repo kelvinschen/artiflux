@@ -24,21 +24,28 @@ export interface Artifact {
 
 export type Identity = Pick<Artifact, 'id' | 'name' | 'title'>
 
-function excerpt(text: string) {
+export function excerpt(text: string) {
   const chars = Array.from(text)
   return chars.length > 120 ? `${chars.slice(0, 119).join('')}…` : text
 }
 
-/** Keep enough of a selection to identify it without sending browser anchors or page context. */
+export function elementSummary(p: Extract<Position, { type: 'element' }>) {
+  const selector = p.selector.split(' > ').at(-1)!
+  // A tag name used to match an unlabelled shape adds nothing to its excerpt.
+  const quote = selector.startsWith(`${p.quote}:nth-child(`) ? '' : p.quote
+  return { selector, quote }
+}
+
+/** Keep the page's explicit context and selector alongside the short excerpt. */
 export function positionSummary(p: Position, fullQuote = false) {
   if (p.type === 'time' || p.type === 'point') return p
   if (p.type === 'region') {
-    const { type, rect, time, end_time, quote } = p
-    return { type, rect, time, end_time, quote: quote && !fullQuote ? excerpt(quote) : quote }
+    const { type, rect, time, end_time, context } = p
+    return { type, rect, time, end_time, context }
   }
   const quote = fullQuote ? p.quote : excerpt(p.quote)
+  if (p.type === 'element') return { ...p, quote }
   if (p.type === 'json') return { type: p.type, pointer: p.pointer, quote }
-  if (p.type === 'element') return { type: p.type, selector: p.selector.split(' > ').at(-1), quote }
   const cell = p.type === 'cell' ? p : p.type === 'markdown' ? p.cell : undefined
   const column_name = cell && (cell.column_name || `C${cell.column + 1}`)
   return { type: p.type, line: p.line, end_line: p.end_line, column_name, quote }
@@ -47,7 +54,7 @@ export function positionSummary(p: Position, fullQuote = false) {
 export type WatchInput = { ref: string; author: string } & (
   | {
       type: 'note'
-      notes: (Pick<Annotation, 'note_ref' | 'target' | 'title' | 'text' | 'screenshot'> & {
+      notes: (Pick<Annotation, 'note_ref' | 'target' | 'title' | 'text' | 'screenshot' | 'screenshot_file'> & {
         positions: ReturnType<typeof positionSummary>[]
       })[]
     }
@@ -120,6 +127,8 @@ export interface Annotation extends Location, Signed {
   ref: string
   note_ref: string
   title?: string
+  /** Local to the CLI reading this feedback. */
+  screenshot_file?: string
   text: string
   status: Status
   replies: Reply[]

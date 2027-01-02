@@ -2,7 +2,14 @@ import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { sep } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { type AnnotationInput, type Feedback, Problem, requireValue, type WatchInput } from '../core/model.ts'
+import {
+  type Annotation,
+  type AnnotationInput,
+  type Feedback,
+  Problem,
+  requireValue,
+  type WatchInput,
+} from '../core/model.ts'
 import { link, parseRef, type Ref, shortRef } from '../core/refs.ts'
 import { checkDirectory } from '../storage/catalog.ts'
 import { directory, workName } from '../storage/files.ts'
@@ -131,9 +138,28 @@ export class Desk {
     return (a.remote ?? this.lib).diff(shortRef(a.ref), shortRef(b.ref))
   }
 
+  private async screenshots(
+    id: string,
+    notes: Pick<Annotation, 'note_ref' | 'screenshot' | 'screenshot_file'>[],
+    remote?: Remote,
+    signal?: AbortSignal,
+  ) {
+    for (const note of notes) {
+      if (!note.screenshot) continue
+      // A withdrawn or unavailable image must not hide the rest of the feedback.
+      note.screenshot_file = await this.lib
+        .screenshotFile(id, parseRef(note.note_ref).note!, remote, signal)
+        .catch(() => undefined)
+    }
+  }
+
   async feedback(input: string, target?: string): Promise<Feedback> {
     const { ref, remote } = await this.locate(input)
-    return remote ? remote.feedback(shortRef(ref), target) : feedback(this.lib, shortRef(ref), target)
+    const result = remote
+      ? await remote.feedback(shortRef(ref), target)
+      : feedback(this.lib, shortRef(ref), target)
+    await this.screenshots(ref.id, result.annotations, remote)
+    return result
   }
 
   async annotate(input: Omit<AnnotationInput, 'request_id'>) {
@@ -164,6 +190,7 @@ export class Desk {
           if (options.only && options.only !== item.type) continue
           if (ref.version && ref.version !== parseRef(item.ref).version) continue
           if (ref.note && (item.type !== 'reply' || ref.note !== parseRef(item.note_ref).note)) continue
+          if (item.type === 'note') await this.screenshots(ref.id, item.notes, remote, signal)
           yield item
           if (options.once) return
         }
