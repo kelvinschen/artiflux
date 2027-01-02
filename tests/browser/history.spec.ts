@@ -1,4 +1,4 @@
-import { appendFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { annotate } from '../../src/app/annotations.ts'
 import { expect, test } from './fixtures.ts'
@@ -64,6 +64,12 @@ test('the reader returns from a referenced CSV and a deleted v1 target to the pa
   await link.click()
   await expect(page.locator('.file')).toHaveText('departures.csv')
   await page.locator('thead button').first().click()
+  await page.getByRole('button', { name: '作品操作' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: '下载', exact: true }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('departures.csv')
+  expect(readFileSync(await file.path())).toEqual(readFileSync(join(sample.dir, 'departures.csv')))
   await page.locator('.capsule').click()
   await page.locator('tbody td').first().click()
   await page.getByLabel('标注意见').fill('核对发车时间')

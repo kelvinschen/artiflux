@@ -1,33 +1,30 @@
 .toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
   align-items: center;
   grid-column: 1;
   grid-row: 1;
-  padding: 0 var(--space-11) 0 var(--space-18);
+  padding: 0 var(--space-14);
   gap: var(--space-10);
 }
-.compact-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-.compact-brand .wordmark {
-  display: none;
+.toolbar .brand {
+  justify-self: start;
 }
 .place,
 .breadcrumb {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: var(--space-10);
 }
 .place {
-  flex: 1;
+  flex-direction: column;
+}
+.place > * {
+  max-width: 100%;
 }
 .breadcrumb {
-  border-left: 1px solid var(--rule);
-  padding-left: var(--space-10);
-  max-width: 52%;
+  gap: var(--space-10);
+  font-size: var(--meta);
 }
 .back {
   min-width: 0;
@@ -150,18 +147,8 @@
   .toolbar .tools > [aria-pressed] {
     margin-left: var(--space-4);
   }
-  .place {
-    flex-direction: column;
-    align-items: start;
-    gap: 0;
-  }
-  .place > * {
-    max-width: 100%;
-  }
-  .breadcrumb {
-    padding: 0;
-    border: none;
-    font-size: var(--meta);
+  .toolbar .wordmark {
+    display: none;
   }
   .place .version {
     padding-block: var(--space-2);
@@ -172,7 +159,11 @@
   }
 }
 @media (max-width: 441px) {
-  .toolbar:has(.latest) .name {
-    display: none;
+  .toolbar .about:has(.latest) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .toolbar .name {
+    max-width: 100%;
   }
 }

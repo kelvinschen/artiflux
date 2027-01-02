@@ -1,43 +1,99 @@
+.stage {
+  --dock-control: 32px;
+  --dock-pad: var(--space-8);
+  --dock-mark: 108px;
+  --dock-gap: var(--space-12);
+  --dock-axis: calc(var(--space-12) + var(--dock-pad) + var(--dock-control) / 2);
+  --dock-opacity: 0.79;
+  --dock-glass: rgb(255 255 255 / var(--dock-opacity));
+}
+@media (pointer: coarse) {
+  .stage {
+    --dock-control: 36px;
+    --dock-mark: 88px;
+  }
+}
+/* The vertical bounds describe the travel of the center, independent of folding. */
 .dock-area {
   position: absolute;
   container-type: inline-size;
-  inset: var(--space-12);
+  inset: var(--dock-axis) var(--space-12);
+  bottom: calc(var(--dock-axis) + var(--dock-offset, 0px));
   pointer-events: none;
 }
 /* A video in the switcher has a playback strip below the picture. */
-.dock-area[data-video],
-.timeline + .dock-area {
-  bottom: calc(49px + var(--space-12));
+.stage:has(> .dock-area[data-video], > .timeline + .dock-area) {
+  --dock-offset: 49px;
 }
 .dock {
-  --dock-control: 32px;
-  --dock-pad: var(--space-8);
+  anchor-name: --dock;
   position: absolute;
   left: var(--x);
   top: var(--y);
-  translate: calc(-1 * var(--x)) calc(-1 * var(--y));
+  translate: calc(-1 * var(--x)) -50%;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   width: max-content;
   max-width: 100%;
   height: max-content;
   padding: var(--dock-pad);
-  background: var(--paper);
-  backdrop-filter: blur(24px);
-  border-radius: var(--pill);
-  box-shadow: var(--shadow-lg);
-  pointer-events: auto;
   user-select: none;
-  overflow: clip;
   interpolate-size: allow-keywords;
   transition:
     width var(--glide) var(--spring) var(--fold-delay, 0s),
     height var(--glide) var(--spring) var(--fold-delay, 0s),
-    box-shadow var(--expand) var(--ease),
-    background-color var(--expand) var(--ease),
     scale var(--expand) var(--ease),
     opacity var(--quick) var(--ease);
+}
+.dock-skin {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transition: opacity var(--expand) var(--ease);
+}
+.dock-skin::before,
+.dock-skin::after,
+.dock-handle,
+.views,
+.capsule {
+  pointer-events: auto;
+}
+.dock-skin::before,
+.dock[data-split] .dock-skin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pill);
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+  transition: box-shadow var(--expand) var(--ease);
+}
+/* Only the two surfaces merge. Text, icons and focus rings stay sharp. */
+.dock[data-split] .dock-skin {
+  filter: url("#dock-join");
+}
+.dock[data-split] .dock-skin::before {
+  right: calc(var(--dock-mark) + var(--dock-gap));
+  transition:
+    right calc(var(--glide) + var(--quick)) var(--spring),
+    box-shadow var(--expand) var(--ease);
+}
+.dock[data-split] .dock-skin::after {
+  left: auto;
+  width: var(--dock-mark);
+  max-width: 100%;
+}
+.dock[data-folded] .dock-skin::before {
+  right: 0;
+  box-shadow: var(--shadow-md);
+  transition:
+    right var(--expand) cubic-bezier(0.55, 0, 0.36, 1),
+    box-shadow var(--expand) var(--ease);
+}
+.dock[data-folded] .dock-skin::after {
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease) var(--expand);
 }
 .dock[inert] {
   pointer-events: none;
@@ -93,40 +149,52 @@
 .dock-actions {
   flex: none;
   max-width: calc(100cqw - 2 * var(--dock-pad));
+  height: var(--dock-control);
   padding-left: calc(var(--dock-control) + var(--dock-pad));
-  gap: var(--dock-pad);
+  gap: calc(var(--dock-pad) + var(--dock-gap));
   display: flex;
   align-items: center;
   transition:
-    opacity var(--quick) var(--ease) calc(var(--glide) / 3),
+    opacity var(--quick) var(--ease) var(--quick),
     transform var(--glide) var(--spring),
-    visibility 0s;
+    visibility 0s var(--quick);
+  transform-origin: right center;
+}
+.dock[data-split] .capsule {
+  height: calc(var(--dock-control) + 2 * var(--dock-pad));
+  margin-right: calc(-1 * var(--dock-pad));
+}
+/* Reserve the same space on every View so switching never moves the dock. */
+.dock-area[data-canvas] .dock-actions {
+  max-width: calc(100cqw - 2 * (var(--dock-pad) + 44px + var(--space-8)));
 }
 .dock-actions[inert] {
   opacity: 0;
   visibility: hidden;
-  transition-delay: 0s, 0s, var(--quick);
-  transform: translateY(6px) scale(0.85);
+  transition:
+    opacity var(--fold-delay) var(--ease),
+    transform var(--glide) var(--spring),
+    visibility 0s var(--fold-delay);
+  transform: scale(0.94);
   pointer-events: none;
 }
 .dock[data-folded] {
   width: 68px;
-  height: 28px;
-  background-color: rgb(255 255 255 / 79%);
-  --fold-delay: var(--stagger);
-  box-shadow: var(--shadow-md);
+  height: var(--dock-control);
+  --fold-delay: calc(2 * var(--stagger));
+  border-radius: var(--pill);
+  backdrop-filter: blur(24px);
 }
-@media (pointer: coarse) {
-  .dock {
-    --dock-control: 36px;
-  }
-  .dock[data-folded] {
-    height: var(--dock-control);
-  }
+.dock[data-folded] .dock-skin {
+  opacity: var(--dock-opacity);
+  transition-delay: var(--quick);
 }
 .dock[data-dragging] {
   cursor: grabbing;
   scale: 1.035;
+}
+.dock[data-dragging] .dock-skin::before,
+.dock[data-dragging] .dock-skin::after {
   box-shadow:
     var(--shadow-lg),
     0 12px 32px rgb(22 24 40 / 24%);
@@ -140,22 +208,30 @@
   display: none;
 }
 .miniature {
-  display: none;
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
   align-items: center;
   gap: 3px;
-  transition: scale var(--glide) var(--spring);
+  color: var(--sub);
+  opacity: 0;
+  transition:
+    opacity var(--quick) ease-out,
+    scale var(--glide) var(--spring);
 }
 @media (prefers-reduced-motion: no-preference) and (not (pointer: coarse)) {
-  .dock-handle:hover .miniature {
+  .dock-handle:hover + .miniature {
     scale: 1.12;
   }
-  .dock-handle:active .miniature {
+  .dock-handle:active + .miniature {
     scale: 0.95;
   }
 }
 .dock[data-folded] .miniature {
-  display: flex;
-  animation: rise var(--collapse) var(--ease) var(--quick) backwards;
+  opacity: 1;
+  animation: rise var(--collapse) var(--ease) var(--fold-delay) backwards;
 }
 .miniature i {
   width: 4px;
@@ -214,7 +290,7 @@
   height: var(--dock-control);
   justify-content: center;
   border-radius: var(--pill);
-  padding-inline: var(--space-14);
+  padding-inline: var(--space-12);
   font-weight: 550;
   min-width: 0;
   color: var(--sub);
@@ -234,6 +310,16 @@
   background: var(--hover);
 }
 @media (forced-colors: active) {
+  .dock[data-split] .dock-skin {
+    filter: none;
+  }
+  .dock-skin::before {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  .dock .miniature i {
+    background: CanvasText;
+  }
   .view-indicator {
     display: none;
   }
@@ -286,6 +372,14 @@
 .views-list + .views-picker {
   display: none;
 }
+@container (max-width: 680px) {
+  .views-list button {
+    padding-inline: var(--space-10);
+  }
+  .views-list:has(> button:nth-child(4)) svg {
+    display: none;
+  }
+}
 @container (max-width: 560px) {
   .views-list {
     display: none;
@@ -296,6 +390,25 @@
 }
 @container (max-width: 300px) {
   .views button.views-picker {
+    padding-inline: var(--space-6);
+  }
+  .dock-area[data-canvas] small + .view-title {
+    display: none;
+  }
+}
+@container (max-width: 432px) {
+  .dock-area[data-canvas] .dock:has(.views) {
+    --dock-mark: calc(var(--dock-control) + 2 * var(--dock-pad));
+    & .capsule {
+      padding-inline: 0;
+    }
+    & .capsule:not(:has(.note-count)) .mark-copy,
+    & .capsule:has(.note-count) .glyph,
+    & .mark-label {
+      display: none;
+    }
+  }
+  .dock-area[data-canvas] .views button.views-picker {
     padding-inline: var(--space-6);
   }
 }

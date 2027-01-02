@@ -1,7 +1,33 @@
-import { Check, ChevronUp } from 'lucide-react'
+import {
+  AppWindow,
+  AudioLines,
+  Braces,
+  Check,
+  ChevronUp,
+  File,
+  FileText,
+  Film,
+  Image,
+  Shapes,
+  Table2,
+  TextAlignStart,
+} from 'lucide-react'
 import { useRef } from 'react'
-import type { View } from '../core/model.ts'
+import { format, type View } from '../core/model.ts'
 import { Button, Picker, PickerItem } from './ui/index.tsx'
+
+const icons = {
+  canvas: Shapes,
+  html: AppWindow,
+  markdown: FileText,
+  image: Image,
+  data: Table2,
+  json: Braces,
+  video: Film,
+  audio: AudioLines,
+  text: TextAlignStart,
+  binary: File,
+}
 
 // The measuring copy keeps its natural width while the visible label springs to it.
 function measureTitle(text: HTMLSpanElement) {
@@ -15,18 +41,28 @@ function measureTitle(text: HTMLSpanElement) {
 
 export function Views({
   views,
-  file,
+  selected,
   onChoose,
 }: {
   views: View[]
-  file: string
+  selected: number
   onChoose: (path: string) => void
 }) {
   const currentItem = useRef<HTMLButtonElement>(null)
   if (views.length < 2) return null
-  const selected = views.findIndex((v) => v.path === file)
   const current = views[selected]
   const title = current?.title ?? '切换入口'
+  const types = views.map(({ path }) => (/\.json$/i.test(path) ? 'json' : format(path)))
+  const mixed = types.some((type) => type !== types[0])
+  function label(index: number) {
+    const Icon = icons[types[index]]
+    return (
+      <>
+        {mixed && <Icon />}
+        <span className="truncate">{views[index].title}</span>
+      </>
+    )
+  }
   return (
     <nav className="views" aria-label="作品入口">
       {views.length <= 4 && views.every((v) => v.title.length <= 14) && current && (
@@ -36,20 +72,10 @@ export function Views({
               key={path}
               title={title}
               aria-pressed={selected === index}
-              onClick={() => {
-                if (path !== file) onChoose(path)
-              }}
-              onKeyDown={(e) => {
-                const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
-                if (!by) return
-                e.preventDefault()
-                const next = (index + by + views.length) % views.length
-                e.currentTarget.parentElement!.querySelectorAll('button')[next].focus()
-                onChoose(views[next].path)
-              }}
+              onClick={() => onChoose(path)}
               tabIndex={selected === index ? 0 : -1}
             >
-              <span className="truncate">{title}</span>
+              {label(index)}
             </Button>
           ))}
           <span aria-hidden className="view-indicator" style={{ translate: `${selected * 100}%` }} />
@@ -81,17 +107,17 @@ export function Views({
           </>
         }
       >
-        {views.map(({ title, path }) => (
+        {views.map(({ title, path }, index) => (
           <PickerItem
             key={path}
             title={title}
-            ref={path === file ? currentItem : undefined}
+            ref={selected === index ? currentItem : undefined}
             className="option"
-            aria-current={path === file || undefined}
+            aria-current={selected === index || undefined}
             onClick={() => onChoose(path)}
           >
-            <span className="truncate">{title}</span>
-            {path === file && <Check />}
+            {label(index)}
+            {selected === index && <Check />}
           </PickerItem>
         ))}
       </Picker>

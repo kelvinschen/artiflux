@@ -4,6 +4,7 @@ const density = Number(token('--density'))
 
 export const space = (px: number) => px * density
 export const surfaceRadius = Number.parseFloat(token('--radius-surface'))
+export const dockIdleMs = 3500
 
 // CSS minification can change ms to s. Motion always uses seconds.
 function seconds(name: string) {

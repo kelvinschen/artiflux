@@ -85,6 +85,25 @@ test('mouse and arrow keys share one highlight and Enter picks that block', asyn
   await expect(page.locator('.composer-head')).toHaveText('选中文字')
 })
 
+test('reader arrows change views but leave marking and text inputs alone', async ({ page, sample }) => {
+  await page.goto(sample.url)
+  const reader = page.locator('.reader')
+  await reader.press('ArrowRight')
+  await expect(page.frameLocator('iframe').locator('body')).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(reader).toBeVisible()
+  await page.keyboard.press('a')
+  await expect(reader.locator('h1')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(reader.locator('p').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.goto(`${sample.url}?file=availability.json`)
+  const search = page.getByRole('searchbox', { name: '筛选数据' })
+  await search.fill('028')
+  await search.press('ArrowLeft')
+  await expect(search).toHaveJSProperty('selectionStart', 2)
+})
+
 test('A toggles marking outside the editor and keeps staged notes private', async ({ page, sample }) => {
   await page.goto(`${sample.url}?file=review.md`)
   const mark = page.locator('.capsule')

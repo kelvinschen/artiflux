@@ -2,6 +2,34 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
 
+test('the work title and version stay centered over the reader between the brand and tools', async ({
+  page,
+  sample,
+}) => {
+  const dir = join(sample.dir, '../long-title')
+  cpSync(sample.dir, dir, { recursive: true })
+  const title = '湖畔快线周五夜间改乘原型评审与验收报告'.repeat(4)
+  const { url } = sample.lib.deliver(dir, { name: 'long-title', title })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(url)
+  const wordmark = page.locator('.toolbar .wordmark')
+  await expect(wordmark).toBeVisible()
+  await expect(page.locator('.toolbar h1')).toHaveText(title)
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+  for (const width of [1280, 980, 320]) {
+    await page.setViewportSize({ width, height: 760 })
+    if (width === 980) await page.locator('.talk').click()
+    if (width === 320) await expect(wordmark).toBeHidden()
+    const [stage, brand, about, tools] = await Promise.all(
+      ['.stage', '.brand', '.about', '.toolbar .tools'].map(box),
+    )
+    expect(about.x + about.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0)
+    expect(brand.x + brand.width).toBeLessThan(about.x)
+    expect(about.x + about.width).toBeLessThan(tools.x)
+    await expect(page.getByLabel('切换版本 v1')).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('view and annotation controls float in place over the full page', async ({ page, sample }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   cpSync('tests/browser/two-colors.webm', join(sample.dir, 'colors.webm'))
@@ -71,10 +99,43 @@ function writeViews(dir: string, length: number) {
   writeFileSync(join(dir, 'artiflux.json'), JSON.stringify({ views }))
 }
 
+test('left and right cycle views from the page, folded handle and picker without moving the dock', async ({
+  page,
+  sample,
+}) => {
+  writeViews(sample.dir, 5)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(sample.cli('deliver', sample.dir).url)
+  const handle = page.locator('.dock-handle')
+  const picker = page.locator('.views-picker')
+  const count = picker.locator('small')
+  await expect(count).toHaveText('1/5')
+  await page.evaluate(() => document.fonts.ready)
+  const start = (await handle.boundingBox())!
+  await page.keyboard.press('ArrowLeft')
+  await expect(count).toHaveText('5/5')
+  await handle.click()
+  await expect(handle).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('ArrowRight')
+  await expect(count).toBeVisible()
+  await expect(count).toHaveText('1/5')
+  await expect.poll(() => handle.boundingBox()).toEqual(start)
+  await handle.press('Shift+ArrowLeft')
+  expect((await handle.boundingBox())!.x).toBeCloseTo(start.x - 32)
+  await expect(count).toHaveText('1/5')
+  await picker.press('ArrowRight')
+  await expect(count).toHaveText('2/5')
+  await expect(picker).toBeFocused()
+  await picker.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.options [aria-current]')).toHaveText('方案 2')
+})
+
 test('four short views fit inline and the fifth switches to a numbered menu', async ({ page, sample }) => {
   writeViews(sample.dir, 4)
   await page.goto(sample.cli('deliver', sample.dir).url)
   await expect(page.locator('.views-list button')).toHaveCount(4)
+  await expect(page.locator('.views-list svg')).toHaveCount(0)
   await expect(page.locator('.views-picker')).toBeHidden()
 
   writeViews(sample.dir, 5)
@@ -87,6 +148,31 @@ test('four short views fit inline and the fifth switches to a numbered menu', as
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()))
   expect(name.left - count.right).toBeCloseTo(4)
   expect(arrow.left - name.right).toBeCloseTo(4)
+  await picker.click()
+  await expect(page.locator('.options .option')).toHaveCount(5)
+  await expect(page.locator('.options svg')).toHaveCount(1)
+  await expect(page.locator('.options [aria-current] .lucide-check')).toBeVisible()
+})
+
+test('the view strip and menu distinguish JSON from CSV and TSV', async ({ page, sample }) => {
+  const views = [
+    { title: '余票', path: 'availability.json' },
+    { title: '班次', path: 'departures.csv' },
+    { title: '票价', path: 'prices.tsv' },
+  ]
+  writeFileSync(join(sample.dir, 'prices.tsv'), '班次\t票价\nA\t38')
+  writeFileSync(join(sample.dir, 'artiflux.json'), JSON.stringify({ views }))
+  await page.goto(sample.cli('deliver', sample.dir).url)
+  async function checkIcons(selector: string) {
+    const group = page.locator(selector)
+    const json = group.getByRole('button', { name: '余票' })
+    await expect(json.locator('.lucide-braces')).toBeVisible()
+    await expect(group.locator('.lucide-table-2')).toHaveCount(2)
+  }
+  await checkIcons('.views-list')
+  await page.setViewportSize({ width: 390, height: 760 })
+  await page.locator('.views-picker').click()
+  await checkIcons('.options')
 })
 
 test('the view picker springs between real title widths and caps long names at ten em', async ({
@@ -108,7 +194,11 @@ test('the view picker springs between real title widths and caps long names at t
   const start = (await dock.boundingBox())!
   const travel = await dock.evaluateHandle((node) => {
     const widths: number[] = []
-    node.querySelector('.view-title')!.addEventListener('transitionrun', () => {
+    const title = node.querySelector('.view-title')!
+    title.addEventListener('transitionrun', () => {
+      // A busy frame can deliver transitionrun after the spring reaches its target.
+      const [spring] = title.getAnimations()
+      spring.currentTime = Number(spring.effect!.getTiming().duration) / 4
       widths.push(node.getBoundingClientRect().width)
     })
     return widths
@@ -136,9 +226,14 @@ test('the view picker springs between real title widths and caps long names at t
   }
 })
 
-test('the handle, view switcher and mark action share the same inset', async ({ page, sample }) => {
+test('the View and mark capsules share one axis and leave the page clickable between them', async ({
+  page,
+  sample,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(sample.url)
+  await expect(page.locator('.views-list .lucide-file-text')).toBeVisible()
+  await expect(page.locator('.views-list .lucide-app-window')).toBeVisible()
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!
   const action = page.locator('.capsule')
   for (const title of ['验收说明', '选票原型']) {
@@ -152,19 +247,32 @@ test('the handle, view switcher and mark action share the same inset', async ({ 
     const mark = await box('.capsule')
     const inset = handle.x - dock.x
     expect(inset).toBeCloseTo(8)
-    for (const part of [handle, views, selected, mark]) {
+    for (const part of [handle, views, selected]) {
       expect(part.y - dock.y).toBeCloseTo(inset)
       expect(dock.y + dock.height - part.y - part.height).toBeCloseTo(inset)
     }
     expect(views.x - handle.x - handle.width).toBeCloseTo(inset)
-    expect(mark.x - views.x - views.width).toBeCloseTo(inset)
-    expect(dock.x + dock.width - mark.x - mark.width).toBeCloseTo(inset)
+    const gap = mark.x - views.x - views.width - inset
+    expect(gap).toBeCloseTo(12)
+    expect(mark.y).toBeCloseTo(dock.y)
+    expect(mark.height).toBeCloseTo(dock.height)
+    expect(mark.x + mark.width).toBeCloseTo(dock.x + dock.width)
+    expect(
+      await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.dock') === null, {
+        x: mark.x - gap / 2,
+        y: mark.y + mark.height / 2,
+      }),
+    ).toBe(true)
     await page.keyboard.press('Escape')
   }
   await page.setViewportSize({ width: 320, height: 680 })
   const title = page.locator('.views-picker .truncate')
   await expect(title).toBeVisible()
   expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.locator('.views-picker').click()
+  await expect(page.locator('.options .lucide-file-text')).toBeVisible()
+  await expect(page.locator('.options [aria-current] .lucide-app-window')).toBeVisible()
+  await expect(page.locator('.options [aria-current] .lucide-check')).toBeVisible()
 })
 
 test('the mark icon turns in place and the shortcut follows the mode', async ({ page, sample }) => {
@@ -174,6 +282,11 @@ test('the mark icon turns in place and the shortcut follows the mode', async ({ 
   await expect(action).toHaveAccessibleName('点选页面元素 标注')
   await expect(hint).toHaveText('A')
   await page.evaluate(() => document.fonts.ready)
+  const mark = (await action.boundingBox())!
+  const icon = (await action.locator('.glyph').boundingBox())!
+  const copy = (await action.locator('.mark-label').boundingBox())!
+  expect(copy.x - icon.x - icon.width).toBeCloseTo(8)
+  expect(Math.abs(copy.x + copy.width / 2 - mark.x - mark.width / 2)).toBeLessThanOrEqual(2)
   const font = await hint.evaluate((el) => getComputedStyle(el).font)
   await expect(hint).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   const centers = await action.evaluateHandle((button) => {
@@ -263,11 +376,13 @@ test('the idle dock shrinks to its real hit area and wakes on hover or the mark 
   await page.evaluate(() => document.fonts.ready)
   const stage = (await page.locator('.stage').boundingBox())!
   const open = (await dock.boundingBox())!
+  const control = (await handle.boundingBox())!
   expect(stage.y + stage.height - open.y - open.height).toBeCloseTo(12)
-  await expect(dock).toHaveCSS('height', '28px', { timeout: 7000 })
+  await expect(dock).toHaveCSS('height', `${control.height}px`, { timeout: 7000 })
   const mini = (await dock.boundingBox())!
   expect(mini.width).toBeLessThan(open.width / 3)
   expect(mini.x + mini.width / 2).toBeCloseTo(open.x + open.width / 2)
+  expect(mini.y + mini.height / 2).toBeCloseTo(open.y + open.height / 2)
   expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x + 25, y + 25)?.tagName, open)).toBe(
     'IFRAME',
   )
@@ -276,13 +391,13 @@ test('the idle dock shrinks to its real hit area and wakes on hover or the mark 
   await expect.poll(() => dock.boundingBox()).toEqual(open)
   await handle.click()
   await page.mouse.move(0, 0)
-  await expect(dock).toHaveCSS('height', '28px')
+  await expect(dock).toHaveCSS('height', `${control.height}px`)
   await page.keyboard.press('a')
   await expect(page.locator('.capsule')).toHaveAttribute('aria-pressed', 'true')
   await expect(handle).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Escape')
   await handle.focus()
-  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Shift+ArrowUp')
   expect((await dock.boundingBox())!.y).toBeLessThan(open.y)
   await page.keyboard.press('Home')
   await expect.poll(() => dock.boundingBox()).toEqual(open)

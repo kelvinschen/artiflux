@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronRight, Download, Ellipsis, Link2, Trash2 } from 'luci
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
 import type { ReactNode, Ref } from 'react'
-import { type Revision, webFileLimit } from '../core/model.ts'
+import { format, type Revision, webFileLimit } from '../core/model.ts'
 import { Bubble } from './annotation/Bubble.tsx'
 import { Brand } from './Brand.tsx'
 import { copyRef, identity, rawUrl, urlFor } from './client.ts'
@@ -41,14 +41,14 @@ export function Toolbar({
 }: Props) {
   const team = useQuery(identity).data?.shared
   const current = view.files.find((f) => f.path === file)
+  const kind = format(file)
+  const download = current && current.size <= webFileLimit && kind !== 'html' && kind !== 'canvas'
   const linked = current && !view.views.some((v) => v.path === file)
   const verb = notice?.written ? '回复了' : '解决了'
   const prompt = notice && `${notice.sender ?? '有人'} ${verb} ${notice.count} 条标注`
   return (
     <header className="toolbar">
-      <div className="compact-brand">
-        <Brand />
-      </div>
+      <Brand />
       <div className="place">
         <About view={view} onVersion={onVersion} />
         {(back || linked) && (
@@ -68,36 +68,38 @@ export function Toolbar({
         )}
       </div>
       <div className="tools">
-        <Picker label="作品操作" className="icon" trigger={<Ellipsis />}>
-          {pending !== undefined && (
-            <PickerItem
-              className="option"
-              onClick={() => copyRef(urlFor(view.ref.split('/')[0]), notify, '已复制作品链接')}
-            >
-              <Link2 />
-              复制链接
-            </PickerItem>
-          )}
-          {current && current.size <= webFileLimit && (
-            <PickerItem
-              className="option"
-              render={<a href={rawUrl(view, file)} download={file.split('/').at(-1)} />}
-            >
-              <Download />
-              下载
-            </PickerItem>
-          )}
-          {onRemove && (
-            <PickerItem
-              className="option remove"
-              title={team ? '删除共享作品后，团队成员将无法访问' : undefined}
-              onClick={onRemove}
-            >
-              <Trash2 />
-              删除
-            </PickerItem>
-          )}
-        </Picker>
+        {(pending !== undefined || download || onRemove) && (
+          <Picker label="作品操作" className="icon" trigger={<Ellipsis />}>
+            {pending !== undefined && (
+              <PickerItem
+                className="option"
+                onClick={() => copyRef(urlFor(view.ref.split('/')[0]), notify, '已复制作品链接')}
+              >
+                <Link2 />
+                复制链接
+              </PickerItem>
+            )}
+            {download && (
+              <PickerItem
+                className="option"
+                render={<a href={rawUrl(view, file)} download={file.split('/').at(-1)} />}
+              >
+                <Download />
+                下载
+              </PickerItem>
+            )}
+            {onRemove && (
+              <PickerItem
+                className="option remove"
+                title={team ? '删除共享作品后，团队成员将无法访问' : undefined}
+                onClick={onRemove}
+              >
+                <Trash2 />
+                删除
+              </PickerItem>
+            )}
+          </Picker>
+        )}
         {share}
         {pending !== undefined && (
           <Tool

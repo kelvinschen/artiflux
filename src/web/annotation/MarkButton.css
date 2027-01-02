@@ -1,9 +1,9 @@
 .capsule {
   flex: none;
   height: var(--dock-control);
-  width: 96px;
-  padding-inline: var(--space-8);
-  gap: var(--space-4);
+  width: var(--dock-mark);
+  padding-inline: var(--space-16) var(--space-8);
+  gap: var(--space-8);
   justify-content: center;
   border-radius: var(--pill);
   font-weight: 550;
@@ -84,13 +84,14 @@
 }
 @media (pointer: coarse) {
   .capsule {
-    width: 84px;
     padding-inline: 0;
-    gap: var(--space-6);
   }
   .mark-copy {
     flex: none;
-    min-width: 40px;
+  }
+  /* Balance both labels without moving the icon when 中 appears. */
+  .mark-label:has(> span) {
+    width: 2.5em;
   }
   .mark-copy :is(kbd, .multi-hint) {
     display: none;

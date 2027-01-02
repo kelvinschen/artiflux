@@ -8,9 +8,8 @@
   gap: var(--space-8);
 }
 .name {
-  color: var(--sub);
-  font-size: var(--ui);
-  font-weight: 500;
+  font-size: var(--body);
+  font-weight: 560;
 }
 .version {
   flex: none;
