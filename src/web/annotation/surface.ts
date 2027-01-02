@@ -17,6 +17,7 @@ export type Pick = {
   box?: DOMRect
   positions: Position[]
   png?: string
+  contextImage?: Promise<string | undefined>
   /** Shift adds more positions to this one. */
   extendable?: boolean
   /** The floating editor stays above this element. */

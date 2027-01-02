@@ -55,7 +55,7 @@ function Reference({ note, badge, active, onFocus }: ThreadProps) {
   const p = note.positions[0]
   const label = labelOf(note.positions) || (note.target ? '整页' : '整个版本')
   const context = contextOf(note.positions)
-  const screenshot = note.screenshot
+  const screenshot = p?.type === 'element' ? undefined : note.screenshot
   const quote = !screenshot && note.positions.length === 1 && 'quote' in p && p.type !== 'element' && p.quote
   const excerpts =
     note.positions.length > 1

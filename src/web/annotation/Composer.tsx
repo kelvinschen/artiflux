@@ -37,11 +37,11 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
   const body = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
   const beside = useBeside(pick, body, closing)
-  const { positions, png, box, extendable } = pick
+  const { positions, png, contextImage, box, extendable } = pick
   const element = positions[0]?.type === 'element'
   const aspectRatio = png && box?.height ? box.width / box.height : undefined
   const { save } = batch
-  const input = { target: file, positions, png, message: text.trim() }
+  const input = { target: file, positions, png, contextImage, message: text.trim() }
   function close() {
     if (reduced) onFinish()
     else onCollapse()

@@ -155,12 +155,12 @@ function prepareNote(lib: Library, files: FileEntry[], views: View[], input: Bat
   if (image) {
     requireValue(
       at.positions.length === 1 &&
-        (at.positions[0].type === 'region' || 'time' in at.positions[0]) &&
+        (at.positions[0].type === 'element' || at.positions[0].type === 'region' || 'time' in at.positions[0]) &&
         image.length >= 24 &&
         image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' &&
         image.toString('ascii', 12, 16) === 'IHDR',
       'INVALID_IMAGE',
-      'A screenshot must be a PNG for a single region or video frame.',
+      'A screenshot must be a PNG for a single element, region or video frame.',
     )
     const width = image.readUInt32BE(16),
       height = image.readUInt32BE(20)

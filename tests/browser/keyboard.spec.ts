@@ -61,6 +61,7 @@ test('the keyboard alone can mark a page, a document and a picture', async ({ pa
     ['整张图的意见', 'route.svg', undefined],
   ])
   expect(notes[0].positions[0]).toMatchObject({ selector: '#seat' })
+  expect(notes[0].screenshot_file).toMatch(/\.png$/)
 })
 
 test('mouse and arrow keys share one highlight and Enter picks that block', async ({ page, sample }) => {

@@ -31,6 +31,19 @@ function png(value: unknown) {
   return typeof value === 'string' && value.startsWith('data:image/png;base64,') ? value : undefined
 }
 
+function contextImage(port: MessagePort) {
+  return new Promise<string | undefined>((resolve) => {
+    // Switching Views can destroy the page before it finishes drawing.
+    const timer = setTimeout(finish, 1500)
+    function finish(image?: string) {
+      clearTimeout(timer)
+      port.close()
+      resolve(image)
+    }
+    port.onmessage = ({ data }) => finish(png(data))
+  })
+}
+
 export function Frame({
   surface: s,
   onFile,
@@ -167,6 +180,7 @@ export function Frame({
       s.onPick({
         ...pick,
         positions: [{ type: 'element', selector, quote, context }],
+        contextImage: e.ports[0] && contextImage(e.ports[0]),
       })
   })
   useLayoutEffect(() => {

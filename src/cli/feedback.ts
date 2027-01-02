@@ -39,7 +39,8 @@ function noteLines(note: InputNote, ...labels: (string | false)[]) {
   lines.push(`  ${indent(note.text) || '[withdrawn]'}`)
   if (note.screenshot) {
     const { width, height } = note.screenshot
-    lines.push(`  PNG ${width}×${height}  ${note.screenshot_file ?? `artiflux show ${note.note_ref}`}`)
+    const label = first?.type === 'element' ? 'Context PNG' : 'PNG'
+    lines.push(`  ${label} ${width}×${height}  ${note.screenshot_file ?? `artiflux show ${note.note_ref}`}`)
   }
   return lines
 }

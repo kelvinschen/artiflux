@@ -34,7 +34,7 @@ function pickOn(image: Still, spot: Visual, x: number, y: number, ratio = 1): Pi
     const box =
       type === 'region' ? new DOMRect(r.x * w, r.y * h, r.width * w, r.height * h) : new DOMRect(0, 0, w, h)
     try {
-      png = cropImage(image, box, ratio)
+      png = cropImage(image, { rect: box }, ratio)
     } catch {
       /* The normalized position still identifies the region. */
     }

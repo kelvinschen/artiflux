@@ -1,7 +1,7 @@
 import { dequal } from 'dequal/lite'
 import type { Position } from '../core/model.ts'
 import { markShortcut } from './annotation/surface.ts'
-import { capture } from './capture.ts'
+import { capture, elementShot } from './capture.ts'
 import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
@@ -324,13 +324,12 @@ window.addEventListener(
 )
 async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
   const crop = box.width >= 5 && box.height >= 5
-  if (crop)
-    while (el.parentElement) {
-      const b = el.getBoundingClientRect()
-      if (b.x <= box.x && b.y <= box.y && b.right >= box.right && b.bottom >= box.bottom) break
-      el = el.parentElement
-    }
-  const r = el.getBoundingClientRect()
+  let r = el.getBoundingClientRect()
+  while (crop && el.parentElement) {
+    if (r.left <= box.left && r.top <= box.top && r.right >= box.right && r.bottom >= box.bottom) break
+    el = el.parentElement
+    r = el.getBoundingClientRect()
+  }
   if (!r.width || !r.height) return
   const area = crop ? box : r
   const clip = (v: number) => Math.min(1, Math.max(0, v))
@@ -352,15 +351,18 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
   pinned = true
   pointAt(area)
   const attempt = ++epoch
-  const png = crop ? await capture(box).catch(() => undefined) : undefined
-  if (attempt === epoch)
-    send('pick', {
-      ...spot,
-      x,
-      y,
-      box: area.toJSON(),
-      png,
-    })
+  const pick = { ...spot, x, y, box: area.toJSON() }
+  if (crop) {
+    const png = await capture({ rect: box }).catch(() => undefined)
+    if (attempt === epoch) send('pick', { ...pick, png })
+    return
+  }
+  // The editor opens immediately. A staged note still owns its image after the next pick.
+  const { port1, port2 } = new MessageChannel()
+  send('pick', pick, port2)
+  const png = await capture(elementShot(el, r, x, y, ink)).catch(() => undefined)
+  port1.postMessage(png)
+  port1.close()
 }
 window.addEventListener(
   'click',
@@ -386,7 +388,7 @@ window.addEventListener(
     else if (!pinned && e.key === 'Enter' && document.activeElement !== document.body) {
       const el = document.activeElement!
       const { x, y, width, height } = el.getBoundingClientRect()
-      void choose(el, x + width / 2, y + height)
+      void choose(el, x + width / 2, y + height / 2)
     } else return
     e.preventDefault()
     e.stopImmediatePropagation()

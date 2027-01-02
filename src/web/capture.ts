@@ -7,15 +7,79 @@ export function pixels(image: Still) {
     : { width: image.naturalWidth, height: image.naturalHeight }
 }
 
-/** Produce a bounded PNG of the selected pixels. SVG can use its intrinsic resolution. */
-export function cropImage(image: Still, box: DOMRect, ratio = 2) {
+type Shot = { rect: DOMRect; highlight?: { target: DOMRect | DOMPoint; ink: string } }
+
+const margin = 16
+
+/** Keep the nearest group with rendered neighbours, including any overhang of the target. */
+function surroundings(el: Element, box: DOMRect) {
+  const range = document.createRange()
+  for (let node = el; node.parentElement && node.parentElement !== document.body; node = node.parentElement) {
+    const parent = node.parentElement
+    const r = parent.getBoundingClientRect()
+    if (Math.max(r.left, box.left) >= Math.min(r.right, box.right)) continue
+    if (Math.max(r.top, box.top) >= Math.min(r.bottom, box.bottom)) continue
+    for (const peer of parent.childNodes) {
+      if (peer === node) continue
+      range.selectNode(peer)
+      const { width, height } = range.getBoundingClientRect()
+      if (!width || !height) continue
+      const left = Math.min(r.left, box.left)
+      const top = Math.min(r.top, box.top)
+      return new DOMRect(left, top, Math.max(r.right, box.right) - left, Math.max(r.bottom, box.bottom) - top)
+    }
+  }
+  return box
+}
+
+/** Center the group when it fits. Otherwise slide the crop toward the selected element. */
+function offset(start: number, end: number, focus: number, size: number) {
+  if (end - start + 2 * margin <= size) return (start + end - size) / 2
+  return Math.max(start - margin, Math.min(focus - size / 2, end + margin - size))
+}
+
+export function elementShot(el: Element, box: DOMRect, x: number, y: number, ink: string): Shot {
+  const maxWidth = Math.min(innerWidth, 1280)
+  const maxHeight = Math.min(innerHeight, 400)
+  const large = box.width + 10 > maxWidth || box.height + 10 > maxHeight
+  const frame = large ? box : surroundings(el, box)
+  const w = Math.min(maxWidth, large ? 640 : Math.max(512, frame.width + 2 * margin))
+  const h = large ? maxHeight : Math.min(maxHeight, Math.max(128, frame.height + 2 * margin))
+  const left = large ? x - w / 2 : offset(frame.left, frame.right, box.x + box.width / 2, w)
+  const top = large ? y - h / 2 : offset(frame.top, frame.bottom, box.y + box.height / 2, h)
+  const rect = new DOMRect(
+    Math.max(0, Math.min(innerWidth - w, left)),
+    Math.max(0, Math.min(innerHeight - h, top)),
+    w,
+    h,
+  )
+  return { rect, highlight: { target: large ? new DOMPoint(x, y) : box, ink } }
+}
+
+/** Crop in source coordinates, then mark only the optional point or element. */
+export function cropImage(image: Still, { rect: box, highlight }: Shot, ratio = 2) {
   const canvas = document.createElement('canvas')
   const scale = Math.min(ratio, 1600 / Math.max(box.width, box.height))
   canvas.width = Math.max(1, Math.round(box.width * scale))
   canvas.height = Math.max(1, Math.round(box.height * scale))
   // Place the whole image. A source rectangle is wrong for an SVG that only has a viewBox.
   const { width, height } = pixels(image)
-  canvas.getContext('2d')!.drawImage(image, -box.x * scale, -box.y * scale, width * scale, height * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(scale, scale)
+  ctx.translate(-box.x, -box.y)
+  ctx.drawImage(image, 0, 0, width, height)
+  if (highlight) {
+    const { target, ink } = highlight
+    const { x, y } = target
+    if (target instanceof DOMPoint) ctx.arc(x, y, 10, 0, 2 * Math.PI)
+    else ctx.roundRect(x - 3, y - 3, target.width + 6, target.height + 6, 6)
+    ctx.strokeStyle = 'white'
+    ctx.lineWidth = 5
+    ctx.stroke()
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 2.5
+    ctx.stroke()
+  }
   return canvas.toDataURL()
 }
 
@@ -26,7 +90,7 @@ async function asset(url: string) {
 }
 
 // Redraw once, with local stylesheets/images and the current form controls.
-export async function capture(box: DOMRect) {
+export async function capture(shot: Shot) {
   const doc = document.implementation.createHTMLDocument()
   const copy = doc.importNode(document.documentElement, true)
   const cache = new Map<string, Promise<string>>()
@@ -65,7 +129,9 @@ export async function capture(box: DOMRect) {
     let next = 0
     const style = doc.createElement('style')
     style.media = node.media
-    style.textContent = css.replace(pattern, () => urls[next++]).replace(/:root\b/g, 'html')
+    // Page rules such as svg { position: absolute } must not move the SVG used to redraw it.
+    const rules = css.replace(pattern, () => urls[next++]).replace(/:root\b/g, 'html')
+    style.textContent = `@scope (:root > foreignObject) { ${rules} }`
     clone.replaceWith(style)
   }
   const originals = document.documentElement.querySelectorAll('*')
@@ -103,13 +169,18 @@ export async function capture(box: DOMRect) {
     if (el instanceof HTMLCanvasElement) {
       const img = doc.createElement('img')
       img.src = el.toDataURL()
-      img.style.cssText = el.style.cssText
       img.className = el.className
+      img.id = el.id
+      img.style.cssText = el.style.cssText
+      // The drawing buffer can be much larger than the displayed chart.
+      const { width, height } = getComputedStyle(el)
+      Object.assign(img.style, { width, height })
       clone.replaceWith(img)
     }
-    if (el.scrollLeft || el.scrollTop)
+    if (el !== document.scrollingElement && (el.scrollLeft || el.scrollTop))
       for (const child of clone.children)
-        if (child instanceof HTMLElement) child.style.translate = `${-el.scrollLeft}px ${-el.scrollTop}px`
+        if (child instanceof HTMLElement || child instanceof SVGElement)
+          child.style.translate = `${-el.scrollLeft}px ${-el.scrollTop}px`
   })
   const w = innerWidth,
     h = innerHeight
@@ -133,5 +204,5 @@ export async function capture(box: DOMRect) {
   const rendered = new Image()
   rendered.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   await rendered.decode()
-  return cropImage(rendered, box)
+  return cropImage(rendered, shot)
 }

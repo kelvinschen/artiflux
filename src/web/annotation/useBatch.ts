@@ -4,14 +4,24 @@ import { writeBatch } from '../client.ts'
 import { notify } from '../ui/index.tsx'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
 
-type Draft = BatchInput['notes'][number]
+type Draft = BatchInput['notes'][number] & { contextImage?: Promise<string | undefined> }
+
+async function submitBatch(input: Omit<BatchInput, 'notes'> & { notes: Draft[] }) {
+  const notes = await Promise.all(
+    input.notes.map(async ({ contextImage, ...note }) => {
+      if (contextImage) note.png = await contextImage
+      return note
+    }),
+  )
+  return writeBatch({ ...input, notes })
+}
 
 /** Lives with one version page, across files and panel toggles. */
 export function useBatch(ref: string, moved: boolean, onSubmitted: () => void) {
   const [staged, setStaged] = useState<Draft[]>([])
   const [remark, setRemark] = useState<Draft>()
   const [sent, setSent] = useState<string>()
-  const save = useReviewWrite(writeBatch)
+  const save = useReviewWrite(submitBatch)
   const notes = remark?.message.trim() ? [...staged, remark] : staged
   const invalid = moved || notes.some((n) => !n.message.trim())
   function stage(note: Draft) {
