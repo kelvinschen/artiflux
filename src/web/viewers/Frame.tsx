@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Position } from '../../core/model.ts'
 import type { Surface } from '../annotation/surface.ts'
 import { requestId } from '../annotation/useReviewWrite.ts'
 import { contentUrl, identity, localFile, readResult, writeResult } from '../client.ts'
-import type { HostMessages, PageMessage, PageMessages } from '../messages.ts'
+import type { HostMessages, HtmlAnchor, PageMessage, PageMessages } from '../messages.ts'
 import { notify } from '../ui/index.tsx'
 import { token } from '../ui/tokens.ts'
 import type { OpenFile } from '../useDelivery.ts'
@@ -29,6 +30,13 @@ function toRect(value: unknown) {
 
 function png(value: unknown) {
   return typeof value === 'string' && value.startsWith('data:image/png;base64,') ? value : undefined
+}
+
+function anchor(spot?: Position): HtmlAnchor | undefined {
+  if (spot?.type === 'element') return { type: spot.type, selector: spot.selector, quote: spot.quote }
+  if (spot?.type === 'region' && spot.selector)
+    return { type: spot.type, selector: spot.selector, rect: spot.rect }
+  return undefined
 }
 
 function contextImage(port: MessagePort) {
@@ -69,10 +77,15 @@ export function Frame({
     send('mode', { enabled: s.mark, keys: s.keys, ink, radius })
   }
   function focus() {
-    if (s.focus?.spot) send('focus', { spot: s.focus.spot })
+    const spot = anchor(s.focus?.spot)
+    if (spot) send('focus', { spot })
   }
   function pins() {
-    send('pins', { pins: s.pins.map((n) => ({ id: n.id, spot: n.positions[0] })), ink })
+    const pins = s.pins.flatMap(({ id, positions }) => {
+      const spot = anchor(positions[0])
+      return spot ? [{ id, spot }] : []
+    })
+    send('pins', { pins, ink })
   }
   useEffect(mode, [s.mark, s.keys, Boolean(s.selection)])
   useEffect(focus, [s.focus])

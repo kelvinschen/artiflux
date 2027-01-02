@@ -1,5 +1,3 @@
-import type { Position } from '../core/model.ts'
-
 type Rect = { x: number; y: number; width: number; height: number }
 type Messages<Kinds> = { [Type in keyof Kinds & string]: { type: `artiflux:${Type}` } & Kinds[Type] }[keyof Kinds &
   string]
@@ -33,11 +31,14 @@ export type PageMessage = Messages<{
   [Type in keyof PageMessages]: { [Field in keyof PageMessages[Type]]?: unknown }
 }>
 
+export type HtmlAnchor =
+  { type: 'element'; selector: string; quote: string } | { type: 'region'; selector: string; rect: Rect }
+
 /** From the review window to the page. */
 export interface HostMessages {
   scroll: { top: number; left: number }
   mode: { enabled: boolean; keys: boolean; ink: string; radius: string }
-  focus: { spot: Position }
-  pins: { pins: { id: string; spot?: Position }[]; ink: string }
+  focus: { spot: HtmlAnchor }
+  pins: { pins: { id: string; spot: HtmlAnchor }[]; ink: string }
 }
 export type HostMessage = Messages<HostMessages>

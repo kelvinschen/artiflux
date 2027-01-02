@@ -1,8 +1,6 @@
-import { dequal } from 'dequal/lite'
-import type { Position } from '../core/model.ts'
 import { markShortcut } from './annotation/surface.ts'
 import { capture, elementShot } from './capture.ts'
-import type { HostMessage, HostMessages, PageMessages } from './messages.ts'
+import type { HostMessage, HostMessages, HtmlAnchor, PageMessages } from './messages.ts'
 
 /** Injected in the served HTML response only. Runs in a sandboxed, opaque origin. */
 let enabled = false
@@ -134,8 +132,7 @@ function quoteOf(el: Element) {
   return (text.trim() || el.getAttribute('alt') || el.localName).slice(0, 256)
 }
 
-function find(spot: Position) {
-  if (!('selector' in spot) || !spot.selector) return
+function find(spot: HtmlAnchor) {
   try {
     const el = document.querySelector(spot.selector)
     // A region is placed by its container's box, whose text may include a clock or a counter.
@@ -144,7 +141,7 @@ function find(spot: Position) {
   return undefined
 }
 
-function region(el: Element, spot: Position) {
+function region(el: Element, spot: HtmlAnchor) {
   const box = el.getBoundingClientRect()
   if (spot.type !== 'region') return box
   const r = spot.rect
@@ -157,12 +154,7 @@ function region(el: Element, spot: Position) {
 }
 
 let pins: HostMessages['pins']['pins'] = []
-let visiblePins = pins
-function matchPins() {
-  visiblePins = pins.filter(({ spot }) => spot && 'selector' in spot && dequal(spot.context, context))
-  schedule()
-}
-let selected: Position | undefined
+let selected: HtmlAnchor | undefined
 let drag: { x: number; y: number; el: Element } | undefined
 let epoch = 0
 let frame = 0
@@ -173,8 +165,7 @@ function draw() {
     pointAt(el ? region(el, selected) : undefined)
   } else if (!pinned && !drag) pointAt()
   for (const marker of document.querySelectorAll('[data-artiflux-pin]')) marker.remove()
-  for (const pin of visiblePins) {
-    if (!pin.spot) continue
+  for (const pin of pins) {
     const el = find(pin.spot)
     if (!el) continue
     const { left, top } = region(el, pin.spot)
@@ -217,13 +208,13 @@ window.addEventListener('message', (event) => {
   } else if (data.type === 'artiflux:pins') {
     pins = data.pins
     ink = data.ink
-    matchPins()
+    schedule()
   }
 })
 // The page may still be rendering when the reviewer returns to a note.
-function focus(data: Position, attempt: number, deadline: number) {
+function focus(data: HtmlAnchor, attempt: number, deadline: number) {
   if (epoch !== attempt) return
-  const el = dequal('context' in data ? data.context : undefined, context) ? find(data) : undefined
+  const el = find(data)
   if (!el) {
     if (performance.now() > deadline) send('miss', {})
     else setTimeout(() => focus(data, attempt, deadline), 100)
@@ -337,7 +328,6 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
     ? {
         type: 'region' as const,
         selector: selectorFor(el),
-        context,
         rect: {
           x: clip((box.x - r.x) / r.width),
           y: clip((box.y - r.y) / r.height),
@@ -346,12 +336,12 @@ async function choose(el: Element, x: number, y: number, box = new DOMRect()) {
         },
         viewport: { width: innerWidth, height: innerHeight, scroll_x: scrollX, scroll_y: scrollY },
       }
-    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el), context }
+    : { type: 'element' as const, selector: selectorFor(el), quote: quoteOf(el) }
   selected = spot
   pinned = true
   pointAt(area)
   const attempt = ++epoch
-  const pick = { ...spot, x, y, box: area.toJSON() }
+  const pick = { ...spot, context, x, y, box: area.toJSON() }
   if (crop) {
     const png = await capture({ rect: box }).catch(() => undefined)
     if (attempt === epoch) send('pick', { ...pick, png })
@@ -412,12 +402,7 @@ if (parent !== window && !location.pathname.startsWith('/content/draft-')) {
   Object.assign(window, {
     artiflux: {
       setContext(value: Record<string, unknown> | null) {
-        const next = value == null ? undefined : JSON.parse(JSON.stringify(value))
-        if (dequal(context, next)) return
-        context = next
-        selected = undefined
-        pointAt()
-        matchPins()
+        context = value == null ? undefined : JSON.parse(JSON.stringify(value))
       },
       getResult(key: string) {
         return request('result', { key })

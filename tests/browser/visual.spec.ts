@@ -52,6 +52,10 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   expect(note.screenshot?.width).toBeGreaterThan(260)
   expect(bytes.length).toBeGreaterThan(1000)
   expect(readFileSync(note.screenshot_file!)).toEqual(bytes)
+  await el.evaluate(() => Reflect.get(window, 'artiflux').setContext(null))
+  await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await page.locator('.location').click()
+  await expect(page.frameLocator('[title=Artifact]').locator('html > div[data-artiflux-overlay]')).toBeVisible()
   writeFileSync(join(sample.dir, 'style.css'), 'body {background:red}')
   sample.cli('deliver', sample.dir)
   const shot = sample.cli('show', note.note_ref)
@@ -427,39 +431,52 @@ test('SVG and PNG retain pixels, zoom, point and rectangle positions', async ({ 
   }
 })
 
-test('a stable semantic location checks the sample context even when rendered text is unchanged', async ({
+test('HTML context is captured at pick time while highlights and pins follow the actual target', async ({
   page,
   sample,
 }) => {
   writeFileSync(
     join(sample.dir, 'index.html'),
-    '<button data-testid="title">相同名称</button><script>artiflux?.setContext({sample:"A", prefs:{color:"dark",order:[1,2]}})</script>',
+    '<button data-testid="title">选座</button><script>artiflux.setContext({train:"LH 032"})</script>',
   )
-  const two = sample.cli('deliver', sample.dir)
-  await page.goto(`${two.url}?view=index.html`)
-  const el = page.frameLocator('[title=Artifact]').getByRole('button')
+  const { url, ref } = sample.cli('deliver', sample.dir)
+  await page.goto(`${url}?view=index.html`)
+  const guest = page.frameLocator('[title=Artifact]')
+  const el = guest.locator('[data-testid=title]')
+  const highlight = guest.locator('html > div[data-artiflux-overlay]')
   await page.locator('.capsule').click()
   await el.click()
   const editor = page.getByLabel('标注意见')
-  await editor.fill('反馈 A')
+  await expect(editor).toBeFocused()
+  await el.evaluate(() => Reflect.get(window, 'artiflux').setContext({ train: 'LH 030' }))
+  await expect(highlight).toBeVisible()
+  await editor.fill('选座入口')
   await submitNote(page)
   await expect(editor).toHaveCount(0)
-  const [note] = sample.cli('annotate', two.ref).annotations
+  const [note] = sample.cli('annotate', ref).annotations
   expect(note.positions[0]).toMatchObject({
     type: 'element',
     selector: '[data-testid="title"]',
-    quote: '相同名称',
+    quote: '选座',
+    context: { train: 'LH 032' },
   })
   expect(note.title).toBe('选票原型')
   expect(note.screenshot_file).toMatch(/\.png$/)
-  await el.evaluate(() =>
-    Reflect.get(window, 'artiflux').setContext({ prefs: { order: [1, 2], color: 'dark' }, sample: 'A' }),
-  )
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
+  await page.getByLabel('显示标记').click()
+  const pin = guest.locator('[data-artiflux-pin]')
+  await expect(pin).toBeVisible()
   await page.locator('.opinion').click()
-  await expect(page.frameLocator('[title=Artifact]').locator('[data-artiflux-overlay]')).toBeVisible()
-  await expect(page.getByText('页面内容已变化，请核对原文')).toHaveCount(0)
-  await el.evaluate(() => Reflect.get(window, 'artiflux').setContext({ sample: 'B' }))
+  await expect(highlight).toBeVisible()
+  await el.evaluate(() => Reflect.get(window, 'artiflux').setContext(null))
+  await expect(highlight).toBeVisible()
+  await expect(pin).toBeVisible()
+  await el.evaluate((button) => {
+    button.textContent = '改签'
+    window.dispatchEvent(new Event('resize'))
+  })
+  await expect(pin).toHaveCount(0)
+  await expect(highlight).toHaveCount(0)
   await page.locator('.opinion').click()
   await expect(page.getByText('页面内容已变化，请核对原文')).toBeVisible()
 })
