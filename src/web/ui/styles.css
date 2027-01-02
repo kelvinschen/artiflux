@@ -245,40 +245,6 @@ textarea {
   color: var(--accent-strong);
   overflow-wrap: anywhere;
 }
-.switch {
-  display: flex;
-  position: relative;
-  isolation: isolate;
-  padding: var(--space-3);
-  border-radius: var(--pill);
-  background: var(--well);
-  font-size: var(--meta);
-}
-.switch button {
-  border-radius: inherit;
-  padding: var(--space-4) var(--space-10);
-  font-weight: 510;
-  color: var(--sub);
-  font-variant-numeric: tabular-nums;
-}
-.switch button:is(:hover, [aria-selected="true"]) {
-  color: var(--ink);
-}
-.switch-indicator {
-  position: absolute;
-  z-index: -1;
-  inset-block: var(--space-3);
-  left: 0;
-  transform: translateX(var(--active-tab-left));
-  width: var(--active-tab-width);
-  border-radius: inherit;
-  background: var(--paper);
-  box-shadow: var(--control-tone), var(--shadow-sm);
-  transition:
-    transform var(--glide) var(--spring),
-    width var(--glide) var(--spring);
-}
-
 @keyframes appear {
   from {
     opacity: 0;

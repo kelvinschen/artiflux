@@ -10,7 +10,7 @@ import { Button, notify, Tool } from '../ui/index.tsx'
 import { expand, space } from '../ui/tokens.ts'
 import { Avatar } from './Avatar.tsx'
 import { NoteField } from './NoteField.tsx'
-import { authorName, contextOf, labelOf, type Note, spotLabel } from './note.ts'
+import { authorName, contextOf, labelOf, type Note, quoteOf, sourceName, spotLabel } from './note.ts'
 import { requestId, useReviewWrite } from './useReviewWrite.ts'
 import './Thread.css'
 
@@ -53,52 +53,49 @@ type ThreadProps = {
 
 function Reference({ note, badge, active, onFocus }: ThreadProps) {
   const p = note.positions[0]
-  const label = labelOf(note.positions) || (note.target ? '整页' : '整个版本')
+  const source = sourceName(note)
+  const version = note.ref.split('/')[1]
   const context = contextOf(note.positions)
   const screenshot = p?.type === 'element' ? undefined : note.screenshot
-  const quote = !screenshot && note.positions.length === 1 && 'quote' in p && p.type !== 'element' && p.quote
+  const quote = !screenshot && note.positions.length === 1 && quoteOf(p)
+  const label = !quote && labelOf(note.positions)
   const excerpts =
     note.positions.length > 1
       ? note.positions.map((spot, i) => (
-          <Button
-            className="excerpt"
-            key={i}
-            onClick={() => onFocus(note, i)}
-            title={'quote' in spot ? spot.quote : undefined}
-          >
-            <code className="truncate">{spotLabel(spot)}</code>
-            {'quote' in spot && <span className="truncate">{spot.quote}</span>}
+          <Button className="excerpt" key={i} onClick={() => onFocus(note, i)} title={quoteOf(spot)}>
+            <span className="truncate">{quoteOf(spot) || spotLabel(spot)}</span>
           </Button>
         ))
       : []
   return (
     <div className="reference">
       <Button
-        className={screenshot ? 'location shot' : 'location'}
+        className="location"
         aria-current={active || undefined}
         onClick={() => onFocus(note)}
-        title={[note.target, p && 'selector' in p && p.selector, quote].filter(Boolean).join('\n')}
+        title={[source, quote].filter(Boolean).join('\n')}
       >
-        {badge && <span className="badge">{badge}</span>}
-        <span className="sr">定位原文 {note.target}</span>
-        <code className="truncate">{label}</code>
-        {quote && (
-          <span className="quote" aria-hidden="true">
-            {quote}
+        <span className="source-line">
+          {badge && <span className="badge">{badge}</span>}
+          <span className="sr">定位原文 </span>
+          {source && <span className="truncate">{source}</span>}
+          <span className="source-version">
+            {source && '· '}
+            {version}
           </span>
-        )}
-        <ArrowUpRight />
+          {label && <span className="truncate">· {label}</span>}
+          <ArrowUpRight />
+        </span>
+        {quote && <span className="quote">{quote}</span>}
         {screenshot && (
-          <span className="preview">
-            <img
-              className="crop"
-              loading="lazy"
-              alt="标注截图"
-              width={screenshot.width}
-              height={screenshot.height}
-              src={`/api/screenshots/${note.ref.split('/')[0]}/${note.id}`}
-            />
-          </span>
+          <img
+            className="crop"
+            loading="lazy"
+            alt="标注截图"
+            width={screenshot.width}
+            height={screenshot.height}
+            src={`/api/screenshots/${note.ref.split('/')[0]}/${note.id}`}
+          />
         )}
       </Button>
       {excerpts.slice(0, 2)}

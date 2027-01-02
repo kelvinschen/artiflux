@@ -59,8 +59,8 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   expect(readFileSync(shot.files![0].snapshot_file, 'utf8')).not.toContain('artiflux:pick')
   await page.evaluate(() => localStorage.setItem('--notes-width', '280'))
   await page.goto(shot.url)
-  await expect(page.locator('.shot img')).toBeVisible()
-  const source = page.locator('.shot')
+  await expect(page.getByRole('img', { name: '标注截图' })).toBeVisible()
+  const source = page.locator('.location')
   await expect(source).toContainText('框选区域')
   await expect(source.locator('.quote')).toHaveCount(0)
   expect(await source.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true)
@@ -70,7 +70,7 @@ test('a sandbox crop uses the delivered stylesheet, stores a PNG, and reopens on
   const guest = page.frameLocator('[title=Artifact]')
   await expect(guest.locator('html>[data-artiflux-overlay]')).toBeVisible()
   await page.getByLabel('删除标注').click()
-  await expect(page.locator('.shot')).toHaveCount(0)
+  await expect(page.getByRole('img', { name: '标注截图' })).toHaveCount(0)
   expect(
     (await page.request.get(new URL(`/api/screenshots/night-review/${note.id}`, sample.url).href)).status(),
   ).toBe(404)
@@ -124,7 +124,7 @@ test('repeated labels open immediately and keep the right row in each staged con
   await expect(page.locator('.composer blockquote')).toHaveText('42 分')
   await expect(page.locator('.composer .crop')).toHaveCount(0)
   await editor.fill('第一班')
-  await editor.press('Enter')
+  await page.getByRole('button', { name: '暂存并继续' }).click()
   await expect(editor).toHaveCount(0)
   await guest.locator('#second').click()
   await expect(editor).toBeFocused()
@@ -134,11 +134,11 @@ test('repeated labels open immediately and keep the right row in each staged con
   await expect(editor).toHaveCount(0)
   await page.getByRole('button', { name: '标注', exact: true }).click()
   await expect(page.locator('.draft-note')).toHaveCount(2)
-  await expect(page.locator('.draft-note small')).toHaveText(['选票原型 · 42 分', '选票原型 · 42 分'])
+  await expect(page.locator('.draft-note blockquote')).toHaveText(['42 分', '42 分'])
   await expect(page.locator('.draft-note .crop')).toHaveCount(0)
   await page.locator('.remark').getByRole('button', { name: '提交 2' }).click()
   await expect(page.locator('.card')).toHaveCount(2)
-  await expect(page.locator('.card .location code')).toHaveText(['42 分', '42 分'])
+  await expect(page.locator('.card .location .quote')).toHaveText(['42 分', '42 分'])
   await expect(page.locator('.card .crop')).toHaveCount(0)
   const notes = sample.cli('annotate', ref).annotations
   expect(notes.map((n) => n.text)).toEqual(['第一班', '第二班'])
@@ -184,7 +184,8 @@ test('the same small control brings the surrounding card or table row into the i
   for (const [i, message] of ['卡片', '表格'].entries()) {
     await buttons.nth(i).click()
     await editor.fill(message)
-    await editor.press(i ? 'Control+Enter' : 'Enter')
+    if (i) await editor.press('Control+Enter')
+    else await page.getByRole('button', { name: '暂存并继续' }).click()
     await expect(editor).toHaveCount(0)
   }
   const [card, row] = sample.cli('annotate', ref).annotations
@@ -231,7 +232,8 @@ test('element shots include overflow only when the target and group overlap', as
   for (const id of ['title', 'badge', 'edge', 'away']) {
     await page.frameLocator('[title=Artifact]').locator(`#${id}`).click()
     await editor.fill(id)
-    await editor.press(id === 'away' ? 'Control+Enter' : 'Enter')
+    if (id === 'title') await page.getByRole('button', { name: '暂存并继续' }).click()
+    else await editor.press(id === 'away' ? 'Control+Enter' : 'Enter')
     await expect(editor).toHaveCount(0)
   }
   const notes = sample.cli('annotate', ref).annotations
@@ -260,14 +262,14 @@ test('switching Views during a stalled capture still lets the reviewer submit th
   const resume = await pickDuringRedraw(page, page.frameLocator('[title=Artifact]').locator('#night-seat'))
   const editor = page.getByLabel('标注意见')
   await editor.fill('第一班余票')
-  await editor.press('Enter')
+  await page.getByRole('button', { name: '暂存并继续' }).click()
   await expect(editor).toHaveCount(0)
   await page.getByRole('button', { name: '验收说明' }).click()
   await expect(page.locator('iframe[title=Artifact]')).toHaveCount(0)
   resume()
   await page.getByRole('button', { name: '标注', exact: true }).click()
   await page.locator('.remark').getByRole('button', { name: '提交 1' }).click()
-  await expect(page.locator('.card .location code')).toHaveText('余 8 张')
+  await expect(page.locator('.card .location .quote')).toHaveText('余 8 张')
   const [note] = sample.cli('annotate', sample.ref).annotations
   expect(note.target).toBe('index.html')
   expect(note.positions[0]).toMatchObject({ type: 'element', selector: '#night-seat', quote: '余 8 张' })

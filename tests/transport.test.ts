@@ -228,7 +228,10 @@ test('review writes use the host session and a new CLI process can read the feed
       assert.equal(response.status, 400)
       assert.equal(JSON.parse(response.body).error.code, 'INVALID_REQUEST')
     }
-    const invalid = { ...batch, notes: [{ message: 'note', positions: [{ ...position, context: [] }] }] }
+    const invalid = {
+      ...batch,
+      notes: [{ target: 'index.html', message: 'note', positions: [{ ...position, context: [] }] }],
+    }
     assert.equal((await call('/api/complete', invalid, headers)).status, 400)
     const huge = await call('/api/annotations', { ...data, message: 'x'.repeat(128 * 1024) }, headers)
     assert.equal(huge.status, 413)

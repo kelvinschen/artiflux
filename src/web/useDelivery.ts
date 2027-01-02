@@ -13,12 +13,12 @@ export interface Visit {
   view?: string
   viewTitle?: string
   file?: string
-  note?: string
-  index?: number
+  note?: { id: string; index: number }
   hash?: string
   search?: string
   scroll?: { top: number; left: number }
   discussion?: number
+  source?: string
   back?: string
   side?: boolean
 }
@@ -27,14 +27,21 @@ export type OpenFile = (file: string, place?: Pick<Visit, 'hash' | 'search'>) =>
 
 function initial(): Visit {
   const part = location.pathname.split('/')[3]
+  const note = part?.split('note@')[1]
   const params = new URLSearchParams(location.search)
+  let hash = location.hash.slice(1)
+  try {
+    hash = decodeURIComponent(hash)
+  } catch {
+    // A literal percent sign is also valid in an anchor.
+  }
   return {
     ref: draft ? `draft:${id}` : part ? `${id}/${part}` : id,
     stable: !part,
     view: params.get('view') ?? undefined,
     file: params.get('file') ?? undefined,
-    note: part?.split('note@')[1],
-    hash: location.hash.slice(1),
+    note: note ? { id: note, index: 0 } : undefined,
+    hash,
     search: params.get('query') ?? undefined,
   }
 }

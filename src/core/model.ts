@@ -118,6 +118,7 @@ export interface Reply extends Signed {
 
 export interface Location {
   target?: string
+  title?: string
   positions: Position[]
   screenshot?: { width: number; height: number }
 }
@@ -126,7 +127,6 @@ export interface Annotation extends Location, Signed {
   id: string
   ref: string
   note_ref: string
-  title?: string
   /** Local to the CLI reading this feedback. */
   screenshot_file?: string
   text: string

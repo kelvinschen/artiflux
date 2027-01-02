@@ -1,5 +1,6 @@
 import { dequal } from 'dequal/lite'
 import { useCallback, useEffect, useState } from 'react'
+import type { Revision } from '../../core/model.ts'
 import { Composer } from './Composer.tsx'
 import { Receipt } from './Receipt.tsx'
 import { markShortcut, type Pick } from './surface.ts'
@@ -16,10 +17,10 @@ function extend(current: Pick, next: Pick) {
  * Marking, the open note and the receipt.
  * With `side`, the note is written inside the notes panel instead of beside its selection.
  */
-export function useAnnotating(reference: string, file: string, side: boolean, moved: boolean) {
+export function useAnnotating(view: Revision, file: string, side: boolean, moved: boolean) {
   const [mark, setMark] = useState<'pointer' | 'keys'>()
   const [extending, setExtending] = useState(false)
-  const batch = useBatch(reference, moved, () => setMark(undefined))
+  const batch = useBatch(view.ref, moved, () => setMark(undefined))
   const [note, setNote] = useState<Pick & { closing?: Batch }>()
   const [receipt, setReceipt] = useState<DOMRect>()
   const selection = note?.closing ? undefined : note
@@ -69,6 +70,7 @@ export function useAnnotating(reference: string, file: string, side: boolean, mo
     <Composer
       pick={note}
       batch={note.closing ?? batch}
+      view={view}
       file={file}
       inline={side}
       extending={extending && note.extendable && !batch.save.locked}

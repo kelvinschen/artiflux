@@ -138,7 +138,6 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   const span = last()
   expect(span.positions).toEqual([{ type: 'time', start: expect.closeTo(1, 1), end: expect.closeTo(1.5, 1) }])
   await page.getByRole('button', { name: /^标注( ·|$)/ }).click()
-  await page.getByRole('tab', { name: /^未解决/ }).click()
   await page.getByText('这一块').click()
   await expect(position).toHaveAttribute('aria-valuetext', /^0:01\.[45]/)
   await expect(page.locator('.image-ink')).toBeVisible()
@@ -147,10 +146,10 @@ test('a video note keeps its frame, a sound note its moment or span, and both le
   await expect(position).toHaveAttribute('aria-valuetext', /^0:01\.0|^0:00\.9/)
 
   sample.cli('annotate', span.note_ref, '--resolve')
-  await expect(page.getByRole('tab', { name: '未解决 3' })).toHaveAttribute('aria-selected', 'true', {
-    timeout: 9000,
-  })
-  await page.getByRole('tab', { name: '只看本页 1' }).click()
+  await expect(page.getByRole('heading', { name: '标注 3' })).toBeVisible({ timeout: 9000 })
+  await page.getByRole('button', { name: '按来源筛选' }).click()
+  await page.locator('.options').getByRole('button', { name: /声音/ }).click()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   await expect(page.getByText('这个时刻')).toBeVisible()
 })
 

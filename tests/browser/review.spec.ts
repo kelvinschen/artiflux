@@ -58,10 +58,10 @@ test('a selection opens one focused editor, dismisses without clicking through a
   await page.getByRole('button', { name: '回复', exact: true }).click()
   await page.getByPlaceholder('写下回复…').fill('已提亮')
   await page.getByRole('button', { name: '回复并标为已解决' }).click()
-  await expect(page.getByRole('tab', { name: '只看本页 0' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await expect(page.locator('.thread .done')).toBeVisible()
   await page.getByRole('button', { name: '重新打开' }).click()
-  await expect(page.getByRole('tab', { name: '只看本页 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   expect(sample.cli('annotate', notes[0].note_ref).annotations[0].replies).toMatchObject([
     { action: 'resolve', text: '已提亮', author: 'web' },
     { action: 'reopen', author: 'web' },
@@ -156,7 +156,7 @@ test('the page reports a failed submission, keeps its choice and can resubmit wi
     },
   ])
   await page.locator('.talk').click()
-  await expect(page.getByRole('tab', { name: '未解决 0' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await page.reload()
   await expect(guest.locator('output')).toHaveText('上次提交 · LH 028 · 2 人')
   await expect(choice).toBeChecked()
@@ -207,8 +207,7 @@ test('CLI notes appear on focus and switching files releases the original deep l
   await expect(page.getByText('还没有标注')).toBeVisible()
   const note = sample.cli('annotate', sample.ref, 'review.md:5-7', '-m', '请核对候补规则')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.getByRole('tab', { name: '未解决 1' }).click()
-  await page.getByRole('button', { name: /review\.md L5–L7$/ }).click()
+  await page.getByRole('button', { name: /定位原文.*验收说明.*v1/ }).click()
   const highlight = page.locator('.line-ink')
   await expect(highlight).toBeVisible()
   const first = await page.locator('.prose [data-block="5"]').boundingBox()
@@ -226,10 +225,11 @@ test('CLI notes appear on focus and switching files releases the original deep l
   )
   sample.cli('annotate', note.note_ref, '--resolve')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.getByRole('tab', { name: '未解决 0' }).click()
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await expect(page.locator('.thread .done')).toHaveText('已解决')
-  await page.getByRole('tab', { name: '只看本页 0' }).click()
-  await page.getByRole('tab', { name: '未解决 0' }).click()
+  await page.getByRole('button', { name: '收起标注' }).click()
+  await expect(page.locator('.notes')).toHaveCount(0)
+  await panel.click()
   await expect(page.getByText('已解决 · 1')).toBeVisible()
   await expect(page.locator('iframe[title=Artifact]')).toHaveAttribute(
     'src',
@@ -316,7 +316,7 @@ test('a pending save keeps the selection, input and retry through Escape and out
   const editor = page.getByLabel('标注意见')
   await page.locator('[data-source="2"]').click()
   await editor.fill('调整背景')
-  await editor.press('Enter')
+  await page.getByRole('button', { name: '暂存并继续' }).click()
   await page.locator('[data-source="3"]').click()
   await editor.fill('点击后按 Esc')
   await page.route(

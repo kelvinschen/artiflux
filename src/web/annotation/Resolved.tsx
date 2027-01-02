@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Version } from '../../core/model.ts'
-import { annotations, errorMessage, type ResolvedNote, resolved } from '../client.ts'
+import { annotations, errorMessage, type ResolvedNote } from '../client.ts'
 import { when } from '../format.ts'
-import { Button, Picker, PickerItem } from '../ui/index.tsx'
+import { Button } from '../ui/index.tsx'
 import { Avatar } from './Avatar.tsx'
-import { authorName, type Note } from './note.ts'
+import { authorName, type Note, sourceName } from './note.ts'
 import { Thread } from './Thread.tsx'
 import './Resolved.css'
 
@@ -55,10 +54,7 @@ function Summary({ item, destination, onFocus }: Navigation & { item: ResolvedNo
     <div className="note-preview" ref={preview}>
       <Button aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="preview-location">
-          <span className="truncate">
-            {item.target ?? '整个版本'}
-            {item.line && ` · L${item.line}`}
-          </span>
+          {item.target && <span className="truncate">{sourceName(item)}</span>}
           <code>{version}</code>
           <time dateTime={item.resolved_at}>{when(item.resolved_at)}</time>
           <ChevronDown />
@@ -127,66 +123,27 @@ function Summaries({ items, destination, onFocus }: Navigation & { items: Resolv
   )
 }
 
-export function Resolved({
-  scope,
-  target,
-  versions,
-  visible,
-  destination,
-  onFocus,
-}: Navigation & {
-  scope: string
-  target?: string
-  versions: Version[]
-  visible: Set<string>
-}) {
-  const [version, setVersion] = useState<number>()
+export function Resolved({ items, destination, onFocus }: Navigation & { items: ResolvedNote[] }) {
   const section = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(!!destination)
-  const ref = version ? `${scope}/v${version}` : scope
-  const { data, error } = useQuery(resolved(ref, target))
   // New resolutions can push the focused editor below the viewport.
   useLayoutEffect(() => {
     section.current?.querySelector('textarea:focus')?.scrollIntoView({ block: 'nearest' })
-  }, [data])
+  }, [items])
   useLayoutEffect(() => {
     if (destination) setOpen(true)
   }, [destination?.id])
-  const items = data?.filter((item) => !visible.has(item.id))
-  if (!version && !items?.length && !error) return null
+  if (!items.length) return null
   return (
     <details className="resolved" ref={section} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <ChevronRight className="disclosure" />
         <span>
           <Check />
-          已解决 · {items?.length ?? '…'}
+          已解决 · {items.length}
         </span>
-        {!scope.includes('/') && versions.length > 1 && (
-          <Picker
-            className="filter"
-            label="筛选标注版本"
-            trigger={
-              <>
-                {version ? `v${version}` : '全部版本'}
-                <ChevronDown />
-              </>
-            }
-          >
-            <PickerItem className="option" onClick={() => setVersion(undefined)}>
-              全部版本
-            </PickerItem>
-            {versions.toReversed().map((v) => (
-              <PickerItem key={v.version} className="option" onClick={() => setVersion(v.version)}>
-                v{v.version} <span className="truncate">{v.message}</span>
-              </PickerItem>
-            ))}
-          </Picker>
-        )}
       </summary>
-      {error && <p role="alert">{errorMessage(error)}</p>}
-      {items?.length === 0 && <p className="empty">没有其他已解决的标注</p>}
-      {!!items?.length && <Summaries key={ref} items={items} destination={destination} onFocus={onFocus} />}
+      <Summaries items={items} destination={destination} onFocus={onFocus} />
     </details>
   )
 }

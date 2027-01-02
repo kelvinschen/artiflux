@@ -64,7 +64,7 @@ export const batchInput = z.strictObject({
   notes: z
     .array(
       z.strictObject({
-        target: z.string().optional(),
+        target: z.string(),
         positions: z.array(position).max(48).optional(),
         message: z.string().trim().min(1),
         png: z
@@ -98,6 +98,7 @@ export const importInput = z.strictObject({
       .strictObject({
         id: z.string().regex(/^[1-9]\d*$/),
         target: z.string().optional(),
+        title: z.string().optional(),
         positions: z.array(position).max(48),
         screenshot: z.object({ width: line, height: line }).optional(),
         png: z.base64().optional(),

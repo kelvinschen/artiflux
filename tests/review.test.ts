@@ -57,7 +57,7 @@ test('repeated creates, replies and page results survive lost receipts and withd
   put('index.html', 'page')
   const { ref } = lib.deliver(dir, { name: 'night-review' })
   const request_id = 'a'.repeat(24)
-  const input = { ref, notes: [{ message: 'one' }], request_id }
+  const input = { ref, notes: [{ target: 'index.html', message: 'one' }], request_id }
   const receipt = complete(lib, input)
   assert.deepEqual(complete(lib, input), receipt)
   const [note] = receipt.notes

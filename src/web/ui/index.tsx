@@ -5,7 +5,6 @@ import type { ReactNode } from 'react'
 import { quick } from './tokens.ts'
 
 export { Button } from '@base-ui/react/button'
-export { Tabs } from '@base-ui/react/tabs'
 export { Dialog, Picker, PickerItem, Tool } from './overlays.tsx'
 
 const notices = Toast.createToastManager()

@@ -95,8 +95,8 @@ export function api(lib: Library, content: Content, instance?: Instance, auth?: 
       const { ref, target } = c.req.valid('query')
       return c.json(feedback(lib, ref, target))
     })
-    .get('/resolved', zValidator('query', reference.extend({ target: z.string().optional() }), validate), (c) =>
-      c.json(resolved(lib, c.req.valid('query'))),
+    .get('/resolved', zValidator('query', reference, validate), (c) =>
+      c.json(resolved(lib, c.req.valid('query').ref)),
     )
     .get(
       '/revision',

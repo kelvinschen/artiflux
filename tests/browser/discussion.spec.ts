@@ -24,7 +24,7 @@ test('a long discussion keeps the question and recent replies together in a narr
   await page.goto(note.url)
   const thread = page.locator('.thread')
   const source = thread.locator('.location')
-  await expect(source).toHaveAccessibleName(/review\.md L5–L7$/)
+  await expect(source).toHaveAccessibleName(/定位原文.*验收说明.*v1/)
   await expect(source).toHaveAccessibleDescription(/把人数加到 4 人/)
   const quote = source.locator('.quote')
   expect(await quote.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
@@ -87,10 +87,7 @@ test('the compact multi-selection still lets the reviewer jump to every excerpt'
   expect(offset).toBeCloseTo(0, 0)
 })
 
-test('one continuous resolved list keeps pending in view and filters by file and version', async ({
-  page,
-  sample,
-}) => {
+test('one source filter covers pending and resolved discussions from every version', async ({ page, sample }) => {
   const { lib, ref, dir } = sample
   const old = annotate(lib, { ref, target: 'review.md:5', message: '余票数字？' })
   const hidden = annotate(lib, { ref, target: 'index.html', message: '只有状态' })
@@ -113,12 +110,20 @@ test('one continuous resolved list keeps pending in view and filters by file and
   await page.locator('.toolbar .talk').click()
   const previews = page.locator('.note-preview')
   const title = page.locator('.resolved > summary span')
-  await page.getByRole('tab', { name: '只看本页 0' }).click()
-  await expect(title).toHaveText('已解决 · 3')
+  await page.getByRole('button', { name: '按来源筛选' }).click()
+  await page
+    .locator('.options')
+    .getByRole('button', { name: /验收说明/ })
+    .click()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
+  await expect(page.getByText('仍需核对')).toBeVisible()
+  await expect(title).toHaveText('已解决 · 4')
   await title.click()
-  await expect(previews).toHaveCount(3)
+  await expect(previews).toHaveCount(4)
+  await expect(previews.first().locator('.preview-location')).toContainText('验收说明v1')
   await expect(previews.last().locator('time')).toBeVisible()
-  await page.getByRole('tab', { name: '未解决 2' }).click()
+  await page.getByRole('button', { name: '清除来源筛选' }).click()
+  await expect(page.getByRole('heading', { name: '标注 2' })).toBeVisible()
   await title.click()
   await expect(title).toHaveText('已解决 · 8')
   await expect(previews).toHaveCount(8)
@@ -141,17 +146,15 @@ test('one continuous resolved list keeps pending in view and filters by file and
   await expect(previews.last()).toBeInViewport()
   await expect(previews.last()).toContainText('只有状态')
   await expect(page.getByText('新版待办')).toBeVisible()
-  await page.getByRole('button', { name: '筛选标注版本' }).click()
-  await page.locator('.options .option').filter({ hasText: 'v1' }).click()
-  await expect(previews).toHaveCount(2)
-  await expect(page.getByText('新版待办')).toBeVisible()
-  await expect(title).toHaveText('已解决 · 2')
   await previews.first().getByRole('button').click()
   await expect(previews.first()).toContainText('过程记录')
-  await previews.first().getByRole('button', { name: '定位原文 review.md L5', exact: true }).press('Enter')
+  await previews
+    .first()
+    .getByRole('button', { name: /定位原文.*验收说明.*v1/ })
+    .press('Enter')
   await expect(page).toHaveURL(/note@1$/)
   await expect(page.locator('.resolved .thread[data-active]')).toContainText('旧问题刚得到回答')
-  await expect(page.getByRole('tab', { name: '未解决 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   await expect(page.locator('.notes')).not.toContainText('新版待办')
   await page.getByRole('button', { name: '返回 v2' }).click()
   await expect(page).toHaveURL(next.url)
@@ -173,7 +176,6 @@ test('locating a resolved comment keeps its position, neighbours and unfinished 
   }
   await page.goto(url)
   await page.locator('.toolbar .talk').click()
-  await page.getByRole('tab', { name: '未解决 1' }).click()
   const previews = page.locator('.note-preview')
   await page.locator('.resolved > summary').click()
   const last = previews.last()
@@ -190,10 +192,10 @@ test('locating a resolved comment keeps its position, neighbours and unfinished 
   await expect(last.locator('.thread[data-active]')).toContainText('检查车票')
   await expect(last.getByRole('textbox')).toHaveValue('我再确认一下')
   await expect(page.locator('.resolved > summary')).toContainText('已解决 · 7')
-  await expect(panel.locator('.note-group .thread')).toHaveText([/还需确认/])
+  await expect(panel.locator(':scope > .thread')).toHaveText([/还需确认/])
   expect(await scroll()).toBe(before)
   await last.getByRole('button', { name: '追问', exact: true }).click()
-  await expect(panel.locator('.note-group .thread')).toHaveCount(2)
+  await expect(panel.locator(':scope > .thread')).toHaveCount(2)
   await expect(previews).toHaveCount(6)
 })
 
@@ -272,7 +274,7 @@ test('a merged prompt opens only the latest reply inline among all files', async
   })
   const original = page.url()
   await button.getByRole('status').click()
-  await expect(page.getByRole('tab', { name: '未解决 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await expect(page.locator('.note-preview')).toHaveCount(10)
   const latest = page.locator('.note-preview').first()
   await expect(latest.locator('.reply')).toContainText('已核对9')
@@ -291,7 +293,7 @@ test('a merged prompt opens only the latest reply inline among all files', async
   await first.getByRole('button', { name: '回复', exact: true }).click()
   await first.getByRole('textbox').fill('还需核实这一点')
   await first.getByRole('button', { name: '追问', exact: true }).click()
-  await expect(page.getByRole('tab', { name: '只看本页 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   await expect(page.locator('.thread')).toContainText('还需核实这一点')
   await expect(page.locator('.note-preview')).toHaveCount(9)
   await expect(page.locator('.resolved')).not.toContainText('还需核实这一点')
@@ -336,23 +338,20 @@ test('a late reply jumps deep into the current file without changing its version
   await button.click()
   await expect(page.locator('.notes')).toHaveCount(0)
   await receive('再补充一条')
-  await expect(page.getByRole('tab', { name: '未解决 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await expect(page).toHaveURL(original)
   await last.getByRole('button', { name: '回复', exact: true }).click()
   await last.getByRole('textbox').fill('第一处仍需调整')
   await last.getByRole('textbox').press('Enter')
-  await expect(page.getByRole('tab', { name: '未解决 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   await expect(previews).toHaveCount(30)
   await expect(page.locator('.thread')).toContainText('第一处仍需调整')
 })
 
-test('a prompt for an open discussion scrolls to its latest answer in the existing group', async ({
-  page,
-  sample,
-}) => {
+test('a prompt scrolls to the latest answer and keeps the timeline filter available', async ({ page, sample }) => {
   const { lib, ref } = sample
-  for (let i = 0; i < 6; i++) annotate(lib, { ref, target: 'index.html', message: `待办 ${i}` })
   const n = annotate(lib, { ref, target: 'review.md', message: '还没确定' })
+  for (let i = 0; i < 6; i++) annotate(lib, { ref, target: 'index.html', message: `待办 ${i}` })
   await page.goto(`${sample.url}?view=index.html`)
   const button = page.locator('.toolbar .talk')
   await expect(button).toHaveAccessibleName('标注 · 7 条未解决')
@@ -360,12 +359,23 @@ test('a prompt for an open discussion scrolls to its latest answer in the existi
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(button).toHaveAccessibleName('codex 回复了 1 条标注')
   await button.click()
-  await expect(page.locator('.note-group .thread')).toHaveCount(7)
+  await expect(page.locator('.discussion > .thread')).toHaveCount(7)
   const reply = page.locator('.thread .reply')
   await expect(reply).toContainText('需要确认规则')
   await expect(reply).toBeInViewport({ ratio: 1 })
-  await page.getByRole('tab', { name: '只看本页 6' }).click()
+  await page.getByRole('button', { name: '按来源筛选' }).click()
+  await page
+    .locator('.options')
+    .getByRole('button', { name: /选票原型/ })
+    .click()
   await expect(page.locator('.thread')).toHaveCount(6)
+  await page.locator('.thread').last().scrollIntoViewIfNeeded()
+  const input = page.getByLabel('直接写一条')
+  await input.fill('最新意见')
+  await input.press('Enter')
+  const newest = page.locator('.discussion > .thread .opinion').first()
+  await expect(newest).toHaveText('最新意见')
+  await expect(newest).toBeInViewport({ ratio: 1 })
 })
 
 test('a new delivery and replies keep the current editor and expanded discussion in place', async ({
@@ -440,4 +450,88 @@ test('a temporary reply prompt leaves the mobile tools available, then clears it
   expect(await toolPositions(page)).toEqual(before)
   await button.click()
   await expect(page.locator('.note-preview')).toContainText('已验证')
+})
+
+test('a fixed source filters the timeline while new comments follow the page being read', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref, url } = sample
+  const first = annotate(lib, { ref, target: 'review.md', message: '先看说明' })
+  annotate(lib, { ref, target: 'index.html', message: '再看原型' })
+  annotate(lib, { ref, target: 'review.md:5', message: '回到说明' })
+  const table = annotate(lib, { ref, target: 'departures.csv', message: '核对车次' })
+  annotate(lib, { ref: table.note_ref, action: 'resolve' })
+  annotate(lib, { ref: first.note_ref, message: '补充说明' })
+  await page.goto(url)
+  const panel = page.locator('.talk')
+  await panel.click()
+  const cards = page.locator('.discussion > .thread .opinion')
+  await expect(cards).toHaveText(['回到说明', '再看原型', '先看说明'])
+  const filter = page.getByRole('button', { name: '按来源筛选' })
+  const options = page.locator('.options .option')
+  await filter.click()
+  await expect(options).toHaveCount(4)
+  await expect(options.nth(0)).toHaveText('全部标注')
+  await expect(options.nth(1)).toHaveText('验收说明当前页')
+  await options.filter({ hasText: '选票原型' }).click()
+  const chip = page.getByRole('button', { name: '清除来源筛选' })
+  await expect(chip).toHaveText('选票原型')
+  await expect(cards).toHaveText(['再看原型'])
+  await page.getByRole('link', { name: '完整时刻表' }).click()
+  const field = page.getByLabel('直接写一条')
+  await expect(field).toHaveAccessibleDescription('departures.csv')
+  await field.fill('时间需要更新')
+  await field.press('Enter')
+  await expect(field).toHaveValue('')
+  await expect(chip).toHaveText('选票原型')
+  await expect(cards).toHaveText(['再看原型'])
+  const saved = sample.cli('annotate', ref).annotations.at(-1)
+  expect(saved).toMatchObject({ target: 'departures.csv', text: '时间需要更新', positions: [] })
+  await page.getByRole('button', { name: '返回 验收说明' }).click()
+  await page.getByRole('button', { name: '选票原型', exact: true }).click()
+  await page.getByRole('button', { name: '验收说明', exact: true }).click()
+  await page.getByRole('button', { name: '收起标注' }).click()
+  await expect(field).toHaveCount(0)
+  await panel.click()
+  await expect(chip).toHaveText('选票原型')
+  await filter.click()
+  await options.filter({ hasText: 'departures.csv' }).click()
+  await expect(cards).toHaveText(['时间需要更新'])
+  await expect(page.locator('.resolved > summary')).toHaveText('已解决 · 1')
+  await chip.click()
+  await expect(cards).toHaveText(['时间需要更新', '回到说明', '再看原型', '先看说明'])
+})
+
+test('a renamed source keeps original titles on each version and a single current filter name', async ({
+  page,
+  sample,
+}) => {
+  const { lib, ref, dir } = sample
+  annotate(lib, { ref, target: 'index.html', message: '初稿意见' })
+  writeFileSync(
+    join(dir, 'artiflux.json'),
+    JSON.stringify({
+      views: [
+        { title: '购票预览', path: 'index.html' },
+        { title: '说明', path: 'review.md' },
+      ],
+    }),
+  )
+  const next = lib.deliver(dir)
+  annotate(lib, { ref: next.ref, target: 'review.md', message: '另一页' })
+  annotate(lib, { ref: next.ref, target: 'index.html', message: '新版意见' })
+  annotate(lib, { ref: next.ref, message: '补充说明' })
+  await page.goto(next.url)
+  await page.locator('.talk').click()
+  await expect(page.locator('.source-line').first()).toContainText('v2')
+  await page.getByRole('button', { name: '按来源筛选' }).click()
+  await expect(page.locator('.options .option')).toHaveText(['全部标注', '购票预览当前页', '说明'])
+  await page.locator('.options .option').nth(1).click()
+  await expect(page.locator('.source-line')).toHaveText([/购票预览.*v2/, /选票原型.*v1/])
+  await page.getByText('初稿意见').click()
+  await expect(page.locator('.version')).toHaveText('v1')
+  await page.getByRole('button', { name: '返回 v2' }).click()
+  await expect(page.getByRole('button', { name: '清除来源筛选' })).toHaveText('购票预览')
+  await expect(page.locator('.discussion .thread')).toHaveCount(2)
 })

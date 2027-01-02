@@ -1,40 +1,35 @@
-import { CornerDownLeft, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
+import { useRef } from 'react'
 import type { Revision } from '../../core/model.ts'
 import { Button, Tool } from '../ui/index.tsx'
-import { NoteField } from './NoteField.tsx'
-import { labelOf } from './note.ts'
+import { NoteActions, NoteField } from './NoteField.tsx'
+import { labelOf, pageName, quoteOf } from './note.ts'
 import type { Batch } from './useBatch.ts'
 import './Remark.css'
 
 type Props = { view: Revision; batch: Batch }
-
-function pageName(view: Revision, path: string) {
-  return view.views.find((entry) => entry.path === path)?.title ?? path.split('/').at(-1)
-}
 
 export function Staged({ view, batch }: Props) {
   if (!batch.staged.length) return null
   return (
     <section className="staged" aria-label="暂存标注">
       <h3>
-        暂存 · {batch.staged.length} <small>仅此页面可见</small>
+        暂存 · {batch.staged.length} <small>仅此窗口可见</small>
       </h3>
       {batch.staged.map((note, i) => (
         <div className="draft-note" key={i}>
           <div className="between">
             <small className="truncate" title={note.target}>
-              {[note.target ? pageName(view, note.target) : '整个版本', labelOf(note.positions ?? [])]
-                .filter(Boolean)
-                .join(' · ')}
+              {[pageName(view, note.target), labelOf(note.positions ?? [])].filter(Boolean).join(' · ')}
             </small>
             <Tool label={`删除暂存标注 ${i + 1}`} disabled={batch.save.locked} onClick={() => batch.edit(i)}>
               <Trash2 />
             </Tool>
           </div>
-          {note.positions?.map(
-            (p, j) =>
-              'quote' in p && p.type !== 'element' && p.quote && <blockquote key={j}>{p.quote}</blockquote>,
-          )}
+          {note.positions?.map((p, j) => {
+            const quote = quoteOf(p)
+            return quote && <blockquote key={j}>{quote}</blockquote>
+          })}
           {note.png && <img className="crop" src={note.png} alt="标注截图" />}
           <textarea
             aria-label={`暂存标注 ${i + 1}`}
@@ -50,64 +45,49 @@ export function Staged({ view, batch }: Props) {
   )
 }
 
-/** A file or version remark is one more note in the same submission. */
-export function Remark({ view, file, batch }: Props & { file?: string }) {
+export function Remark({ view, file, batch }: Props & { file: string }) {
+  const field = useRef<HTMLTextAreaElement>(null)
   const { remark, save } = batch
-  const target = remark?.message.trim() ? remark.target : file
-  const about = target ? pageName(view, target) : `整个版本 ${view.ref.split('/')[1]}`
-  const complete = () => batch.submit()
+  const draft = remark?.message.trim() ? remark : undefined
+  const target = draft?.target ?? file
+  const about = pageName(view, target)
+  function stage() {
+    if (!draft) return
+    batch.stage(draft)
+    field.current?.focus()
+  }
   return (
     <form
       className="remark"
       onSubmit={(e) => {
         e.preventDefault()
-        if (remark) batch.stage(remark)
+        batch.submit(remark)
       }}
     >
       <NoteField
+        ref={field}
         save={save}
-        onComplete={complete}
+        onContinue={batch.continuing ? stage : undefined}
         value={remark?.message ?? ''}
         onText={(message) => batch.setRemark(message ? { message, target } : undefined)}
         aria-label="直接写一条"
         aria-describedby="remark-about"
         placeholder="写下意见…"
         rows={1}
+        disabled={!target}
       />
       {save.warning && <p role="alert">{save.warning}</p>}
       <div className="between">
         <small className="truncate" id="remark-about" title={about}>
-          关于 {about}
+          {about}
         </small>
         <div className="actions">
-          {save.retry ? (
+          {save.retry && (
             <Button disabled={save.isPending} onClick={save.cancel}>
               取消
             </Button>
-          ) : (
-            remark && (
-              <Button
-                type="submit"
-                disabled={save.locked || !remark.message.trim()}
-                aria-description="暂存这条，继续标注"
-              >
-                标注 <CornerDownLeft />
-              </Button>
-            )
           )}
-          <Button
-            className="primary"
-            disabled={save.isPending || batch.invalid || !batch.notes.length}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            onClick={complete}
-          >
-            {batch.submitLabel}
-            {batch.notes.length > 0 && (
-              <span key={batch.notes.length} className="note-count">
-                {batch.notes.length}
-              </span>
-            )}
-          </Button>
+          <NoteActions batch={batch} onStage={draft ? stage : undefined} />
         </div>
       </div>
     </form>

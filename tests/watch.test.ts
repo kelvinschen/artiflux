@@ -160,7 +160,7 @@ test('watchers start at the current input, filter independently, and follow only
   const { ref, id } = lib.deliver(dir, { name: 'night-review' })
   const {
     notes: [thread],
-  } = complete(lib, { ref, notes: [{ message: 'existing' }], request_id: uid() })
+  } = complete(lib, { ref, notes: [{ target, message: 'existing' }], request_id: uid() })
   const all = desk.watch(id, { timeout: 5 })
   const notes = desk.watch(ref, { only: 'note', once: true, timeout: 5 })
   const replies = desk.watch(`${lib.origin}/a/${thread}`, { once: true, timeout: 5 })
@@ -172,8 +172,15 @@ test('watchers start at the current input, filter independently, and follow only
   annotate(lib, { ref: thread, action: 'resolve' }, 'web', true)
   put(target, 'two')
   const next = lib.deliver(dir)
-  const newer = complete(lib, { ref: next.ref, request_id: uid(), notes: [{ message: 'new version' }] })
-  const older = complete(lib, { ref, request_id: uid(), notes: [{ message: 'first' }, { message: 'second' }] })
+  const newer = complete(lib, { ref: next.ref, request_id: uid(), notes: [{ target, message: 'new version' }] })
+  const older = complete(lib, {
+    ref,
+    request_id: uid(),
+    notes: [
+      { target, message: 'first' },
+      { target, message: 'second' },
+    ],
+  })
   annotate(lib, { ref: cli.note_ref, message: 'other thread' }, 'web', true)
   const reply = { ref: thread, message: 'open again', action: 'reopen' as const, request_id: uid() }
   annotate(lib, reply, 'web', true)
@@ -245,7 +252,14 @@ test('CLI watch keeps JSON lines clean, including on timeout and error', async (
   assert.match(String(diagnostic), /Watching night-review/)
   const message = 'first\nsecond'
   submitResult(lib, ref, 'index.html', 'decision', true)
-  complete(lib, { ref, notes: [{ message }, { message: 'and this' }], request_id: uid() })
+  complete(lib, {
+    ref,
+    notes: [
+      { target: 'index.html', message },
+      { target: 'index.html', message: 'and this' },
+    ],
+    request_id: uid(),
+  })
   assert.equal((await live.exit)[0], 0)
   const line = await live.output
   assert.equal(line.trim().split('\n').length, 1)

@@ -5,8 +5,10 @@ import { annotations, missing, urlFor } from './client.ts'
 import { notify } from './ui/index.tsx'
 import { type Delivery, draft, type OpenFile, type Visit } from './useDelivery.ts'
 
+export const narrow = matchMedia('(max-width:899px)')
+
 export function usePlace(view: Delivery, visit: Visit, showPins: boolean, setVisit: (next: Visit) => void) {
-  const { note, index = 0 } = visit
+  const note = visit.note?.id
   const name = view.ref.split('/')[0]
   const last = useRef<Note>(undefined)
   const pending = view.pending?.find((n) => n.id === note)
@@ -14,9 +16,10 @@ export function usePlace(view: Delivery, visit: Visit, showPins: boolean, setVis
   // Keep the current file steady when a reply moves the selected thread to resolved.
   const linked =
     pending ?? detail.data?.[0] ?? (detail.isPending && last.current?.id === note ? last.current : undefined)
+  // Only a new request to locate a note should replay its page and selection.
   const focus = useMemo(
-    () => (linked ? { note: linked, spot: linked.positions[index] } : undefined),
-    [linked?.id, visit],
+    () => (linked && visit.note ? { note: linked, spot: linked.positions[visit.note.index] } : undefined),
+    [linked?.id, visit.note],
   )
   useEffect(() => {
     if (linked) last.current = linked
@@ -47,7 +50,7 @@ export function usePlace(view: Delivery, visit: Visit, showPins: boolean, setVis
 function address(next: Visit) {
   const name = next.ref.split('/')[0]
   const url = new URL(
-    draft ? location.pathname : urlFor(next.note ? `${name}/note@${next.note}` : next.stable ? name : next.ref),
+    draft ? location.pathname : urlFor(next.note ? `${name}/note@${next.note.id}` : next.stable ? name : next.ref),
     location.origin,
   )
   if (next.file && !next.note) url.searchParams.set('file', next.file)
@@ -62,7 +65,7 @@ export function useNavigation(
   visit: Visit,
   setVisit: (next: Visit) => void,
   file: string,
-  side: boolean,
+  { side, source }: Pick<Visit, 'side' | 'source'>,
   leave: (crossVersion: boolean) => boolean,
 ) {
   const entry = view.views.find((v) => v.path === file)
@@ -90,7 +93,7 @@ export function useNavigation(
       const reader = document.querySelector('.stage .reader')
       const scroll = reader ? { top: reader.scrollTop, left: reader.scrollLeft } : frameScroll.current
       const discussion = document.querySelector('.discussion')?.scrollTop
-      history.replaceState({ ...visit, ref: view.ref, scroll, side, discussion }, '')
+      history.replaceState({ ...visit, ref: view.ref, scroll, side, source, discussion }, '')
       history.pushState(next, '', address(next))
     } else history.replaceState(next, '', address(next))
     setVisit(next)
@@ -126,13 +129,12 @@ export function useNavigation(
       {
         ref: note.ref,
         stable: !cross && visit.stable,
-        note: note.id,
-        index,
+        note: { id: note.id, index },
         search: push ? undefined : visit.search,
         hash: push ? undefined : visit.hash,
         file: note.target ?? (cross ? undefined : file),
         back: cross ? view.ref.split('/')[1] : push ? title : visit.back,
-        side: !matchMedia('(max-width:899px)').matches,
+        side: !narrow.matches,
       },
       push,
     )

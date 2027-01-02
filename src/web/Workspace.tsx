@@ -13,7 +13,7 @@ import { Toolbar } from './Toolbar.tsx'
 import { move } from './trash.ts'
 import { Button, notify } from './ui/index.tsx'
 import { type Delivery, draft, type Visit } from './useDelivery.ts'
-import { useNavigation, usePlace } from './usePlace.ts'
+import { narrow, useNavigation, usePlace } from './usePlace.ts'
 import { Viewer } from './viewers/Viewer.tsx'
 import './Workspace.css'
 
@@ -35,7 +35,10 @@ export function Workspace({
   const moved = sharing ? undefined : remote
   const [showPins, setPins] = useState(false)
   const { pins, file, linked, focus, missing, waiting } = usePlace(view, visit, showPins, setVisit)
-  const [side, setSide] = useState(visit.side ?? !!visit.note)
+  // A narrow window can show either the linked selection or its discussion.
+  const [panel, setSide] = useState(visit.side ?? (visit.note ? undefined : false))
+  const side = panel ?? (!narrow.matches || (!!linked && !focus?.spot))
+  const [source, setSource] = useState(visit.source)
   const [reveal, setReveal] = useState<string>()
   const [arrivals, setArrivals] = useState<NonNullable<Delivery['arrivals']>>([])
   useEffect(() => {
@@ -50,16 +53,15 @@ export function Workspace({
   const count = new Set(arrivals.map((r) => r.id)).size
   const sender = arrivals.every((r) => r.author === arrivals[0].author) ? arrivals[0]?.author : undefined
   const toggle = useRef<HTMLButtonElement>(null)
-  const annotating = useAnnotating(view.ref, file, side, !!moved)
+  const annotating = useAnnotating(view, file, side, !!moved)
   const { mark, setMark, selection, leave, batch } = annotating
   function unsubmitted() {
     const other = Array.from(
       document.querySelectorAll<HTMLTextAreaElement>('.composer:not([inert]) textarea,.thread textarea'),
       (field) => field.value.trim(),
     )
-    return [...batch.notes.map((n) => `${n.target ?? '整个版本'}\n${n.message}`), ...other]
-      .filter(Boolean)
-      .join('\n\n')
+    const drafts = batch.remark?.message.trim() ? [...batch.staged, batch.remark] : batch.staged
+    return [...drafts.map((n) => `${n.target}\n${n.message}`), ...other].filter(Boolean).join('\n\n')
   }
   const [teamPage, setTeamPage] = useState<string>()
   useEffect(() => {
@@ -77,12 +79,13 @@ export function Workspace({
   const size = view.files.find((f) => f.path === file)?.size ?? 0
   const fileOnly = kind === 'binary' || size > webFileLimit || (lines && size > lineFileLimit)
 
-  const finish = batch.notes.length > 0 && (!!mark || fileOnly)
+  const finish = batch.staged.length > 0 && (!!mark || fileOnly)
 
   function toggleSide() {
     if (annotating.busy) return
     annotating.settle()
     const last = arrivals.at(-1)
+    if (!side && last && source !== last.target) setSource(undefined)
     setReveal(!side ? last?.id : undefined)
     setSide(!side)
   }
@@ -94,10 +97,11 @@ export function Workspace({
     leave()
     return true
   }
-  const nav = useNavigation(view, visit, setVisit, file, side, beforeLeave)
+  const nav = useNavigation(view, visit, setVisit, file, { side, source }, beforeLeave)
   function focusNote(note: Note, index = 0) {
     setReveal(undefined)
-    if (note.ref === view.ref && !selection) setSide(!matchMedia('(max-width:899px)').matches)
+    if (source !== note.target) setSource(undefined)
+    if (note.ref === view.ref && !selection) setSide(!narrow.matches)
     nav.focus(note, index)
   }
   const readonly = draft || !!moved
@@ -169,7 +173,7 @@ export function Workspace({
               file={file}
               onChoose={nav.choose}
               marking={Boolean(mark)}
-              count={batch.notes.length}
+              count={batch.staged.length}
               editing={!!selection}
             >
               {!readonly && !missing && !waiting && !(side && finish) && (
@@ -184,7 +188,7 @@ export function Workspace({
                   onClick={(rect, keys) => {
                     if (fileOnly)
                       return annotating.pick({ x: rect.left + rect.width / 2, y: rect.top, positions: [] })
-                    if (matchMedia('(max-width:899px)').matches) setSide(false)
+                    if (narrow.matches) setSide(false)
                     setMark(mark ? undefined : keys ? 'keys' : 'pointer')
                   }}
                 />
@@ -199,6 +203,8 @@ export function Workspace({
               view={view}
               batch={batch}
               pending={pending}
+              source={source}
+              onSource={setSource}
               selected={reveal ? undefined : linked}
               reveal={reveal}
               scope={view.scope!}

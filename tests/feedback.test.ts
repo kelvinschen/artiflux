@@ -17,12 +17,12 @@ test('the resolved list covers all matching versions and files, with or without 
   const { lib, put, dir } = workspace(t)
   const name = 'night-review'
   put('other.md', 'other')
-  put('artiflux.json', JSON.stringify({ views: [{ title: 'Terms', path: 'terms.md' }] }))
   const content = new Content(lib)
   t.after(() => content.close())
   const deferred: string[] = []
   for (let i = 1; i <= 14; i++) {
     put('terms.md', String(i))
+    put('artiflux.json', JSON.stringify({ views: [{ title: `Terms ${i}`, path: 'terms.md' }] }))
     const { ref } = lib.deliver(dir, i === 1 ? { name } : {})
     const batch = complete(lib, {
       ref,
@@ -39,7 +39,10 @@ test('the resolved list covers all matching versions and files, with or without 
   }
   const current = content.view(name)
   const before = reviewFeedback(lib, current, { author: 'web' })
-  assert.equal(before.pending.length, 2)
+  assert.deepEqual(
+    before.pending.map((note) => note.title),
+    ['Terms 6', 'Terms 3'],
+  )
   assert.equal(before.scope, name)
   const [late, silent] = deferred
   annotate(lib, { ref: late, message: 'initial explanation' }, 'alex')
@@ -58,7 +61,7 @@ test('the resolved list covers all matching versions and files, with or without 
   assert.deepEqual(past.arrivals, [
     { id: silent.split('@')[1], target: 'terms.md', author: 'codex', written: false },
   ])
-  const history = resolved(lib, { ref: head.scope })
+  const history = resolved(lib, head.scope)
   assert.equal(history.length, 128)
   assert.equal(new Set(history.map((n) => n.id)).size, 128)
   assert.deepEqual(
@@ -70,10 +73,11 @@ test('the resolved list covers all matching versions and files, with or without 
     ],
   )
   assert.equal(history[1].resolved_at, feedback(lib, late).annotations[0].replies.at(-1)?.created_at)
-  const filtered = resolved(lib, { ref: name, target: 'other.md' })
-  assert.equal(filtered.length, 14)
-  assert.ok(filtered.every((n) => n.target === 'other.md'))
-  const version = resolved(lib, { ref: past.scope })
+  assert.equal(history[0].title, 'Terms 6')
+  const other = history.filter((n) => n.target === 'other.md')
+  assert.equal(other.length, 14)
+  assert.ok(other.every((n) => !n.title))
+  const version = resolved(lib, past.scope)
   assert.equal(version.length, 10)
   assert.ok(version.every((n) => n.ref === past.scope))
   assert.ok(version.some((n) => n.question === 'v6 question 0' && !n.comment))
@@ -85,7 +89,7 @@ test('only resolving again moves a closed note to the top and replaces its resol
   const { ref } = lib.deliver(dir, { name: 'night-review' })
   const a = annotate(lib, { ref, message: 'first' })
   const b = annotate(lib, { ref, message: 'second' })
-  const list = () => resolved(lib, { ref }).map((r) => [r.id, r.resolver, r.comment])
+  const list = () => resolved(lib, ref).map((r) => [r.id, r.resolver, r.comment])
   t.mock.method(Date, 'now', () => 1800000000000)
   annotate(lib, { ref: a.note_ref, action: 'resolve', message: 'done' }, 'sam')
   annotate(lib, { ref: b.note_ref, action: 'resolve' }, 'lee')
@@ -225,7 +229,8 @@ test('only changes to discussions advance the review window stamp', (t) => {
   }
   let note = ''
   step(() => {
-    note = complete(lib, { ref, request_id: 'a'.repeat(24), notes: [{ message: 'note' }] }).notes[0]
+    note = complete(lib, { ref, request_id: 'a'.repeat(24), notes: [{ target: 'index.html', message: 'note' }] })
+      .notes[0]
   })
   const stamp = lib.catalog.stamp(lib.catalog.find(id).id)
   submitResult(lib, ref, 'index.html', 'choice', 1)

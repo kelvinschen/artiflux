@@ -70,7 +70,7 @@ test('a note names the page on screen after a link moved the frame', async ({ pa
   await expect(guest.locator('h1')).toHaveText('First')
 })
 
-test('an open window follows the agent, leads with old notes and takes remarks without a selection', async ({
+test('an open window follows replies, keeps earlier discussions and takes remarks without a selection', async ({
   page,
   sample,
 }) => {
@@ -84,12 +84,12 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   sample.cli('annotate', note.note_ref, '--resolve', '-m', '已提亮')
   await expect(thread.locator('.reply p')).toHaveText('已提亮', { timeout: 9000 })
   await expect(thread.locator('.done')).toHaveText('已解决')
-  await expect(page.getByRole('tab', { name: '只看本页 0' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 0' })).toBeVisible()
   await expect(page.locator('.resolved')).toHaveCount(0)
   await thread.getByRole('button', { name: '回复', exact: true }).click()
   await thread.getByRole('textbox').fill('还是不对')
   await thread.getByRole('textbox').press('Enter')
-  await expect(page.getByRole('tab', { name: '只看本页 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '标注 1' })).toBeVisible()
   const id = sample.ref.split('/v')[0]
   expect(sample.cli('annotate', id).annotations[0].replies.at(-1)).toMatchObject({
     action: 'reopen',
@@ -108,8 +108,6 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await expect(page).toHaveURL(`${two.url}/note@1`)
   await expect(page.locator('.version')).toHaveText('v1')
   await page.getByRole('button', { name: '返回 v2' }).click()
-  await page.getByRole('tab', { name: /只看本页/ }).click()
-  // Without a selection, a remark is about the file on screen or the whole version.
   const remark = page.getByLabel('直接写一条')
   await remark.fill('颜色可以了')
   await page.getByRole('button', { name: '收起标注' }).click()
@@ -118,15 +116,15 @@ test('an open window follows the agent, leads with old notes and takes remarks w
   await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '颜色可以了' })).toBeInViewport()
   await expect(remark).toHaveValue('')
-  await page.getByRole('tab', { name: /^未解决/ }).click()
-  await expect(remark).toHaveAccessibleDescription('关于 整个版本 v2')
+  await page.getByRole('button', { name: '选票原型' }).click()
+  await expect(remark).toHaveAccessibleDescription('选票原型')
   await remark.fill('整版都可以')
   await page.getByRole('button', { name: /^提交/ }).click()
   await expect(page.locator('.thread', { hasText: '整版都可以' })).toBeInViewport()
   const said = sample.cli('annotate', two.ref).annotations
   expect(said.map((n) => [n.text, n.target, n.positions])).toEqual([
     ['颜色可以了', 'review.md', []],
-    ['整版都可以', undefined, []],
+    ['整版都可以', 'index.html', []],
   ])
   await page.goto(new URL('/', two.url).href)
   await expect(page.locator('.recent-item')).toContainText('提亮余票')

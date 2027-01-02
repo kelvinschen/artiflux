@@ -119,8 +119,8 @@ export function annotations(ref: string, target?: string) {
 
 export type ResolvedNote = InferResponseType<typeof api.resolved.$get>[number]
 
-export function resolved(ref: string, target?: string) {
-  const query = { ref, target }
+export function resolved(ref: string) {
+  const query = { ref }
   return queryOptions({
     queryKey: ['review', 'resolved', query],
     queryFn: ({ signal }) => parseResponse(api.resolved.$get({ query }, { init: { signal } })),

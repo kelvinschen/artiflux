@@ -377,7 +377,7 @@ test('listeners follow a first share by ID with no imported inputs and no duplic
   const { desk: lin } = await enrol('lin', other)
   put('index.html', 'page')
   const { id, ref } = await desk.deliver(dir, { name: 'night-review' })
-  complete(lib, { ref, request_id: 'f'.repeat(24), notes: [{ message: 'before' }] })
+  complete(lib, { ref, request_id: 'f'.repeat(24), notes: [{ target: 'index.html', message: 'before' }] })
   const ready = Promise.withResolvers<void>()
   const first = desk.watch('night-review', { only: 'note', once: true, timeout: 6 }, ready.resolve).next()
   await ready.promise
@@ -393,7 +393,11 @@ test('listeners follow a first share by ID with no imported inputs and no duplic
   assert.equal(other.catalog.find(id).directory, null)
   assert.equal(other.history.head(id), '')
   await desk.annotate({ ref: 'rail-night/v1', message: 'CLI write' })
-  complete(hub, { ref: 'rail-night/v1', request_id: 'd'.repeat(24), notes: [{ message: 'after' }] }, 'lin')
+  complete(
+    hub,
+    { ref: 'rail-night/v1', request_id: 'd'.repeat(24), notes: [{ target: 'index.html', message: 'after' }] },
+    'lin',
+  )
   const received = await first
   assert.deepEqual(received, await second)
   assert.equal((await pending).value?.type, 'reply')
@@ -477,7 +481,7 @@ test('a shared server admits only its people, and signs for them', async (t) => 
     assert.equal((await get('/api/me', { cookie: forged })).status, 401, forged)
 
   // A session writes only from the page itself, and never reaches the routes meant for a CLI.
-  const remark = { ref, request_id: 'e'.repeat(24), notes: [{ message: '可以了' }] }
+  const remark = { ref, request_id: 'e'.repeat(24), notes: [{ target: 'index.html', message: '可以了' }] }
   assert.equal(
     (await post('/api/complete', remark, { ...json, cookie, origin: 'https://evil.example' })).status,
     403,
@@ -695,7 +699,10 @@ test('a refused transfer releases the directory and a concurrent retry moves the
   const first = complete(lib, {
     ref,
     request_id: 'a'.repeat(24),
-    notes: [{ message: 'keep' }, { message: 'remove' }],
+    notes: [
+      { target: 'index.md', message: 'keep' },
+      { target: 'index.md', message: 'remove' },
+    ],
   })
   change(lib, first.notes[1], null)
   const [a, b] = await Promise.all([send(), send()])

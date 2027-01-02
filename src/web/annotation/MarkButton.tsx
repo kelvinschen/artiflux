@@ -29,7 +29,7 @@ export function MarkButton({
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [submitted, setSubmitted] = useState(0)
-  const count = batch.notes.length
+  const count = batch.staged.length
   const saved = submitted > 0
   const badge = submitted || count
   const label = finish || saved ? batch.submitLabel : '标注'
@@ -57,6 +57,7 @@ export function MarkButton({
       <Button
         ref={button}
         className="capsule"
+        aria-label={count ? `${label} ${count}` : undefined}
         aria-busy={finish && batch.save.isPending}
         aria-pressed={selectable && !finish ? active : undefined}
         aria-keyshortcuts={finish ? undefined : active ? 'A Escape' : 'A'}

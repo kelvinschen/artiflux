@@ -22,8 +22,7 @@ export function useBatch(ref: string, moved: boolean, onSubmitted: () => void) {
   const [remark, setRemark] = useState<Draft>()
   const [sent, setSent] = useState<string>()
   const save = useReviewWrite(submitBatch)
-  const notes = remark?.message.trim() ? [...staged, remark] : staged
-  const invalid = moved || notes.some((n) => !n.message.trim())
+  const invalid = moved || staged.some((n) => !n.message.trim())
   function stage(note: Draft) {
     if (!note.message.trim() || save.locked) return
     setStaged([...staged, note])
@@ -31,12 +30,12 @@ export function useBatch(ref: string, moved: boolean, onSubmitted: () => void) {
   }
   function submit(extra?: Draft, done?: () => void) {
     if (save.isPending || invalid) return
-    const batch = extra?.message.trim() ? [...notes, extra] : notes
+    const batch = extra?.message.trim() ? [...staged, extra] : staged
     if (!batch.length) return
     save.mutate(save.retry ?? { ref, notes: batch, request_id: requestId() }, {
       onSuccess: ({ notes }) => {
         setStaged([])
-        setRemark(undefined)
+        if (extra === remark) setRemark(undefined)
         setSent(notes.at(-1)?.split('@')[1])
         onSubmitted()
         if (done) done()
@@ -53,7 +52,7 @@ export function useBatch(ref: string, moved: boolean, onSubmitted: () => void) {
     remark,
     setRemark,
     sent,
-    notes,
+    continuing: staged.length > 0 && !save.retry,
     invalid,
     edit(index: number, message?: string) {
       setStaged(

@@ -209,7 +209,7 @@ program
     `
   artiflux annotate night-review          Open notes across versions and latest page results
   artiflux annotate night-review/note@5   Original quote and full conversation
-  artiflux annotate night-review/v3       All notes and results on that version
+  artiflux annotate night-review/v3       All notes on that version
 
   artiflux annotate night-review/v3 review.md:5-7 -m 'Why this number?'
   artiflux annotate night-review/note@5 --resolve -m 'Verified'`,

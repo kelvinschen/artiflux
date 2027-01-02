@@ -163,7 +163,7 @@ test('authorize this CLI, preview a share, then move the history without losing 
     await decision.check()
     await page.getByRole('button', { name: /^标注 ·/ }).click()
     await page.getByLabel('直接写一条').fill('未提交')
-    await page.getByLabel('直接写一条').press('Enter')
+    await page.getByRole('button', { name: '暂存并继续' }).click()
     await page.getByRole('button', { name: '分享到团队' }).click()
     const dialog = page.getByRole('dialog', { name: '分享到团队' })
     const submit = dialog.getByRole('button', { name: '分享', exact: true })

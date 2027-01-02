@@ -1,4 +1,5 @@
 .remark {
+  container-type: inline-size;
   flex: none;
   margin: 0 var(--space-14) var(--space-14);
   border-radius: var(--radius-surface);

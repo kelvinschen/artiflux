@@ -384,7 +384,7 @@ export class Catalog {
     artifact: Identity,
     commit: string,
     ref: string,
-    notes: { location: Location; title?: string; text: string; image?: Buffer }[],
+    notes: { location: Location; text: string; image?: Buffer }[],
     author: string,
     request?: string,
   ) {
@@ -426,10 +426,10 @@ export class Catalog {
           type: 'note',
           ref,
           author,
-          notes: notes.map(({ location, title, text }, i) => ({
+          notes: notes.map(({ location, text }, i) => ({
             note_ref: `${name}/note@${first + i}`,
             target: location.target,
-            title,
+            title: location.title,
             positions: location.positions.map((p) => positionSummary(p)),
             screenshot: location.screenshot,
             text,
@@ -530,21 +530,18 @@ export class Catalog {
   }
 
   /** The last resolution owns the time and optional comment. Earlier replies stay in the thread. */
-  resolved(id: string, commit?: string, target?: string) {
-    const args = [id, ...(commit ? [commit] : []), ...(target ? [target] : [])]
-    const where = ["artifact=? AND status='resolved'", commit && 'commit_sha=?', target && "location->>'target'=?"]
-      .filter(Boolean)
-      .join(' AND ')
+  resolved(id: string, commit?: string) {
+    const args = commit ? [id, commit] : [id]
     return this.db
       .prepare(`
-      SELECT id,commit_sha,location->>'target' AS target,location->>'$.positions[0].line' AS line,
+      SELECT id,commit_sha,location->>'target' AS target,location->>'title' AS title,
         substr(text,1,160) AS question, resolution->>'author' AS author,
         coalesce(resolution->>'created_at',strftime('%Y-%m-%dT%H:%M:%fZ',updated/1000.0,'unixepoch')) AS time,
         substr(resolution->>'text',1,240) AS answer
       FROM (
         SELECT *, (SELECT value FROM json_each(replies)
           WHERE value->>'action'='resolve' ORDER BY key DESC LIMIT 1) AS resolution
-        FROM notes WHERE ${where}
+        FROM notes WHERE artifact=? AND status='resolved'${commit ? ' AND commit_sha=?' : ''}
       )
       ORDER BY time DESC,resolution->>'stamp' DESC,id DESC
     `)
@@ -553,7 +550,7 @@ export class Catalog {
         id: String(row.id),
         commit: String(row.commit_sha),
         target: row.target === null ? undefined : String(row.target),
-        line: row.line === null ? undefined : Number(row.line),
+        title: row.title === null ? undefined : String(row.title),
         question: String(row.question),
         resolved_at: String(row.time),
         resolver: row.author === null ? undefined : String(row.author),

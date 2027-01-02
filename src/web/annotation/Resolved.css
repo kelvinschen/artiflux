@@ -14,9 +14,6 @@
   translate: 0 -6px;
   transition-duration: var(--quick);
 }
-.discussion > .resolved + .empty {
-  display: none;
-}
 .resolved > summary {
   min-height: 38px;
   font-weight: 570;
@@ -36,23 +33,7 @@
   height: var(--fold-offset, 0px);
   pointer-events: none;
 }
-.resolved .filter {
-  margin-left: auto;
-  padding: var(--space-4) var(--space-7);
-  background: var(--desk);
-  color: var(--quiet);
-  font-size: var(--meta);
-  transition-property: color, background-color, scale, opacity, visibility;
-}
-.resolved .filter:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-.resolved:not([open]) .filter {
-  opacity: 0;
-  visibility: hidden;
-}
-.resolved :where(.filter, .preview-location, summary > span) svg {
+.resolved :where(.preview-location, summary > span) svg {
   width: 14px;
   height: 14px;
 }

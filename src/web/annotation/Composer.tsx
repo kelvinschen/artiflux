@@ -1,12 +1,12 @@
-import { ChevronRight, CornerDownLeft, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { elementSummary } from '../../core/model.ts'
-import { Button, Tool } from '../ui/index.tsx'
+import type { Revision } from '../../core/model.ts'
+import { Tool } from '../ui/index.tsx'
 import { collapse, expand, space, stagger } from '../ui/tokens.ts'
-import { NoteField } from './NoteField.tsx'
-import { contextOf, labelOf } from './note.ts'
+import { NoteActions, NoteField } from './NoteField.tsx'
+import { contextOf, labelOf, pageName, quoteOf } from './note.ts'
 import type { Pick } from './surface.ts'
 import type { Batch } from './useBatch.ts'
 import { useBeside } from './useBeside.ts'
@@ -21,6 +21,7 @@ const collapseTransition = {
 interface Props {
   pick: Pick
   batch: Batch
+  view: Revision
   file: string
   inline?: boolean
   extending?: boolean
@@ -30,7 +31,7 @@ interface Props {
 }
 
 /** Where a note on a selection is written: beside it, or inside the notes panel. */
-export function Composer({ pick, batch, file, inline, extending, closing, onCollapse, onFinish }: Props) {
+export function Composer({ pick, batch, view, file, inline, extending, closing, onCollapse, onFinish }: Props) {
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -38,7 +39,6 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
   const reduced = useReducedMotion()
   const beside = useBeside(pick, body, closing)
   const { positions, png, contextImage, box, extendable } = pick
-  const element = positions[0]?.type === 'element'
   const aspectRatio = png && box?.height ? box.width / box.height : undefined
   const { save } = batch
   const input = { target: file, positions, png, contextImage, message: text.trim() }
@@ -50,11 +50,13 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
     save.cancel()
     close()
   }
-  const label = <code className="truncate">{element ? '页面元素' : (labelOf(positions) ?? file)}</code>
+  const label = <span className="truncate">{labelOf(positions) ?? pageName(view, file)}</span>
   const context = contextOf(positions)
   const disabled = closing || save.isPending || !text.trim()
-  function complete() {
-    if (!disabled) batch.submit(input, () => onFinish(form.current?.getBoundingClientRect()))
+  function stage() {
+    if (disabled || save.locked) return
+    batch.stage(input)
+    close()
   }
   const dismiss = useEffectEvent((e: KeyboardEvent | PointerEvent) => {
     if (e instanceof KeyboardEvent) {
@@ -119,9 +121,7 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
       onAnimationComplete={closing ? () => onFinish() : undefined}
       onSubmit={(e) => {
         e.preventDefault()
-        if (disabled || save.locked) return
-        batch.stage(input)
-        close()
+        if (!disabled) batch.submit(input, () => onFinish(form.current?.getBoundingClientRect()))
       }}
     >
       <div ref={body} className="composer-content">
@@ -155,14 +155,14 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
           />
         )}
         {positions.map((p, i) => {
-          const quote = p.type === 'element' ? elementSummary(p).quote : 'quote' in p && p.quote
+          const quote = quoteOf(p)
           return quote && <blockquote key={i}>{quote}</blockquote>
         })}
         {!png && positions[0]?.type === 'region' && <small>未能生成截图，将保留选区位置</small>}
         <NoteField
           save={save}
           onText={setText}
-          onComplete={complete}
+          onContinue={batch.continuing ? stage : undefined}
           ref={field}
           value={text}
           aria-label="标注意见"
@@ -171,27 +171,7 @@ export function Composer({ pick, batch, file, inline, extending, closing, onColl
         />
         {save.warning && <p role="alert">{save.warning}</p>}
         <div className="actions">
-          {!save.retry && (
-            <Button type="submit" disabled={disabled} aria-description="暂存这条，继续标注">
-              标注
-              <kbd aria-hidden>
-                <CornerDownLeft />
-              </kbd>
-            </Button>
-          )}
-          <Button
-            className="primary"
-            disabled={disabled || batch.invalid}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            onClick={complete}
-          >
-            {batch.submitLabel}
-            {batch.notes.length > 0 && <span className="note-count">{batch.notes.length + 1}</span>}
-            <kbd aria-hidden>
-              {navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}
-              <CornerDownLeft />
-            </kbd>
-          </Button>
+          <NoteActions batch={batch} onStage={stage} disabled={disabled} />
         </div>
       </div>
     </m.form>
